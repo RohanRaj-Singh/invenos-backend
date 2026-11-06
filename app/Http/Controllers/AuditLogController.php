@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Organization\OrganizationContext;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -10,8 +11,15 @@ use Inertia\Response;
 
 class AuditLogController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, OrganizationContext $context): Response
     {
+        $organization = $context->organization();
+
+        if ($organization === null && ! $request->user()?->isAdmin()) {
+            abort(403, 'No active organization context.');
+        }
+
+        $organizationId = $organization?->id;
         $event = $request->get('event', '');
         $userId = $request->get('user_id') ? (int) $request->get('user_id') : null;
         $auditableType = $request->get('auditable_type', '');
@@ -20,7 +28,8 @@ class AuditLogController extends Controller
         $search = $request->get('search', '');
         $perPage = min((int) $request->get('per_page', 50), 100);
 
-        $query = AuditLog::with('user');
+        $query = AuditLog::with('user')
+            ->when($organizationId, fn ($q) => $q->where('organization_id', $organizationId));
 
         if ($event) {
             $query->where('event', $event);
@@ -66,13 +75,17 @@ class AuditLogController extends Controller
             ]);
 
         // Get unique events for filter dropdown
-        $events = AuditLog::select('event')
+        $events = AuditLog::query()
+            ->when($organizationId, fn ($q) => $q->where('organization_id', $organizationId))
+            ->select('event')
             ->distinct()
             ->orderBy('event')
             ->pluck('event');
 
-        // Get users who have audit logs for filter dropdown
-        $users = User::whereHas('auditLogs')
+        // Get users who have audit logs in this scope for filter dropdown.
+        $users = User::whereHas('auditLogs', fn ($query) => $organizationId
+            ? $query->where('organization_id', $organizationId)
+            : $query)
             ->orderBy('name')
             ->get(['id', 'name']);
 

@@ -9,7 +9,7 @@ import { getBusinessSettings } from '@/data/settings'
  * the in-memory default store for local development.
  */
 export function useBusinessSettings() {
-  const { props } = usePage<Record<string, any>>()
+  const { props } = usePage<any>()
   const shared = (props as any)?.settings
   const business = shared?.business || getBusinessSettings()
   const receipt = shared?.receipt || {}

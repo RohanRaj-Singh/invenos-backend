@@ -57,12 +57,14 @@ export default function SaleDetailPage() {
   const { props } = usePage()
   const { sale } = props as unknown as { sale: BackendSale | null }
   const authUser = (props as any).auth?.user ?? null
-  const isAdmin = authUser?.role === 'admin'
+  const isPlatformAdmin = authUser?.is_platform_admin === true
   const [showPayment, setShowPayment] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleteReason, setDeleteReason] = useState('')
   const { run, processing: deleting } = useLifecycleAction()
-  const canProcessReturn = usePermission('sales', 'processReturn')
+  const canProcessReturn = usePermission('returns', 'manage')
+  const canDeletePermission = usePermission('sales', 'delete')
+  const canDeleteSale = isPlatformAdmin && canDeletePermission
 
   if (!sale) {
     return (
@@ -103,7 +105,7 @@ export default function SaleDetailPage() {
                   <RotateCcw className="size-3.5" /> Return
                 </Button>
               )}
-              {isAdmin && (
+              {canDeleteSale && (
                 <Button
                   variant="outline"
                   size="sm"

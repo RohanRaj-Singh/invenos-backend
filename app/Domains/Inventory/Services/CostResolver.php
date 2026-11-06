@@ -2,6 +2,7 @@
 
 namespace App\Domains\Inventory\Services;
 
+use App\Domains\Company\Services\CompanyScope;
 use App\Models\Product;
 use App\Models\PurchaseBillItem;
 
@@ -16,8 +17,12 @@ class CostResolver
 {
     public function unitCost(Product $product): ?float
     {
-        if ($product->average_cost !== null) {
-            return (float) $product->average_cost;
+        $stock = app(CompanyStockService::class)->find((int) $product->id);
+        $averageCost = $stock ? $stock->average_cost : $product->average_cost;
+        $lastPurchaseCost = $stock ? $stock->last_purchase_cost : $product->last_purchase_cost;
+
+        if ($averageCost !== null) {
+            return (float) $averageCost;
         }
 
         if ($product->opening_cost !== null) {
@@ -38,10 +43,10 @@ class CostResolver
 
         $packQty = $this->defaultPackQty($product);
 
-        if ($product->last_purchase_cost !== null) {
+        if ($lastPurchaseCost !== null) {
             return $packQty > 1
-                ? (float) $product->last_purchase_cost / $packQty
-                : (float) $product->last_purchase_cost;
+                ? (float) $lastPurchaseCost / $packQty
+                : (float) $lastPurchaseCost;
         }
 
         if ($product->default_purchase_cost !== null) {
@@ -55,18 +60,25 @@ class CostResolver
 
     public function costBasis(Product $product): string
     {
-        if ($product->average_cost !== null) return 'exact';
+        $stock = app(CompanyStockService::class)->find((int) $product->id);
+        $averageCost = $stock ? $stock->average_cost : $product->average_cost;
+        $lastPurchaseCost = $stock ? $stock->last_purchase_cost : $product->last_purchase_cost;
+
+        if ($averageCost !== null) return 'exact';
         if ($product->opening_cost !== null) return 'exact';
         if ($this->latestPurchaseLine($product)) return 'estimated';
-        if ($product->last_purchase_cost !== null || $product->default_purchase_cost !== null) return 'estimated';
+        if ($lastPurchaseCost !== null || $product->default_purchase_cost !== null) return 'estimated';
         return 'unavailable';
     }
 
     private function latestPurchaseLine(Product $product): ?PurchaseBillItem
     {
+        $companyId = app(CompanyScope::class)->id();
+
         return PurchaseBillItem::query()
             ->join('purchase_bills', 'purchase_bills.id', '=', 'purchase_bill_items.purchase_bill_id')
             ->where('purchase_bill_items.product_id', $product->id)
+            ->when($companyId, fn ($query) => $query->where('purchase_bills.company_id', $companyId))
             ->whereNull('purchase_bills.deleted_at')
             ->orderByDesc('purchase_bills.date')
             ->orderByDesc('purchase_bill_items.id')

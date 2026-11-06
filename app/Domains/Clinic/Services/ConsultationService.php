@@ -45,13 +45,19 @@ class ConsultationService
             // 2. Create invoice number
             // ───────────────────────────────────────────────────
             $prefix = 'CLN-';
+            $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
             $count = DB::table('sales')
+                ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
                 ->where('invoice_number', 'like', $prefix . '%')
                 ->count() + 1;
             $invoiceNumber = $prefix . str_pad((string) $count, 5, '0', STR_PAD_LEFT);
 
-            // Ensure uniqueness
-            while (DB::table('sales')->where('invoice_number', $invoiceNumber)->exists()) {
+            // Ensure uniqueness within the active company.
+            while (DB::table('sales')
+                ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
+                ->where('invoice_number', $invoiceNumber)
+                ->exists()) {
                 $count++;
                 $invoiceNumber = $prefix . str_pad((string) $count, 5, '0', STR_PAD_LEFT);
             }

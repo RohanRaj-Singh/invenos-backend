@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Sales;
 
+use App\Domains\Company\Services\CompanyScope;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class CreateSaleRequest extends FormRequest
 {
@@ -14,7 +16,11 @@ class CreateSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'invoice_number' => 'nullable|string|max:50|unique:sales,invoice_number',
+            'invoice_number' => [
+                'nullable', 'string', 'max:50',
+                Rule::unique('sales', 'invoice_number')
+                    ->where('company_id', app(CompanyScope::class)->requireId()),
+            ],
             'customer_id' => 'nullable|integer|exists:contacts,id',
             'date' => 'nullable|date',
             'source' => 'nullable|string|in:pos,clinic,manual',

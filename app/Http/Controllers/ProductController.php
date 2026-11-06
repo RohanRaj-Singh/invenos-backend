@@ -136,6 +136,7 @@ class ProductController extends Controller
 
         $purchases = \App\Models\PurchaseBillItem::with('purchaseBill.supplier')
             ->where('product_id', $id)
+            ->whereHas('purchaseBill')
             ->orderBy('created_at', 'desc')
             ->take(20)
             ->get()
@@ -143,6 +144,7 @@ class ProductController extends Controller
 
         $sales = \App\Models\SaleItem::with('sale.customer')
             ->where('product_id', $id)
+            ->whereHas('sale')
             ->orderBy('created_at', 'desc')
             ->take(20)
             ->get()

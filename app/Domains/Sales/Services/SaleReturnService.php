@@ -50,6 +50,7 @@ class SaleReturnService
             foreach ($data->items as $itemData) {
                 // Returns must still work for archived products — you can refund one.
                 $product = Product::withArchived()->findOrFail($itemData->productId);
+                app(\App\Domains\Inventory\Services\CompanyStockService::class)->hydrate($product);
 
                 // Only create sale item for record-keeping
                 $sale->items()->create([

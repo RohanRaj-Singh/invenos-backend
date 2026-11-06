@@ -40,10 +40,13 @@ class FinancialReportService
 
         $totalExpenses = Expense::whereBetween('date', [$from, $to])->sum('amount');
 
-        // ─── Cost of Goods Sold ─���──────────────────────────────
+        // ─── Cost of Goods Sold ────────────────────────────────
+        $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
         $cogs = (float) DB::table('sale_items')
             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->whereNull('sales.deleted_at')
+            ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
             ->whereBetween('sales.date', [$from, $to])
             ->select(DB::raw('SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)) as cogs'))
             ->value('cogs') ?? 0;
@@ -60,12 +63,18 @@ class FinancialReportService
         $receivables = Sale::where('outstanding_balance', '>', 0)->sum('outstanding_balance');
         $payables = PurchaseBill::where('outstanding_balance', '>', 0)->sum('outstanding_balance');
 
-        // ─── Inventory Value (cost basis, uncosted stock excluded) ──
-        $inventoryValue = (float) DB::table('products')
-            ->whereNull('deleted_at')
-            ->whereNull('archived_at')
-            ->where('track_inventory', true)
-            ->selectRaw('COALESCE(SUM(GREATEST(stock_quantity - COALESCE(uncosted_qty,0), 0) * COALESCE(average_cost, opening_cost, last_purchase_cost, default_purchase_cost, 0)), 0) as v')
+        // ─── Inventory Value (company stock, uncosted stock excluded) ──
+        $organizationId = app(\App\Domains\Company\Services\CompanyScope::class)->organizationId();
+        $inventoryCompanyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
+        $inventoryValue = (float) DB::table('company_product_stock as cps')
+            ->join('products', 'products.id', '=', 'cps.product_id')
+            ->whereNull('products.deleted_at')
+            ->whereNull('products.archived_at')
+            ->when($inventoryCompanyId, fn ($q) => $q->where('cps.company_id', $inventoryCompanyId))
+            ->when($organizationId, fn ($q) => $q->where('products.organization_id', $organizationId))
+            ->where('products.track_inventory', true)
+            ->selectRaw('COALESCE(SUM(GREATEST(cps.stock_quantity - COALESCE(cps.uncosted_qty,0), 0) * COALESCE(cps.average_cost, products.opening_cost, cps.last_purchase_cost, products.default_purchase_cost, 0)), 0) as v')
             ->value('v');
 
         return [
@@ -152,11 +161,17 @@ class FinancialReportService
         $cash = app(\App\Domains\Ledger\CashLedgerService::class)
             ->summary('2000-01-01', $asOf)['closing_balance'];
 
-        $inventory = (float) DB::table('products')
-            ->whereNull('deleted_at')
-            ->whereNull('archived_at')
-            ->where('track_inventory', true)
-            ->selectRaw('COALESCE(SUM(GREATEST(stock_quantity - COALESCE(uncosted_qty,0), 0) * COALESCE(average_cost, opening_cost, last_purchase_cost, default_purchase_cost, 0)), 0) as v')
+        $organizationId = app(\App\Domains\Company\Services\CompanyScope::class)->organizationId();
+        $inventoryCompanyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
+        $inventory = (float) DB::table('company_product_stock as cps')
+            ->join('products', 'products.id', '=', 'cps.product_id')
+            ->whereNull('products.deleted_at')
+            ->whereNull('products.archived_at')
+            ->when($inventoryCompanyId, fn ($q) => $q->where('cps.company_id', $inventoryCompanyId))
+            ->when($organizationId, fn ($q) => $q->where('products.organization_id', $organizationId))
+            ->where('products.track_inventory', true)
+            ->selectRaw('COALESCE(SUM(GREATEST(cps.stock_quantity - COALESCE(cps.uncosted_qty,0), 0) * COALESCE(cps.average_cost, products.opening_cost, cps.last_purchase_cost, products.default_purchase_cost, 0)), 0) as v')
             ->value('v');
 
         $receivables = (float) Sale::whereNull('deleted_at')
@@ -172,9 +187,12 @@ class FinancialReportService
         $salesUpTo = (float) Sale::whereNull('deleted_at')->where('date', '<=', $asOf)->sum('grand_total');
         $returnsUpTo = (float) ReturnModel::where('type', 'SALE')->where('status', 'completed')
             ->where('return_date', '<=', $asOf)->sum('grand_total');
+        $companyId ??= app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
         $cogsUpTo = (float) DB::table('sale_items')
             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->whereNull('sales.deleted_at')
+            ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
             ->where('sales.date', '<=', $asOf)
             ->selectRaw('COALESCE(SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)), 0) as v')
             ->value('v');

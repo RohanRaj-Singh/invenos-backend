@@ -2,13 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Company\CompanyContext;
+use App\Domains\Company\Services\CompanyScope;
 use App\Domains\Reports\DTOs\ReportFilters;
 use App\Domains\Reports\Services\DayBookReportService;
 use App\Domains\Reports\Services\ExportService;
 use App\Domains\Reports\Services\SalesReportService;
 use App\Domains\Reports\Services\PurchaseReportService;
 use App\Domains\Reports\Services\InventoryReportService;
-use App\Domains\Settings\Services\SettingService;
+use App\Domains\Settings\Services\CompanySettingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -20,7 +22,7 @@ class ReportShareController extends Controller
         private readonly PurchaseReportService $purchases,
         private readonly InventoryReportService $inventory,
         private readonly ExportService $export,
-        private readonly SettingService $settings,
+        private readonly CompanySettingService $settings,
     ) {}
 
     public function share(string $report, Request $request): Response
@@ -34,10 +36,13 @@ class ReportShareController extends Controller
         $pdfContent = $pdf->output();
 
         if ($format === 'share') {
-            $tempPath = tempnam(sys_get_temp_dir(), 'share_') . '.pdf';
+            $companyId = app(CompanyScope::class)->requireId();
+            $sharedName = "invenos-share-{$companyId}-" . bin2hex(random_bytes(16)) . '.pdf';
+            $tempPath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $sharedName;
             file_put_contents($tempPath, $pdfContent);
+
             return response()->json([
-                'url' => route('reports.share.download', ['path' => basename($tempPath)]),
+                'url' => route('reports.share.download', ['path' => $sharedName]),
                 'filename' => "{$filename}.pdf",
             ]);
         }
@@ -46,6 +51,26 @@ class ReportShareController extends Controller
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => "attachment; filename=\"{$filename}.pdf\"",
         ]);
+    }
+
+    public function download(string $path)
+    {
+        $filename = basename($path);
+        $companyId = app(CompanyScope::class)->requireId();
+        $prefix = "invenos-share-{$companyId}-";
+
+        abort_unless(
+            str_starts_with($filename, $prefix) && str_ends_with($filename, '.pdf'),
+            404,
+        );
+
+        $file = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$filename;
+
+        abort_unless(is_file($file), 404);
+
+        return response()
+            ->download($file, $filename, ['Content-Type' => 'application/pdf'])
+            ->deleteFileAfterSend(true);
     }
 
     private function resolveReport(string $report, ReportFilters $filters): array
@@ -62,7 +87,7 @@ class ReportShareController extends Controller
     private function getBusinessSettings(): array
     {
         try {
-            return $this->settings->get();
+            return $this->settings->get(app(CompanyContext::class)->requireCompany());
         } catch (\Throwable) {
             return ['business' => ['business_name' => 'Invenos'], 'receipt' => []];
         }

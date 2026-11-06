@@ -41,7 +41,7 @@ export default function SalesListPage() {
     return () => clearTimeout(t)
   }, [search])
   const canCreate = usePermission('sales', 'create')
-  const canProcessReturn = usePermission('sales', 'processReturn')
+  const canProcessReturn = usePermission('returns', 'manage')
 
   const handleDateChange = (val: DateFilterValue) => {
     setDateFilter(val)

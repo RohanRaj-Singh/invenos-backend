@@ -6,7 +6,8 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { Toaster } from 'sonner';
 import AppLayout from './layouts/AppLayout';
-import { TransactionProvider } from '@/features/transactions/TransactionContext';
+import WorkspaceLayout from './layouts/WorkspaceLayout';
+import PlatformLayout from './layouts/PlatformLayout';
 import { AuthProvider } from '@/features/auth/AuthContext';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Invenos';
@@ -34,18 +35,31 @@ createInertiaApp({
                 page.default.layout = (page: any) => page;
                 return page;
             }
-            // Use AppLayout as the default layout for all other pages
-            page.default.layout = page.default.layout || ((page: any) => <AppLayout>{page}</AppLayout>);
+
+            const isWorkspace =
+                name === 'Workspace/Index' ||
+                name.startsWith('Organization/');
+            const isPlatform =
+                name.startsWith('Platform/') ||
+                name.startsWith('settings/') ||
+                name.startsWith('utilities/');
+
+            if (isWorkspace) {
+                page.default.layout = page.default.layout || ((page: any) => <WorkspaceLayout>{page}</WorkspaceLayout>);
+            } else if (isPlatform) {
+                page.default.layout = page.default.layout || ((page: any) => <PlatformLayout>{page}</PlatformLayout>);
+            } else {
+                page.default.layout = page.default.layout || ((page: any) => <AppLayout>{page}</AppLayout>);
+            }
+
             return page;
         }),
     setup({ el, App, props }) {
         const root = createRoot(el);
         root.render(
             <AuthProvider>
-                <TransactionProvider>
-                    <App {...props} />
-                    <Toaster richColors position="top-right" />
-                </TransactionProvider>
+                <App {...props} />
+                <Toaster richColors position="top-right" />
             </AuthProvider>
         );
     },

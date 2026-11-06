@@ -2,6 +2,7 @@
 
 namespace App\Domains\Inventory\Services;
 
+use App\Models\CompanyProductStock;
 use App\Models\InventoryTransaction;
 use App\Models\Product;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -11,14 +12,19 @@ class InventoryService
 {
     public function getOverview(): array
     {
-        $totalProducts = Product::count();
-        $inStock = Product::where('status', 'in-stock')->count();
-        $lowStock = Product::where('status', 'low-stock')->count();
-        $outOfStock = Product::where('status', 'out-of-stock')->count();
+        $companyStock = CompanyProductStock::with(['product.sellingUnits'])
+            ->whereHas('product')
+            ->get();
 
-        $totalValue = Product::select(DB::raw('SUM(stock_quantity * COALESCE(
-            (SELECT MIN(sale_price) FROM selling_units WHERE product_id = products.id), 0
-        )) as total_value'))->value('total_value') ?? 0;
+        $totalProducts = Product::count();
+        $inStock = $companyStock->where('status', 'in-stock')->count();
+        $lowStock = $companyStock->where('status', 'low-stock')->count();
+        $outOfStock = max(0, $totalProducts - $inStock - $lowStock);
+
+        $totalValue = $companyStock->sum(fn (CompanyProductStock $stock) => max(
+            0,
+            (float) $stock->stock_quantity - (float) $stock->uncosted_qty,
+        ) * (float) ($stock->product?->sellingUnits->min('sale_price') ?? 0));
 
         $recentMovements = InventoryTransaction::with(['product' => fn ($q) => $q->withArchived()])
             ->orderBy('created_at', 'desc')
@@ -53,7 +59,11 @@ class InventoryService
             default => Product::query(),
         };
 
-        $q->with('category', 'sellingUnits');
+        $q->select('products.*')->with('category', 'sellingUnits');
+
+        $companyStock = app(CompanyStockService::class);
+        $companyStock->join($q);
+        $hasCompanyStock = $companyStock->companyId() !== null;
 
         if ($query) {
             $q->where(function ($q) use ($query) {
@@ -64,7 +74,11 @@ class InventoryService
         }
 
         if ($status && $status !== 'all') {
-            $q->where('status', $status);
+            if ($hasCompanyStock) {
+                $q->whereRaw("COALESCE(company_stock.status, 'out-of-stock') = ?", [$status]);
+            } else {
+                $q->where('status', $status);
+            }
         }
 
         if ($categoryId) {
@@ -75,7 +89,15 @@ class InventoryService
         $sortBy = in_array($sortBy, $allowedSorts) ? $sortBy : 'name';
         $sortDir = $sortDir === 'desc' ? 'desc' : 'asc';
 
-        $products = $q->orderBy($sortBy, $sortDir)->paginate($perPage);
+        $sortColumn = match ($sortBy) {
+            'stock_quantity' => $hasCompanyStock ? 'company_stock.stock_quantity' : 'stock_quantity',
+            'status' => $hasCompanyStock ? 'company_stock.status' : 'status',
+            default => "products.{$sortBy}",
+        };
+
+        $products = $q->orderBy($sortColumn, $sortDir)->paginate($perPage);
+
+        $companyStock->overlayMany($products->getCollection());
 
         // Attach computed stock value per product
         $products->getCollection()->transform(function ($product) {
@@ -234,8 +256,10 @@ class InventoryService
         ?float $unitCost = null,
         ?string $documentDate = null,
     ): InventoryTransaction {
-        // Lock the product row for concurrency safety
+        // Lock the product row for concurrency safety and hydrate the active
+        // company's stock values before applying the movement.
         $product = Product::lockForUpdate()->findOrFail($productId);
+        app(CompanyStockService::class)->hydrate($product);
 
         // Determine if this is a reversal transaction (reference prefixed with REV- should always be allowed)
         $isReversal = $reference !== null && str_starts_with($reference, 'REV-');
@@ -324,21 +348,30 @@ class InventoryService
 
     public function getLowStock(): array
     {
-        // Grouped on purpose — an ungrouped orWhere would let the archived scope
-        // apply to only the first condition.
-        return Product::where(function ($q) {
+        $companyStock = app(CompanyStockService::class);
+        $query = Product::query()->select('products.*');
+        $companyStock->join($query);
+
+        if ($companyStock->companyId() !== null) {
+            $query->whereRaw("COALESCE(company_stock.status, 'out-of-stock') IN ('low-stock', 'out-of-stock')")
+                ->orderBy('company_stock.stock_quantity');
+        } else {
+            $query->where(function ($q) {
                 $q->where('status', 'low-stock')
                   ->orWhere('status', 'out-of-stock');
-            })
-            ->orderBy('stock_quantity')
-            ->take(20)
-            ->get()
-            ->toArray();
+            })->orderBy('stock_quantity');
+        }
+
+        $products = $query->take(20)->get();
+        $companyStock->overlayMany($products);
+
+        return $products->toArray();
     }
 
     public function getValuation(): array
     {
         $products = Product::with('sellingUnits')->get();
+        app(CompanyStockService::class)->overlayMany($products);
         $total = 0;
         $byCategory = [];
 

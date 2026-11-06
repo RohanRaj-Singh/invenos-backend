@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Domains\Company\Services\CompanyResolver;
+use App\Domains\Organization\Services\OrganizationResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\RedirectResponse;
@@ -33,7 +35,30 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        return redirect()->intended($this->defaultDestination($request->user()));
+    }
+
+    private function defaultDestination(\App\Models\User $user): string
+    {
+        if ($user->isAdmin()) {
+            return route('platform.organizations.index', absolute: false);
+        }
+
+        $companies = app(CompanyResolver::class)->accessibleCompanies($user);
+
+        if ($companies->count() > 1) {
+            return route('workspace.index', absolute: false);
+        }
+
+        if ($companies->count() === 1) {
+            return route('dashboard', absolute: false);
+        }
+
+        if (app(OrganizationResolver::class)->adminOrganizations($user)->isNotEmpty()) {
+            return route('workspace.index', absolute: false);
+        }
+
+        return route('dashboard', absolute: false);
     }
 
     /**

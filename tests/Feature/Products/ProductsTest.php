@@ -4,8 +4,8 @@ namespace Tests\Feature\Products;
 
 use App\Domains\Products\DTOs\CreateProductData;
 use App\Domains\Products\Services\ProductService;
-use App\Models\Category;
 use App\Models\Product;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -13,11 +13,29 @@ class ProductsTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function admin(): User
+    {
+        $suffix = uniqid();
+
+        $user = User::create([
+            'name' => 'Products Admin',
+            'username' => "products-{$suffix}",
+            'email' => "products-{$suffix}@example.com",
+            'password' => 'password',
+            'role' => 'admin',
+            'active' => true,
+        ]);
+
+        $this->attachToDefaultCompany($user);
+
+        return $user;
+    }
+
     public function test_can_create_product(): void
     {
         $data = CreateProductData::fromRequest([
             'name' => 'Test Product',
-            'sku' => 'TST-' . uniqid(),
+            'sku' => 'TST-'.uniqid(),
             'base_unit_id' => 'piece',
         ]);
         $service = app(ProductService::class);
@@ -29,7 +47,7 @@ class ProductsTest extends TestCase
     {
         $data = CreateProductData::fromRequest([
             'name' => 'Multi Unit',
-            'sku' => 'MUL-' . uniqid(),
+            'sku' => 'MUL-'.uniqid(),
             'base_unit_id' => 'piece',
             'selling_units' => [
                 ['name' => 'Strip', 'sale_price' => 100, 'quantity' => 10],
@@ -42,7 +60,7 @@ class ProductsTest extends TestCase
 
     public function test_can_search(): void
     {
-        Product::create(['name' => 'Searchable', 'sku' => 'SCH-' . uniqid(), 'base_unit_id' => 'piece']);
+        Product::create(['name' => 'Searchable', 'sku' => 'SCH-'.uniqid(), 'base_unit_id' => 'piece']);
         $service = app(ProductService::class);
         $results = $service->search(query: 'Searchable');
         $this->assertEquals(1, $results->total());
@@ -50,7 +68,7 @@ class ProductsTest extends TestCase
 
     public function test_can_delete(): void
     {
-        $product = Product::create(['name' => 'Delete Me', 'sku' => 'DEL-' . uniqid(), 'base_unit_id' => 'piece']);
+        $product = Product::create(['name' => 'Delete Me', 'sku' => 'DEL-'.uniqid(), 'base_unit_id' => 'piece']);
         $service = app(ProductService::class);
         $service->delete($product->id);
         $this->assertSoftDeleted($product);
@@ -58,9 +76,9 @@ class ProductsTest extends TestCase
 
     public function test_http_create(): void
     {
-        $response = $this->post('/inventory', [
+        $response = $this->actingAs($this->admin())->post('/inventory', [
             'name' => 'HTTP Product',
-            'sku' => 'HTTP-' . uniqid(),
+            'sku' => 'HTTP-'.uniqid(),
             'base_unit_id' => 'piece',
         ]);
         $response->assertSessionHas('success');

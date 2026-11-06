@@ -1,4 +1,5 @@
 import type { StockStatus } from '@/types'
+import { usePermission } from '@/features/auth/PermissionGuard'
 import { router, usePage } from '@inertiajs/react'
 import { useState } from 'react'
 import {
@@ -55,7 +56,9 @@ export default function ProductDetailsPage() {
   const { product, movements, purchases, sales } = props as unknown as { product: BackendProduct | null; movements?: any[]; purchases?: any[]; sales?: any[] }
   const id = url.split('/').pop() || ''
   const authUser = (props as any).auth?.user ?? null
-  const isAdmin = authUser?.role === 'admin'
+  const isPlatformAdmin = authUser?.is_platform_admin === true
+  const canEditPermission = usePermission('products', 'edit')
+  const canDeletePermission = usePermission('products', 'delete')
   const [activeSection, setActiveSection] = useState('overview')
   const [showAdjust, setShowAdjust] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -75,6 +78,8 @@ export default function ProductDetailsPage() {
   const isArchived = !!product?.archived_at
   const canArchive = lifecycle.can_archive !== false
   const canUnarchive = lifecycle.can_unarchive === true
+  const canManageProductLifecycle = isPlatformAdmin && canEditPermission
+  const canDeleteProduct = isPlatformAdmin && canDeletePermission
 
   const usageParts: string[] = []
   if (blocker?.sales) usageParts.push(`${blocker.sales} sale${blocker.sales === 1 ? '' : 's'}`)
@@ -152,17 +157,17 @@ export default function ProductDetailsPage() {
             <PackagePlus className="size-3.5" />
             Edit
           </Button>
-          {isAdmin && canArchive && (
+          {canManageProductLifecycle && canArchive && (
             <Button variant="outline" size="sm" onClick={() => { setActionReason(''); setShowArchiveDialog(true) }} className="gap-1.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-200 dark:border-amber-800">
               <Archive className="size-3.5" /> Archive
             </Button>
           )}
-          {isAdmin && canUnarchive && (
+          {canManageProductLifecycle && canUnarchive && (
             <Button size="sm" onClick={() => { setActionReason(''); setShowUnarchiveDialog(true) }} className="gap-1.5">
               <ArchiveRestore className="size-3.5" /> Unarchive
             </Button>
           )}
-          {isAdmin && (
+          {canDeleteProduct && (
             <Button
               variant="outline"
               size="sm"

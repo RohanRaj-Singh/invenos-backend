@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { usePermission } from '@/features/auth/PermissionGuard'
 import { router, Link, usePage } from '@inertiajs/react'
 import { ArrowLeft, ShoppingBag, Banknote, RotateCcw, Printer, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -64,7 +65,9 @@ export default function PurchaseDetailPage() {
   const { props } = usePage()
   const { purchase, returns } = props as unknown as { purchase: BackendPurchase; returns?: BackendReturn[] }
   const authUser = (props as any).auth?.user ?? null
-  const isAdmin = authUser?.role === 'admin'
+  const isPlatformAdmin = authUser?.is_platform_admin === true
+  const canDeletePermission = usePermission('purchases', 'delete')
+  const canDeletePurchase = isPlatformAdmin && canDeletePermission
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleteReason, setDeleteReason] = useState('')
   const { run, processing: deleting } = useLifecycleAction()
@@ -121,7 +124,7 @@ export default function PurchaseDetailPage() {
           </Button>
           <span className={cn('text-xs font-medium px-2 py-1 rounded-lg', sCfg.cls)}>{sCfg.label}</span>
           <span className={cn('text-xs font-medium', pCfg.cls)}>{pCfg.label}</span>
-          {isAdmin && (
+          {canDeletePurchase && (
             <Button variant="outline" size="sm" onClick={() => setShowDeleteDialog(true)} className="gap-1.5 text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/20 border-red-200 dark:border-red-800">
               <Trash2 className="size-3.5" /> Delete
             </Button>

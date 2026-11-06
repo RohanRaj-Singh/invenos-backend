@@ -22,7 +22,7 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $response = $this->post('/login', [
-            'email' => $user->email,
+            'login' => $user->email,
             'password' => 'password',
         ]);
 
@@ -35,7 +35,7 @@ class AuthenticationTest extends TestCase
         $user = User::factory()->create();
 
         $this->post('/login', [
-            'email' => $user->email,
+            'login' => $user->email,
             'password' => 'wrong-password',
         ]);
 
@@ -50,5 +50,39 @@ class AuthenticationTest extends TestCase
 
         $this->assertGuest();
         $response->assertRedirect('/');
+    }
+
+    public function test_user_factory_produces_a_valid_user(): void
+    {
+        $user = User::factory()->create();
+
+        $this->assertNotEmpty($user->username);
+        $this->assertSame('salesman', $user->role);
+        $this->assertTrue($user->active);
+    }
+
+    public function test_successful_login_updates_last_login(): void
+    {
+        $user = User::factory()->create();
+
+        $this->post('/login', [
+            'login' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard', absolute: false));
+
+        $this->assertNotNull($user->fresh()->last_login);
+    }
+
+    public function test_soft_deleted_user_cannot_authenticate(): void
+    {
+        $user = User::factory()->create();
+        $user->delete();
+
+        $this->post('/login', [
+            'login' => $user->email,
+            'password' => 'password',
+        ])->assertSessionHasErrors('login');
+
+        $this->assertGuest();
     }
 }

@@ -2,17 +2,19 @@
 
 namespace App\Domains\Returns\Services;
 
+use App\Domains\Company\Services\CompanyGuard;
+use App\Domains\Company\Services\CompanyScope;
 use App\Domains\Returns\DTOs\ReturnCreateData;
 use App\Models\Contact;
 use App\Models\FinancialTransaction;
 use App\Models\InventoryTransaction;
 use App\Models\PurchaseBill;
-use App\Models\PurchaseBillItem;
 use App\Models\ReturnModel;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Canonical return service.
@@ -34,12 +36,18 @@ class ReturnService
     public function generateReturnNumber(string $type): string
     {
         $prefix = $type === 'SALE' ? 'SR-' : 'PR-';
+        $companyId = app(CompanyScope::class)->id();
+
         $count = DB::table('returns')
+            ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
             ->where('return_number', 'like', $prefix . '%')
             ->count() + 1;
         $number = $prefix . str_pad((string) $count, 5, '0', STR_PAD_LEFT);
 
-        while (DB::table('returns')->where('return_number', $number)->exists()) {
+        while (DB::table('returns')
+            ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
+            ->where('return_number', $number)
+            ->exists()) {
             $count++;
             $number = $prefix . str_pad((string) $count, 5, '0', STR_PAD_LEFT);
         }
@@ -62,10 +70,35 @@ class ReturnService
             throw new \InvalidArgumentException('Refund amount must be between 0 and the return value.');
         }
 
+        $guard = app(CompanyGuard::class);
+
+        if ($data->type === 'SALE') {
+            $guard->sale($data->referenceId);
+        } else {
+            $guard->purchase($data->referenceId);
+        }
+
+        if ($data->contactId) {
+            $guard->contact($data->contactId);
+        }
+
+        if ($data->reasonId) {
+            $guard->returnReason($data->reasonId);
+        }
+
         foreach ($data->items as $item) {
-            $originalItem = $this->findOriginalItem($data->referenceType, $item->referenceItemId);
-            if (! $originalItem) {
-                throw new \InvalidArgumentException("Original line item #{$item->referenceItemId} not found.");
+            $originalItem = $this->findOriginalItem(
+                $data->referenceType,
+                $item->referenceItemId,
+                $data->referenceId,
+            );
+
+            $guard->product($item->productId);
+
+            if ((int) $originalItem['product_id'] !== (int) $item->productId) {
+                throw ValidationException::withMessages([
+                    'items' => "Product #{$item->productId} does not match the original line item.",
+                ]);
             }
 
             $originalQty = (float) ($originalItem['quantity'] ?? 0);
@@ -401,9 +434,9 @@ class ReturnService
         // Sale returns restore the original sale cost; purchase returns use the
         // current weighted average.
         $movementCost = $isSaleReturn
-            ? SaleItem::find($item->reference_item_id)?->cost_price
+            ? SaleItem::query()->whereHas('sale')->find($item->reference_item_id)?->cost_price
             : app(\App\Domains\Inventory\Services\CostResolver::class)
-                ->unitCost(\App\Models\Product::withArchived()->find($productId));
+                ->unitCost(\App\Models\Product::withArchived()->findOrFail($productId));
 
         if ($isSaleReturn) {
             if ($item->restock) {
@@ -488,16 +521,14 @@ class ReturnService
         $document->save();
     }
 
-    private function findOriginalItem(string $referenceType, int $itemId): ?array
+    private function findOriginalItem(string $referenceType, int $itemId, int $referenceId): array
     {
-        if (in_array($referenceType, ['sale', 'sale_bill'], true)) {
-            $item = SaleItem::with(['product' => fn ($q) => $q->withArchived()])->find($itemId);
-        } else {
-            $item = PurchaseBillItem::with(['product' => fn ($q) => $q->withArchived()])->find($itemId);
-        }
+        $guard = app(CompanyGuard::class);
 
-        if (! $item) {
-            return null;
+        if (in_array($referenceType, ['sale', 'sale_bill'], true)) {
+            $item = $guard->saleItem($itemId, $referenceId);
+        } else {
+            $item = $guard->purchaseItem($itemId, $referenceId);
         }
 
         return [

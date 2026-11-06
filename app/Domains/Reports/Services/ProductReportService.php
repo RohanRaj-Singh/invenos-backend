@@ -2,6 +2,7 @@
 
 namespace App\Domains\Reports\Services;
 
+use App\Domains\Inventory\Services\CompanyStockService;
 use App\Domains\Reports\DTOs\ReportFilters;
 use App\Models\InventoryTransaction;
 use App\Models\Product;
@@ -22,6 +23,7 @@ class ProductReportService
         }
 
         $product = Product::with('category')->findOrFail($productId);
+        app(CompanyStockService::class)->overlay($product);
 
         $movements = InventoryTransaction::where('product_id', $productId)
             ->when($filters->dateFrom, fn($q) => $q->whereDate('date', '>=', $filters->dateFrom))

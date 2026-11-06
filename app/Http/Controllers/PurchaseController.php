@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Company\CompanyContext;
 use App\Domains\Purchasing\DTOs\CreatePurchaseData;
 use App\Domains\Purchasing\Services\PurchaseService;
-use App\Domains\Settings\Services\SettingService;
+use App\Domains\Settings\Services\CompanySettingService;
 use App\Http\Requests\Purchases\CreatePurchaseRequest;
 use App\Services\Lifecycle\RecordLifecycleService;
 use Illuminate\Http\RedirectResponse;
@@ -49,7 +50,9 @@ class PurchaseController extends Controller
 
     public function create(): Response
     {
-        $products = \App\Models\Product::with('sellingUnits')->orderBy('name')->get()->toArray();
+        $products = app(\App\Domains\Products\Services\ProductService::class)
+            ->search(perPage: 999)
+            ->items();
         $suppliers = \App\Models\Contact::whereJsonContains('roles', 'supplier')->orderBy('name')->get(['id', 'name', 'phone', 'email', 'current_balance', 'opening_balance', 'balance_type'])->toArray();
 
         return Inertia::render('purchases/PurchaseBill', [
@@ -82,7 +85,7 @@ class PurchaseController extends Controller
     public function printBill(int $id): Response
     {
         $purchase = $this->purchaseService->get($id);
-        $settings = app(SettingService::class)->get();
+        $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
 
         return Inertia::render('purchases/PurchasePrint', [
             'purchase' => $purchase->toArray(),

@@ -81,7 +81,7 @@ function pageWindow(current: number, last: number): (number | '…')[] {
 }
 
 export default function ProductListPage() {
-  const { props } = usePage<Record<string, any>>()
+  const { props } = usePage<any>()
   const products: BackendProduct[] = (props as any).products || []
   const categories: Category[] = (props as any).categories || []
   const meta = (props as any).meta || {}

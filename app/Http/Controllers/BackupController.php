@@ -6,6 +6,8 @@ use App\Domains\Backup\Services\BackupService;
 use App\Domains\Backup\Services\BackupVerifier;
 use App\Domains\Backup\Services\RestoreService;
 use App\Domains\Settings\Services\SettingService;
+use App\Domains\Company\CompanyContext;
+use App\Domains\Organization\OrganizationContext;
 use App\Models\AuditLog;
 use App\Models\Backup;
 use App\Models\RestoreRun;
@@ -248,6 +250,8 @@ class BackupController extends Controller
         try {
             AuditLog::create([
                 'user_id' => $user?->id,
+                'organization_id' => app(OrganizationContext::class)->organizationId()
+                    ?? app(CompanyContext::class)->company()?->organization_id,
                 'event' => $event,
                 'auditable_type' => $backup ? Backup::class : RestoreRun::class,
                 'auditable_id' => $backup?->id ?? 0,

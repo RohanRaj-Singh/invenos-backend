@@ -17,20 +17,25 @@ class ProductLifecycleTest extends TestCase
 
     private function admin(): User
     {
-        return User::create([
+        $user = User::create([
             'name' => 'Admin',
-            'username' => 'admin-' . uniqid(),
-            'email' => 'admin-' . uniqid() . '@example.com',
+            'username' => 'admin-'.uniqid(),
+            'email' => 'admin-'.uniqid().'@example.com',
             'password' => 'password',
             'role' => 'admin',
+            'active' => true,
         ]);
+
+        $this->attachToDefaultCompany($user);
+
+        return $user;
     }
 
     private function product(): Product
     {
         return Product::create([
             'name' => 'Lifecycle Product',
-            'sku' => 'LIF-' . uniqid(),
+            'sku' => 'LIF-'.uniqid(),
             'base_unit_id' => 'piece',
         ]);
     }
@@ -39,7 +44,7 @@ class ProductLifecycleTest extends TestCase
     private function sell(Product $product): void
     {
         $sale = Sale::create([
-            'invoice_number' => 'INV-LIF-' . uniqid(),
+            'invoice_number' => 'INV-LIF-'.uniqid(),
             'date' => now()->format('Y-m-d'),
             'subtotal' => 100,
             'grand_total' => 100,

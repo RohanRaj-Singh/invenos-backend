@@ -2,6 +2,7 @@
 
 namespace App\Domains\Reports\Services;
 
+use App\Domains\Inventory\Services\CompanyStockService;
 use App\Domains\Reports\DTOs\ReportFilters;
 use App\Models\InventoryTransaction;
 use App\Models\Product;
@@ -30,6 +31,7 @@ class InventoryReportService
             'last_purchase_cost', 'default_purchase_cost', 'opening_cost', 'average_cost', 'uncosted_qty',
             'base_unit_id', 'category_id',
         ]);
+        app(CompanyStockService::class)->overlayMany($base);
 
         $productIds = $base->pluck('id')->all();
 
@@ -82,6 +84,7 @@ class InventoryReportService
             ? $productQuery->paginate($filters->perPage, ['*'], 'page', $filters->page ?? 1)
             : $productQuery->get();
         $pageItems = $paginated ? $pageRows->items() : $pageRows->all();
+        app(CompanyStockService::class)->overlayMany($pageItems);
 
         $periodStats = $this->periodStatsByProduct($from, $to, collect($pageItems)->pluck('id')->all());
 
@@ -153,6 +156,7 @@ class InventoryReportService
             'last_purchase_cost', 'default_purchase_cost', 'opening_cost', 'average_cost', 'uncosted_qty',
             'base_unit_id', 'category_id',
         ]);
+        app(CompanyStockService::class)->overlayMany($base);
 
         $productIds = $base->pluck('id')->all();
         $totalValue = round($base->sum(fn ($p) => $p->stock_quantity * $this->productCost($p)));
@@ -171,6 +175,7 @@ class InventoryReportService
         if ($filters->perPage > 0) {
             $paginator = $productQuery->paginate($filters->perPage, ['*'], 'page', $filters->page ?? 1);
             $products = $paginator->items();
+            app(CompanyStockService::class)->overlayMany($products);
             $meta = [
                 'current_page' => $paginator->currentPage(),
                 'last_page' => $paginator->lastPage(),
@@ -179,6 +184,7 @@ class InventoryReportService
             ];
         } else {
             $products = $productQuery->get();
+            app(CompanyStockService::class)->overlayMany($products);
             $meta = null;
         }
 
@@ -228,17 +234,26 @@ class InventoryReportService
      */
     public function lowStock(ReportFilters $filters): array
     {
-        $query = Product::with('category')
-            ->whereIn('status', ['low-stock', 'out-of-stock'])
-            ->when($filters->categoryId, fn ($q) => $q->where('category_id', $filters->categoryId))
+        $companyStock = app(CompanyStockService::class);
+        $query = Product::query()->select('products.*')->with('category');
+        $companyStock->join($query);
+
+        if ($companyStock->companyId() !== null) {
+            $query->whereRaw("COALESCE(company_stock.status, 'out-of-stock') IN ('low-stock', 'out-of-stock')")
+                ->orderBy('company_stock.stock_quantity');
+        } else {
+            $query->whereIn('status', ['low-stock', 'out-of-stock'])->orderBy('stock_quantity');
+        }
+
+        $query->when($filters->categoryId, fn ($q) => $q->where('category_id', $filters->categoryId))
             ->when($filters->search, fn ($q) => $q->where(function ($q) use ($filters) {
                 $q->where('name', 'like', "%{$filters->search}%")
                   ->orWhere('sku', 'like', "%{$filters->search}%");
-            }))
-            ->orderBy('stock_quantity');
+            }));
 
         if ($filters->perPage > 0) {
             $products = $query->paginate($filters->perPage);
+            $companyStock->overlayMany($products->items());
             return [
                 'products' => $products->items(),
                 'meta' => [
@@ -251,6 +266,7 @@ class InventoryReportService
         }
 
         $products = $query->get();
+        $companyStock->overlayMany($products);
 
         return [
             'products' => $products,
@@ -265,6 +281,7 @@ class InventoryReportService
     public function valuation(): array
     {
         $products = Product::get();
+        app(CompanyStockService::class)->overlayMany($products);
         $total = 0;
         $byCategory = [];
 
@@ -294,18 +311,27 @@ class InventoryReportService
     /** Base product query with search/category/status filters applied. */
     private function scopedProducts(ReportFilters $filters): Builder
     {
-        return Product::query()
+        $query = Product::query()->select('products.*');
+        $companyStock = app(CompanyStockService::class);
+        $companyStock->join($query);
+        $hasCompanyStock = $companyStock->companyId() !== null;
+
+        return $query
             ->when($filters->categoryId, fn ($q) => $q->where('category_id', $filters->categoryId))
             ->when($filters->search, fn ($q) => $q->where(function ($q) use ($filters) {
                 $q->where('name', 'like', "%{$filters->search}%")
                   ->orWhere('sku', 'like', "%{$filters->search}%")
                   ->orWhere('barcode', 'like', "%{$filters->search}%");
             }))
-            ->when($filters->status && $filters->status !== 'all', function ($q) use ($filters) {
+            ->when($filters->status && $filters->status !== 'all', function ($q) use ($filters, $hasCompanyStock) {
                 if ($filters->status === 'negative') {
-                    $q->where('stock_quantity', '<', 0);
+                    $hasCompanyStock
+                        ? $q->where('company_stock.stock_quantity', '<', 0)
+                        : $q->where('stock_quantity', '<', 0);
                 } else {
-                    $q->where('status', $filters->status);
+                    $hasCompanyStock
+                        ? $q->whereRaw("COALESCE(company_stock.status, 'out-of-stock') = ?", [$filters->status])
+                        : $q->where('status', $filters->status);
                 }
             });
     }
@@ -413,8 +439,11 @@ class InventoryReportService
             return ['sale' => 0, 'purchase' => 0];
         }
 
+        $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
         $row = DB::table('return_items')
             ->join('returns', 'returns.id', '=', 'return_items.return_id')
+            ->when($companyId, fn ($q) => $q->where('returns.company_id', $companyId))
             ->whereIn('return_items.product_id', $productIds)
             ->where('returns.status', 'completed')
             ->whereBetween('returns.return_date', [$from, $to])
@@ -437,9 +466,12 @@ class InventoryReportService
             return [];
         }
 
+        $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
         return DB::table('sale_items')
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->whereNull('sales.deleted_at')
+            ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
             ->whereIn('sale_items.product_id', $productIds)
             ->whereBetween('sales.date', [$from, $to])
             ->select(
@@ -463,8 +495,11 @@ class InventoryReportService
             return [];
         }
 
+        $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
         return DB::table('return_items')
             ->join('returns', 'returns.id', '=', 'return_items.return_id')
+            ->when($companyId, fn ($q) => $q->where('returns.company_id', $companyId))
             ->whereIn('return_items.product_id', $productIds)
             ->where('returns.status', 'completed')
             ->whereBetween('returns.return_date', [$from, $to])

@@ -1,8 +1,17 @@
 <?php
 
+use App\Http\Middleware\EnsureCompanyContext;
+use App\Http\Middleware\EnsureCompanyPermission;
+use App\Http\Middleware\EnsureOrganizationAdmin;
+use App\Http\Middleware\EnsureOrganizationContext;
+use App\Http\Middleware\EnsureOrganizationPermission;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\ResolveCompanyContext;
+use App\Http\Middleware\ResolveOrganizationContext;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -13,11 +22,19 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
-            \App\Http\Middleware\HandleInertiaRequests::class,
-            \Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets::class,
+            ResolveOrganizationContext::class,
+            ResolveCompanyContext::class,
+            HandleInertiaRequests::class,
+            AddLinkHeadersForPreloadedAssets::class,
         ]);
 
-        //
+        $middleware->alias([
+            'company.required' => EnsureCompanyContext::class,
+            'company.permission' => EnsureCompanyPermission::class,
+            'organization.required' => EnsureOrganizationContext::class,
+            'organization.admin' => EnsureOrganizationAdmin::class,
+            'organization.permission' => EnsureOrganizationPermission::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

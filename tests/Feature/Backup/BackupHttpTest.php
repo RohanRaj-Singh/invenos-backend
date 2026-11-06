@@ -8,7 +8,6 @@ use App\Models\RestoreRun;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -146,7 +145,7 @@ class BackupHttpTest extends TestCase
 
     private function user(string $role): User
     {
-        return User::firstOrCreate(
+        $user = User::firstOrCreate(
             ['username' => $role.'-'.strtolower($role)],
             [
                 'name' => ucfirst($role),
@@ -156,5 +155,9 @@ class BackupHttpTest extends TestCase
                 'active' => true,
             ]
         );
+
+        $this->attachToDefaultCompany($user);
+
+        return $user;
     }
 }

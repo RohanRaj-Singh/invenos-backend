@@ -2,16 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Sale extends Model
 {
-    use SoftDeletes;
+    use BelongsToCompany, SoftDeletes;
 
     protected $fillable = [
-        'invoice_number', 'source', 'date', 'customer_id', 'customer_name',
+        'company_id', 'invoice_number', 'source', 'date', 'customer_id', 'customer_name',
         'subtotal', 'discount', 'grand_total', 'amount_paid',
         'outstanding_balance', 'return_total', 'return_status',
         'payment_status', 'notes', 'created_by',
@@ -25,6 +26,7 @@ class Sale extends Model
         'return_total' => 'float',
     ];
 
+    public function company() { return $this->belongsTo(Company::class); }
     public function customer() { return $this->belongsTo(Contact::class, 'customer_id'); }
     public function items() { return $this->hasMany(SaleItem::class); }
     public function financialTransactions() { return $this->hasMany(FinancialTransaction::class, 'linked_sale_id'); }

@@ -2,6 +2,8 @@
 
 namespace App\Services\Lifecycle;
 
+use App\Domains\Company\CompanyContext;
+use App\Domains\Organization\OrganizationContext;
 use App\Models\AuditLog;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
@@ -20,6 +22,8 @@ class AuditService
     ): AuditLog {
         return AuditLog::create([
             'user_id' => $user->id,
+            'organization_id' => app(OrganizationContext::class)->organizationId()
+                ?? app(CompanyContext::class)->company()?->organization_id,
             'event' => $event,
             'auditable_type' => get_class($record),
             'auditable_id' => $record->getKey(),

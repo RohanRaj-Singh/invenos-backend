@@ -1,0 +1,335 @@
+import { t as require_jsx_runtime } from "./jsx-runtime-Do9val7F.js";
+import { t as Save } from "./save-DYPGhBFg.js";
+import { t as Button } from "./button-CTa7sOGP.js";
+import { At as useForm, Tt as Building2 } from "./app-mJE1WbaE.js";
+import { n as CardContent, t as Card } from "./card-1EYOepvR.js";
+import { t as Input } from "./input-DKAIH5Vk.js";
+//#region resources/js/Pages/Company/Settings.tsx
+var import_jsx_runtime = require_jsx_runtime();
+function CompanySettingsPage({ company, companySettings }) {
+	const form = useForm({
+		business: { ...companySettings.business },
+		receipt: { ...companySettings.receipt }
+	});
+	const setBusiness = (key, value) => form.setData("business", {
+		...form.data.business,
+		[key]: value
+	});
+	const setReceipt = (key, value) => form.setData("receipt", {
+		...form.data.receipt,
+		[key]: value
+	});
+	const error = (group, key) => form.errors[`${group}.${key}`];
+	const submit = (event) => {
+		event.preventDefault();
+		form.put("/company/settings", { preserveScroll: true });
+	};
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+		className: "mx-auto max-w-3xl space-y-6 p-4 sm:p-6 lg:p-8",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+			className: "flex items-start gap-3",
+			children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+				className: "flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10",
+				children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Building2, { className: "size-5 text-primary" })
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h1", {
+				className: "text-xl font-semibold tracking-tight",
+				children: "Settings"
+			}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
+				className: "mt-0.5 text-sm text-muted-foreground",
+				children: [
+					"These settings apply only to ",
+					company.name,
+					"."
+				]
+			})] })]
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+			onSubmit: submit,
+			className: "space-y-6",
+			children: [
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, {
+					title: "Business details",
+					description: "How your business appears on invoices and receipts.",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(CardContent, {
+						className: "grid grid-cols-1 gap-4 p-5 sm:grid-cols-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Business name",
+								error: error("business", "business_name"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									value: form.data.business.business_name ?? "",
+									onChange: (event) => setBusiness("business_name", event.target.value)
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Phone",
+								error: error("business", "phone"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									value: form.data.business.phone ?? "",
+									onChange: (event) => setBusiness("phone", event.target.value)
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Email",
+								error: error("business", "email"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									type: "email",
+									value: form.data.business.email ?? "",
+									onChange: (event) => setBusiness("email", event.target.value)
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Website",
+								error: error("business", "website"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									value: form.data.business.website ?? "",
+									onChange: (event) => setBusiness("website", event.target.value)
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "sm:col-span-2",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+									label: "Address",
+									error: error("business", "address"),
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+										value: form.data.business.address ?? "",
+										onChange: (event) => setBusiness("address", event.target.value),
+										rows: 2,
+										className: "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
+									})
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "sm:col-span-2",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+									label: "Short description",
+									error: error("business", "description"),
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+										value: form.data.business.description ?? "",
+										onChange: (event) => setBusiness("description", event.target.value),
+										rows: 2,
+										className: "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
+									})
+								})
+							})
+						]
+					}) })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, {
+					title: "Money and dates",
+					description: "Used across this business.",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(CardContent, {
+						className: "grid grid-cols-1 gap-4 p-5 sm:grid-cols-2",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Currency",
+								error: error("business", "currency"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									value: form.data.business.currency ?? "",
+									onChange: (event) => setBusiness("currency", event.target.value.toUpperCase()),
+									placeholder: "PKR"
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Currency symbol",
+								error: error("business", "currency_symbol"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									value: form.data.business.currency_symbol ?? "",
+									onChange: (event) => setBusiness("currency_symbol", event.target.value),
+									placeholder: "Rs."
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Time zone",
+								error: error("business", "timezone"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									value: form.data.business.timezone ?? "",
+									onChange: (event) => setBusiness("timezone", event.target.value),
+									placeholder: "Asia/Karachi"
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Date format",
+								error: error("business", "date_format"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									value: form.data.business.date_format ?? "",
+									onChange: (event) => setBusiness("date_format", event.target.value),
+									placeholder: "YYYY-MM-DD"
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Time format",
+								error: error("business", "time_format"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+									value: form.data.business.time_format ?? "12h",
+									onChange: (event) => setBusiness("time_format", event.target.value),
+									className: "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "12h",
+										children: "12-hour (AM/PM)"
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+										value: "24h",
+										children: "24-hour"
+									})]
+								})
+							})
+						]
+					}) })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Section, {
+					title: "Receipts",
+					description: "What customers see on printed bills.",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Card, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(CardContent, {
+						className: "space-y-4 p-5",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-1 gap-4 sm:grid-cols-2",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+										label: "Sale receipt title",
+										error: error("receipt", "sale_title"),
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+											value: form.data.receipt.sale_title ?? "",
+											onChange: (event) => setReceipt("sale_title", event.target.value),
+											placeholder: "Sale Invoice"
+										})
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+										label: "Purchase receipt title",
+										error: error("receipt", "purchase_title"),
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+											value: form.data.receipt.purchase_title ?? "",
+											onChange: (event) => setReceipt("purchase_title", event.target.value),
+											placeholder: "Purchase Bill"
+										})
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+										label: "Paper size",
+										error: error("receipt", "paper_size"),
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+											value: form.data.receipt.paper_size ?? "A4",
+											onChange: (event) => setReceipt("paper_size", event.target.value),
+											className: "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring",
+											children: [
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "A4",
+													children: "A4"
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "A5",
+													children: "A5"
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "80mm",
+													children: "80mm receipt"
+												}),
+												/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+													value: "58mm",
+													children: "58mm receipt"
+												})
+											]
+										})
+									})
+								]
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Thank-you message",
+								error: error("receipt", "header_text"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Input, {
+									value: form.data.receipt.header_text ?? "",
+									onChange: (event) => setReceipt("header_text", event.target.value)
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Footer message",
+								error: error("receipt", "footer_text"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+									value: form.data.receipt.footer_text ?? "",
+									onChange: (event) => setReceipt("footer_text", event.target.value),
+									rows: 2,
+									className: "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Field, {
+								label: "Terms and conditions",
+								error: error("receipt", "terms_conditions"),
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("textarea", {
+									value: form.data.receipt.terms_conditions ?? "",
+									onChange: (event) => setReceipt("terms_conditions", event.target.value),
+									rows: 2,
+									className: "w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
+								})
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "grid grid-cols-1 gap-3 rounded-lg border border-border p-3 sm:grid-cols-3",
+								children: [
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+										label: "Show business name",
+										checked: form.data.receipt.show_business_name !== false,
+										onChange: (value) => setReceipt("show_business_name", value)
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+										label: "Show phone",
+										checked: form.data.receipt.show_phone !== false,
+										onChange: (value) => setReceipt("show_phone", value)
+									}),
+									/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, {
+										label: "Show address",
+										checked: form.data.receipt.show_business_address !== false,
+										onChange: (value) => setReceipt("show_business_address", value)
+									})
+								]
+							})
+						]
+					}) })
+				}),
+				/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "flex justify-end",
+					children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Button, {
+						type: "submit",
+						disabled: form.processing,
+						className: "gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Save, { className: "size-4" }), "Save changes"]
+					})
+				})
+			]
+		})]
+	});
+}
+function Section({ title, description, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
+		className: "space-y-3",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("h2", {
+			className: "text-base font-semibold",
+			children: title
+		}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "mt-0.5 text-xs text-muted-foreground",
+			children: description
+		})] }), children]
+	});
+}
+function Field({ label, error, children }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
+		/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
+			className: "mb-1.5 block text-xs font-medium",
+			children: label
+		}),
+		children,
+		error && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+			className: "mt-1 text-xs text-red-500",
+			children: error
+		})
+	] });
+}
+function Check({ label, checked, onChange }) {
+	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
+		className: "flex items-center gap-2 text-xs text-muted-foreground",
+		children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+			type: "checkbox",
+			checked,
+			onChange: (event) => onChange(event.target.checked),
+			className: "size-4 rounded border-input accent-primary"
+		}), label]
+	});
+}
+//#endregion
+export { CompanySettingsPage as default };

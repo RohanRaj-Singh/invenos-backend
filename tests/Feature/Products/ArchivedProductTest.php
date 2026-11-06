@@ -30,20 +30,25 @@ class ArchivedProductTest extends TestCase
 
     private function admin(): User
     {
-        return User::create([
+        $user = User::create([
             'name' => 'Admin',
-            'username' => 'admin-' . uniqid(),
-            'email' => 'admin-' . uniqid() . '@example.com',
+            'username' => 'admin-'.uniqid(),
+            'email' => 'admin-'.uniqid().'@example.com',
             'password' => 'password',
             'role' => 'admin',
+            'active' => true,
         ]);
+
+        $this->attachToDefaultCompany($user);
+
+        return $user;
     }
 
     private function product(array $attributes = []): Product
     {
         $product = Product::create(array_merge([
             'name' => 'Product',
-            'sku' => 'ARC-' . uniqid(),
+            'sku' => 'ARC-'.uniqid(),
             'base_unit_id' => 'piece',
             'stock_quantity' => 20,
         ], $attributes));
@@ -127,8 +132,8 @@ class ArchivedProductTest extends TestCase
     public function test_archived_products_are_excluded_from_low_stock(): void
     {
         $admin = $this->admin();
-        $archived = $this->product(['sku' => 'OLD-' . uniqid(), 'stock_quantity' => 1, 'status' => 'low-stock']);
-        $live = $this->product(['sku' => 'LIV-' . uniqid(), 'stock_quantity' => 1, 'status' => 'low-stock']);
+        $archived = $this->product(['sku' => 'OLD-'.uniqid(), 'stock_quantity' => 1, 'status' => 'low-stock']);
+        $live = $this->product(['sku' => 'LIV-'.uniqid(), 'stock_quantity' => 1, 'status' => 'low-stock']);
         $this->archive($archived, $admin);
 
         $ids = collect(app(InventoryService::class)->getLowStock())->pluck('id');
@@ -187,7 +192,7 @@ class ArchivedProductTest extends TestCase
         $this->expectException(ValidationException::class);
 
         app(SaleService::class)->create(new CreateSaleData(
-            'INV-ARC-' . uniqid(), $customer->id, 'C', '2026-07-26',
+            'INV-ARC-'.uniqid(), $customer->id, 'C', '2026-07-26',
             [new SaleItemData($product->id, 'Archived', 1, 1, 1, 100, 100, 'Piece', 0, 'General')],
             0, 100, 'cash', 'paid', 'pos', null, 'Test'
         ));
@@ -216,7 +221,7 @@ class ArchivedProductTest extends TestCase
         $product = $this->product();
 
         $sale = Sale::create([
-            'invoice_number' => 'INV-SR-' . uniqid(), 'date' => '2026-07-26',
+            'invoice_number' => 'INV-SR-'.uniqid(), 'date' => '2026-07-26',
             'customer_id' => $customer->id, 'customer_name' => 'C',
             'subtotal' => 200, 'grand_total' => 200, 'amount_paid' => 200,
             'outstanding_balance' => 0, 'payment_status' => 'paid', 'created_by' => 'Test',
@@ -230,7 +235,7 @@ class ArchivedProductTest extends TestCase
         $this->archive($product);
 
         $return = app(SaleReturnService::class)->create(new CreateSaleReturnData(
-            'RET-' . uniqid(), '2026-07-27', $sale->id,
+            'RET-'.uniqid(), '2026-07-27', $sale->id,
             [new SaleReturnItemData($product->id, $product->name, 1, 100, 100, 'defective', 'damaged', true)],
             100, 'cash', 'Test'
         ));

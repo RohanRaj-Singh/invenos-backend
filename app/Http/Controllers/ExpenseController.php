@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Company\Services\CompanyGuard;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use Illuminate\Http\RedirectResponse;
@@ -47,6 +48,8 @@ class ExpenseController extends Controller
             'notes' => 'nullable|string|max:2000',
             'date' => 'nullable|date',
         ]);
+
+        app(CompanyGuard::class)->expenseCategory((int) $data['category_id']);
 
         $expense = Expense::create([
             'expense_number' => 'EXP-' . now()->format('ymd') . '-' . str_pad((string) random_int(1, 9999), 4, '0', STR_PAD_LEFT),
@@ -110,6 +113,8 @@ class ExpenseController extends Controller
             'notes' => 'nullable|string|max:2000',
             'date' => 'nullable|date',
         ]);
+
+        app(CompanyGuard::class)->expenseCategory((int) $data['category_id']);
 
         $expense->update([
             'amount' => $data['amount'],

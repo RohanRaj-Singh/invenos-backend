@@ -2,8 +2,11 @@
 
 namespace App\Console\Commands;
 
+use App\Domains\Company\CompanyContext;
+use App\Domains\Company\Enums\CompanyRole;
 use App\Domains\Ledger\CashLedgerService;
 use App\Domains\Ledger\PartyBalance;
+use App\Models\Company;
 use App\Models\Expense;
 use App\Models\FinancialTransaction;
 use App\Models\PurchaseBill;
@@ -14,6 +17,7 @@ use Illuminate\Support\Carbon;
 class CashBackfillCommand extends Command
 {
     protected $signature = 'cash:backfill
+        {--company= : Company id to operate on}
         {--execute : Write the rows (default is a dry run)}
         {--adjust-balances : Also move contacts.current_balance for backfilled receipts}';
 
@@ -23,9 +27,32 @@ class CashBackfillCommand extends Command
     {
         $execute = (bool) $this->option('execute');
         $adjust = (bool) $this->option('adjust-balances');
+        $companyId = $this->option('company') !== null ? (int) $this->option('company') : null;
+
+        if ($execute && $companyId === null) {
+            $this->error('--company= is required with --execute so every backfilled row has a company.');
+
+            return self::FAILURE;
+        }
+
+        if ($companyId !== null) {
+            $company = Company::query()->with('organization')->find($companyId);
+
+            if ($company === null) {
+                $this->error("Company #{$companyId} not found.");
+
+                return self::FAILURE;
+            }
+
+            app(CompanyContext::class)->set($company, collect([$company]), CompanyRole::Admin);
+        }
+
         $ledger = app(CashLedgerService::class);
 
         $this->info($execute ? 'EXECUTING' : 'DRY RUN — nothing will be written');
+        if ($companyId !== null) {
+            $this->line("Company scope: #{$companyId}");
+        }
 
         $sales = Sale::whereNull('deleted_at')
             ->where('amount_paid', '>', 0)

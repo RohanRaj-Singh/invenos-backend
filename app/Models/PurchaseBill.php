@@ -2,16 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseBill extends Model
 {
-    use SoftDeletes;
+    use BelongsToCompany, SoftDeletes;
 
     protected $fillable = [
-        'invoice_ref', 'supplier_id', 'supplier_name', 'date',
+        'company_id', 'invoice_ref', 'supplier_id', 'supplier_name', 'date',
         'subtotal', 'discount', 'total_amount', 'amount_paid', 'outstanding_balance',
         'return_total', 'return_status',
         'payment_status', 'status', 'notes', 'created_by',
@@ -23,6 +24,7 @@ class PurchaseBill extends Model
         'amount_paid' => 'float', 'outstanding_balance' => 'float',
         'return_total' => 'float',
     ];
+    public function company() { return $this->belongsTo(Company::class); }
     public function supplier() { return $this->belongsTo(Contact::class, 'supplier_id'); }
     public function items() { return $this->hasMany(PurchaseBillItem::class); }
     public function deletedBy() { return $this->belongsTo(User::class, 'deleted_by'); }

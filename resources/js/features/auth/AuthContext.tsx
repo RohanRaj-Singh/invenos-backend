@@ -1,49 +1,53 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react'
-import { getCurrentUser, can, canModule, loginAs as loginAsUser, logout as logoutUser, loginWithPassword, subscribeUsers, type User, type PermissionSet } from '@/data/users'
+import { router, usePage } from '@inertiajs/react'
+import type { ReactNode } from 'react'
+import type { PageProps, PermissionMap, User } from '@/types'
 
 interface AuthContextType {
-  user: User | undefined
-  can: (module: keyof PermissionSet, action: string) => boolean
-  canModule: (module: keyof PermissionSet) => boolean
-  login: (username: string, password: string) => User | null
-  loginAs: (userId: string) => boolean
-  logout: () => void
-  isAuthenticated: boolean
+    user: User | null
+    can: (module: string, action: string) => boolean
+    canModule: (module: string) => boolean
+    login: (username: string, password: string) => User | null
+    loginAs: (userId: number | string) => boolean
+    logout: () => void
+    isAuthenticated: boolean
 }
 
-const AuthContext = createContext<AuthContextType>({
-  user: undefined,
-  can: () => false,
-  canModule: () => false,
-  login: () => null,
-  loginAs: () => false,
-  logout: () => {},
-  isAuthenticated: false,
-})
-
+/**
+ * The server is the sole authority for the authenticated user and the
+ * effective company permissions. This provider is intentionally a passthrough;
+ * useAuth() reads the shared Inertia props directly.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState(getCurrentUser)
-
-  useEffect(() => subscribeUsers(() => setUser(getCurrentUser())), [])
-
-  const checkCan = useCallback(
-    (module: keyof PermissionSet, action: string) => can(user, module, action),
-    [user],
-  )
-  const checkCanModule = useCallback(
-    (module: keyof PermissionSet) => canModule(user, module),
-    [user],
-  )
-  const login = useCallback((username: string, password: string) => loginWithPassword(username, password), [])
-  const logout = useCallback(() => logoutUser(), [])
-
-  return (
-    <AuthContext.Provider value={{ user, can: checkCan, canModule: checkCanModule, login, loginAs: loginAsUser, logout, isAuthenticated: !!user }}>
-      {children}
-    </AuthContext.Provider>
-  )
+    return <>{children}</>
 }
 
-export function useAuth() {
-  return useContext(AuthContext)
+export function useAuth(): AuthContextType {
+    const { props } = usePage()
+    const pageProps = props as unknown as PageProps
+    const user = pageProps.auth?.user ?? null
+    const permissions: PermissionMap = pageProps.permissions ?? {}
+
+    const can = (module: string, action: string): boolean => {
+        if (!user) return false
+
+        return permissions?.[module]?.[action] === true
+    }
+
+    const canModule = (module: string): boolean => {
+        if (!user) return false
+
+        const group = permissions?.[module]
+
+        return !!group && Object.values(group).some(Boolean)
+    }
+
+    return {
+        user,
+        can,
+        canModule,
+        login: () => null,
+        loginAs: () => false,
+        logout: () => router.post('/logout'),
+        isAuthenticated: !!user,
+    }
 }

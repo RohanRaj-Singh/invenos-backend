@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,12 +11,12 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class ReturnModel extends Model
 {
-    use SoftDeletes;
+    use BelongsToCompany, SoftDeletes;
 
     protected $table = 'returns';
 
     protected $fillable = [
-        'return_number', 'type',
+        'company_id', 'return_number', 'type',
         'reference_type', 'reference_id',
         'contact_id', 'return_date', 'reason_id', 'reason_note',
         'status',
@@ -38,6 +39,11 @@ class ReturnModel extends Model
     /**
      * The original document this return references (Sale or PurchaseBill).
      */
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
+
     public function reference(): MorphTo
     {
         return $this->morphTo();

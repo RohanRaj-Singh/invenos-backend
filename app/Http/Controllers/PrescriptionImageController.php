@@ -60,7 +60,7 @@ class PrescriptionImageController extends Controller
 
     public function destroy(int $id): JsonResponse
     {
-        $image = PrescriptionImage::findOrFail($id);
+        $image = PrescriptionImage::whereHas('prescription')->findOrFail($id);
         Storage::disk('prescriptions')->delete($image->image_path);
         $image->delete();
 
@@ -69,7 +69,7 @@ class PrescriptionImageController extends Controller
 
     public function download(int $id)
     {
-        $image = PrescriptionImage::findOrFail($id);
+        $image = PrescriptionImage::whereHas('prescription')->findOrFail($id);
         return Storage::disk('prescriptions')->download($image->image_path, $image->original_name);
     }
 }

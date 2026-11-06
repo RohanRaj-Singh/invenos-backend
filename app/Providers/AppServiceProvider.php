@@ -2,7 +2,14 @@
 
 namespace App\Providers;
 
+use App\Domains\Authorization\AuthorizationService;
+use App\Domains\Authorization\PermissionCatalog;
+use App\Domains\Company\CompanyContext;
+use App\Domains\Organization\OrganizationContext;
+use App\Models\PurchaseBill;
+use App\Models\Sale;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -14,7 +21,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(CompanyContext::class, fn () => new CompanyContext);
+        $this->app->scoped(OrganizationContext::class, fn () => new OrganizationContext);
     }
 
     /**
@@ -24,30 +32,41 @@ class AppServiceProvider extends ServiceProvider
     {
         // Return documents store lowercase reference types ('sale',
         // 'purchase_bill'), so the morph map must resolve them to models.
-        \Illuminate\Database\Eloquent\Relations\Relation::morphMap([
-            'sale' => \App\Models\Sale::class,
-            'sale_bill' => \App\Models\Sale::class,
-            'purchase' => \App\Models\PurchaseBill::class,
-            'purchase_bill' => \App\Models\PurchaseBill::class,
+        Relation::morphMap([
+            'sale' => Sale::class,
+            'sale_bill' => Sale::class,
+            'purchase' => PurchaseBill::class,
+            'purchase_bill' => PurchaseBill::class,
         ]);
 
         Vite::prefetch(concurrency: 3);
 
+        // Platform administration is deliberately separate from organization
+        // and company authorization. The legacy user role only classifies a
+        // platform administrator; scoped roles live on the membership pivots.
+        $platformAllows = fn (User $user, string $permission) => app(AuthorizationService::class)
+            ->platformAllows($user, $permission);
+
+        Gate::define('settings.access', fn (User $user) => $platformAllows($user, PermissionCatalog::PLATFORM_SETTINGS_ACCESS));
+        Gate::define('utilities.access', fn (User $user) => $platformAllows($user, PermissionCatalog::PLATFORM_UTILITIES_ACCESS));
+        Gate::define('platform.organizations.provision', fn (User $user) => $platformAllows($user, PermissionCatalog::PLATFORM_ORGANIZATIONS_PROVISION));
+
         // ─── Lifecycle Permission Gates ─────────────────────────
-        // Managers+ can delete/restore; only Admin can permanently delete.
+        // Lifecycle remains platform-only until delegated lifecycle policies
+        // are deliberately introduced.
 
-        Gate::define('lifecycle.delete-sales', fn (User $user) => $user->isAdmin());
-        Gate::define('lifecycle.restore-sales', fn (User $user) => $user->isAdmin());
+        Gate::define('lifecycle.delete-sales', fn (User $user) => $platformAllows($user, 'lifecycle.delete-sales'));
+        Gate::define('lifecycle.restore-sales', fn (User $user) => $platformAllows($user, 'lifecycle.restore-sales'));
 
-        Gate::define('lifecycle.delete-purchases', fn (User $user) => $user->isAdmin());
-        Gate::define('lifecycle.restore-purchases', fn (User $user) => $user->isAdmin());
+        Gate::define('lifecycle.delete-purchases', fn (User $user) => $platformAllows($user, 'lifecycle.delete-purchases'));
+        Gate::define('lifecycle.restore-purchases', fn (User $user) => $platformAllows($user, 'lifecycle.restore-purchases'));
 
-        Gate::define('lifecycle.delete-products', fn (User $user) => $user->isAdmin());
-        Gate::define('lifecycle.archive-products', fn (User $user) => $user->isAdmin());
-        Gate::define('lifecycle.archive-contacts', fn (User $user) => $user->isAdmin());
+        Gate::define('lifecycle.delete-products', fn (User $user) => $platformAllows($user, 'lifecycle.delete-products'));
+        Gate::define('lifecycle.archive-products', fn (User $user) => $platformAllows($user, 'lifecycle.archive-products'));
+        Gate::define('lifecycle.archive-contacts', fn (User $user) => $platformAllows($user, 'lifecycle.archive-contacts'));
 
-        Gate::define('lifecycle.view-recycle-bin', fn (User $user) => $user->isAdmin());
-        Gate::define('lifecycle.restore-recycle-bin', fn (User $user) => $user->isAdmin());
-        Gate::define('lifecycle.permanent-delete', fn (User $user) => $user->isAdmin());
+        Gate::define('lifecycle.view-recycle-bin', fn (User $user) => $platformAllows($user, 'lifecycle.view-recycle-bin'));
+        Gate::define('lifecycle.restore-recycle-bin', fn (User $user) => $platformAllows($user, 'lifecycle.restore-recycle-bin'));
+        Gate::define('lifecycle.permanent-delete', fn (User $user) => $platformAllows($user, 'lifecycle.permanent-delete'));
     }
 }

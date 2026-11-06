@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Company\CompanyContext;
 use App\Domains\Payments\DTOs\RecordPaymentData;
 use App\Domains\Payments\Services\PaymentService;
 use App\Models\Contact;
 use App\Models\FinancialTransaction;
-use App\Domains\Settings\Services\SettingService;
+use App\Domains\Settings\Services\CompanySettingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -119,7 +120,7 @@ class PaymentController extends Controller
     public function printPayment(int $id): Response
     {
         $payment = FinancialTransaction::with('contact')->findOrFail($id);
-        $settings = app(SettingService::class)->get();
+        $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
 
         return Inertia::render('payments/PaymentPrint', [
             'payment' => $payment->toArray(),

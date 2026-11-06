@@ -1,0 +1,80 @@
+<?php
+
+namespace App\Domains\Authorization;
+
+use Illuminate\Support\Str;
+
+final class PermissionCatalog
+{
+    public const PLATFORM_SETTINGS_ACCESS = 'settings.access';
+
+    public const PLATFORM_UTILITIES_ACCESS = 'utilities.access';
+
+    public const PLATFORM_ORGANIZATIONS_PROVISION = 'platform.organizations.provision';
+
+    public const ORGANIZATION_ADMIN = 'organization.admin';
+
+    public static function platformPermissions(): array
+    {
+        return [
+            self::PLATFORM_SETTINGS_ACCESS,
+            self::PLATFORM_UTILITIES_ACCESS,
+            self::PLATFORM_ORGANIZATIONS_PROVISION,
+            'lifecycle.delete-sales',
+            'lifecycle.restore-sales',
+            'lifecycle.delete-purchases',
+            'lifecycle.restore-purchases',
+            'lifecycle.delete-products',
+            'lifecycle.archive-products',
+            'lifecycle.archive-contacts',
+            'lifecycle.view-recycle-bin',
+            'lifecycle.restore-recycle-bin',
+            'lifecycle.permanent-delete',
+        ];
+    }
+
+    public static function organizationPermissions(): array
+    {
+        return [
+            self::ORGANIZATION_ADMIN,
+            'organization.view',
+            'organization.update',
+            'organization.members.view',
+            'organization.members.invite',
+            'organization.members.manage',
+            'organization.companies.view',
+            'organization.companies.create',
+            'organization.companies.update',
+            'organization.companies.members.manage',
+            'organization.audit.view',
+            'organization.ownership.transfer',
+        ];
+    }
+
+    public static function companyPermissions(): array
+    {
+        return [
+            'dashboard.view',
+            'products.view', 'products.create', 'products.edit', 'products.delete',
+            'inventory.view', 'inventory.adjust_stock',
+            'purchases.view', 'purchases.create', 'purchases.delete', 'purchases.print',
+            'sales.view', 'sales.create', 'sales.delete', 'sales.print_invoice',
+            'expenses.view', 'expenses.create',
+            'reports.view', 'reports.print', 'reports.export',
+            'returns.view', 'returns.manage',
+            'payments.view', 'payments.create', 'payments.delete',
+            'contacts.view', 'contacts.create', 'contacts.edit', 'contacts.delete',
+            'clinic.view', 'clinic.manage',
+            'settings.view', 'settings.manage',
+        ];
+    }
+
+    /**
+     * Convert the existing route middleware module/action pair to the
+     * canonical permission name. Legacy camelCase actions remain accepted.
+     */
+    public static function companyPermission(string $module, string $action): string
+    {
+        return $module.'.'.Str::snake($action);
+    }
+}

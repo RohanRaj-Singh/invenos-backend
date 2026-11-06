@@ -128,7 +128,7 @@ function MovementTable({ movement }: { movement: NonNullable<BackendReport['move
 // ─── Page ──────────────────────────────────────────────────────────────
 
 export default function StockReportPage() {
-  const { props } = usePage<Record<string, any>>()
+  const { props } = usePage<any>()
   const page = props as PageProps
   const report = page.report || {}
   const categories = page.categories || []

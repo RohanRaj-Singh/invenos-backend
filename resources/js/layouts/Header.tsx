@@ -2,6 +2,9 @@ import { useState } from 'react'
 import { router } from '@inertiajs/react'
 import { Moon, Sun, Search, Bell, Menu, Plus, ShoppingCart, Stethoscope, Package, Receipt } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import CompanySwitcher from '@/components/CompanySwitcher'
+import UserMenu from '@/features/navigation/UserMenu'
+import { useAuth } from '@/features/auth/AuthContext'
 import { cn } from '@/lib/utils'
 
 interface HeaderProps {
@@ -19,6 +22,15 @@ const quickActions = [
 
 export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderProps) {
   const [actionsOpen, setActionsOpen] = useState(false)
+  const { user, can, canModule } = useAuth()
+
+  const visibleQuickActions = quickActions.filter((action) => {
+    if (action.href === '/sales/pos') return can('sales', 'create')
+    if (action.href === '/inventory/add') return can('products', 'create')
+    if (action.href === '/clinic') return canModule('clinic')
+    if (action.href === '/sales') return can('sales', 'view')
+    return true
+  })
 
   return (
     <header data-print="hide" className="sticky top-0 z-30 flex items-center justify-between h-14 px-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
@@ -32,6 +44,7 @@ export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderPr
             <span className="text-xs font-bold">I</span>
           </div>
           <span className="text-sm font-semibold">Invenos</span>
+          <CompanySwitcher compact />
         </div>
       </div>
 
@@ -49,9 +62,13 @@ export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderPr
 
       {/* Right */}
       <div className="flex items-center gap-1">
+        <div className="hidden md:block mr-2">
+          <CompanySwitcher />
+        </div>
+
         {/* Desktop quick actions */}
         <div className="hidden md:flex items-center gap-1 mr-2">
-          {quickActions.slice(0, 3).map((action) => {
+          {visibleQuickActions.slice(0, 3).map((action) => {
             const Icon = action.icon
             return (
               <Button
@@ -83,7 +100,7 @@ export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderPr
             <>
               <div className="fixed inset-0 z-40" onClick={() => setActionsOpen(false)} />
               <div className="absolute right-0 top-full mt-1 z-50 w-48 rounded-xl border border-border bg-popover shadow-lg overflow-hidden">
-                {quickActions.map((action) => {
+                {visibleQuickActions.map((action) => {
                   const Icon = action.icon
                   return (
                     <button
@@ -108,7 +125,9 @@ export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderPr
         <Button variant="ghost" size="icon" onClick={onToggleDark} aria-label="Toggle dark mode">
           {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </Button>
-        <div className="ml-2 size-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-xs cursor-pointer">DA</div>
+        <div className="ml-2">
+          <UserMenu />
+        </div>
       </div>
     </header>
   )

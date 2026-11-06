@@ -123,6 +123,7 @@ class SaleService
 
             foreach ($data->items as $itemData) {
                 $product = Product::withArchived()->lockForUpdate()->findOrFail($itemData->productId);
+                app(\App\Domains\Inventory\Services\CompanyStockService::class)->hydrate($product);
 
                 // Archived products are hidden from the POS picker; reject a crafted request too.
                 if ($product->isArchived()) {
@@ -137,10 +138,17 @@ class SaleService
                 // trusting the client-provided baseUnitQuantity.
                 $authoritativeBaseUnitQty = $itemData->baseUnitQuantity;
                 if ($itemData->sellingUnitId) {
-                    $sellingUnit = \App\Models\SellingUnit::lockForUpdate()->find($itemData->sellingUnitId);
-                    if ($sellingUnit && $sellingUnit->product_id === $product->id) {
-                        $authoritativeBaseUnitQty = (float) $sellingUnit->quantity;
+                    $sellingUnit = $product->sellingUnits()
+                        ->lockForUpdate()
+                        ->find($itemData->sellingUnitId);
+
+                    if (! $sellingUnit) {
+                        throw ValidationException::withMessages([
+                            'items' => "Selling unit #{$itemData->sellingUnitId} does not belong to '{$product->name}'.",
+                        ]);
                     }
+
+                    $authoritativeBaseUnitQty = (float) $sellingUnit->quantity;
                 }
 
                 $baseQty = $itemData->packagingQuantity * $authoritativeBaseUnitQty;
@@ -158,7 +166,7 @@ class SaleService
                 // unit_ids like 'kg' become 'Kilogram (kg)', and display names pass through.
                 $displayUnitName = $itemData->packagingName;
                 if (!$displayUnitName && $itemData->sellingUnitId) {
-                    $su = \App\Models\SellingUnit::find($itemData->sellingUnitId);
+                    $su = $product->sellingUnits()->find($itemData->sellingUnitId);
                     $displayUnitName = $su?->name;
                 }
                 if (!$displayUnitName) {

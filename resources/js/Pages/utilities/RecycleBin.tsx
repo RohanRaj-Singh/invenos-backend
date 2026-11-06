@@ -24,7 +24,7 @@ export default function RecycleBinPage() {
   const items = (props as any).items || []
   const filters = (props as any).filters || {}
   const authUser = (props as any).auth?.user ?? null
-  const isAdmin = authUser?.role === 'admin'
+  const isPlatformAdmin = authUser?.is_platform_admin === true
 
   const [typeFilter, setTypeFilter] = useState(filters.type || 'all')
   const [search, setSearch] = useState(filters.search || '')
@@ -179,14 +179,14 @@ export default function RecycleBinPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      {isAdmin && (
+                      {isPlatformAdmin && (
                         <button onClick={() => restoreItem(item)}
                           className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-primary hover:bg-primary/5 transition-colors"
                           title="Restore">
                           <RotateCcw className="size-3.5" /> Restore
                         </button>
                       )}
-                      {isAdmin && (
+                      {isPlatformAdmin && (
                         <button onClick={() => { setConfirmDelete(item); setConfirmPermanent(true) }}
                           className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-red-500 hover:bg-red-50 transition-colors"
                           title="Permanently delete">

@@ -49,6 +49,7 @@ class PurchaseReturnService
             foreach ($data->items as $itemData) {
                 // Returns must still work for archived products — you can send one back.
                 $product = Product::withArchived()->findOrFail($itemData->productId);
+                app(\App\Domains\Inventory\Services\CompanyStockService::class)->hydrate($product);
 
                 $bill->items()->create([
                     'product_id' => $product->id,

@@ -1,3 +1,4 @@
+import { clearCompanyScopedClientState } from '@/features/company/client-state'
 import { EventBus } from './event-bus'
 import { TransactionOrchestrator } from './transaction-orchestrator'
 import { InventorySubscriber } from './inventory-subscriber'
@@ -14,12 +15,8 @@ import {
 import type { ApplicationContext } from './context'
 
 export function bootstrapApplication(): ApplicationContext {
-  // Clear stale cart session data from previous sessions
-  try {
-    sessionStorage.removeItem('invenos-pos-cart')
-    sessionStorage.removeItem('invenos-pos-discount')
-    sessionStorage.removeItem('invenos-pos-customer')
-  } catch { /* ignore */ }
+  // Clear company-scoped client state from previous sessions.
+  clearCompanyScopedClientState()
 
   const eventBus = new EventBus()
   const inventoryStore = new MockInventoryStore()

@@ -2,6 +2,7 @@
 
 namespace App\Domains\Reports\Services;
 
+use App\Domains\Inventory\Services\CompanyStockService;
 use App\Domains\Reports\DTOs\ReportFilters;
 use App\Models\Expense;
 use App\Models\FinancialTransaction;
@@ -208,9 +209,12 @@ class DayBookReportService
         $totalPaymentsMade = collect($financialEvents)->where('category', 'Payment')->where('type', 'Payment Made')->sum('amount');
 
         // COGS from sale_items.cost_price
+        $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
         $cogs = (float) DB::table('sale_items')
             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->whereNull('sales.deleted_at')
+            ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
             ->whereBetween('sales.date', [$from, $to])
             ->select(DB::raw('SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)) as cogs'))
             ->value('cogs') ?? 0;
@@ -284,8 +288,26 @@ class DayBookReportService
         $yesterdaySales = Sale::whereDate('date', $yesterday)->sum('grand_total');
         $salesTrend = $yesterdaySales > 0 ? round((($totalSales - $yesterdaySales) / $yesterdaySales) * 100, 1) : 0;
 
-        $negativeStockProducts = Product::where('stock_quantity', '<', 0)->get();
-        $lowStockCount = Product::whereIn('status', ['low-stock', 'out-of-stock'])->count();
+        $companyStock = app(CompanyStockService::class);
+
+        $negativeStockQuery = Product::query()->select('products.*');
+        $companyStock->join($negativeStockQuery);
+        if ($companyStock->companyId() !== null) {
+            $negativeStockQuery->where('company_stock.stock_quantity', '<', 0);
+        } else {
+            $negativeStockQuery->where('stock_quantity', '<', 0);
+        }
+        $negativeStockProducts = $negativeStockQuery->get();
+        $companyStock->overlayMany($negativeStockProducts);
+
+        $lowStockQuery = Product::query();
+        $companyStock->join($lowStockQuery);
+        if ($companyStock->companyId() !== null) {
+            $lowStockQuery->whereRaw("COALESCE(company_stock.status, 'out-of-stock') IN ('low-stock', 'out-of-stock')");
+        } else {
+            $lowStockQuery->whereIn('status', ['low-stock', 'out-of-stock']);
+        }
+        $lowStockCount = $lowStockQuery->count();
 
         $insights = [];
         $warnings = [];

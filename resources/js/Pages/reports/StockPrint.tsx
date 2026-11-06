@@ -82,7 +82,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 }
 
 export default function StockPrintPage() {
-  const { props } = usePage<Record<string, any>>()
+  const { props } = usePage<any>()
   const report = (props.report || {}) as ReportShape
   const settings = (props.settings || {}) as Record<string, any>
   const business = settings.business || {}

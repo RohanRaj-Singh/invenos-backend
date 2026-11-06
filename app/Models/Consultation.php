@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,10 +11,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Consultation extends Model
 {
-    use SoftDeletes;
+    use BelongsToCompany, SoftDeletes;
 
     protected $fillable = [
-        'patient_id', 'doctor_id', 'visit_date', 'type', 'diagnosis',
+        'company_id', 'patient_id', 'doctor_id', 'visit_date', 'type', 'diagnosis',
         'notes', 'consultation_fee', 'status', 'sale_id', 'created_by',
         'delete_reason', 'deleted_by',
     ];
@@ -22,6 +23,11 @@ class Consultation extends Model
         'visit_date' => 'date',
         'consultation_fee' => 'float',
     ];
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
 
     public function patient(): BelongsTo
     {

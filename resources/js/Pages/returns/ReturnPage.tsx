@@ -8,7 +8,6 @@ import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useTransactionRecorder } from '@/features/transactions/useTransactionRecorder'
 import { ConfirmTransactionDialog } from '@/features/transactions/dialogs/ConfirmDialog'
-import { getCurrentUserName } from '@/data/users'
 import type { TransactionStrategy } from '@/domain/transactions/strategies/types'
 import type { Sale, PurchaseBill } from '@/types'
 import { toast } from 'sonner'
@@ -213,7 +212,7 @@ export default function ReturnPage({ strategy, backPath, title, isPurchase }: Re
       subtotal: refundTotal,
       grandTotal: refundTotal,
       date: new Date().toISOString().split('T')[0],
-      createdBy: getCurrentUserName(),
+      createdBy: (inertiaProps as any).auth?.user?.name ?? 'System',
     })
 
     setReceiptRef(result.receipt.invoiceNumber)

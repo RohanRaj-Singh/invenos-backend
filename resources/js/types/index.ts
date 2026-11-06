@@ -1,3 +1,62 @@
+export interface OrganizationSummary {
+  id: number
+  name: string
+  code: string
+}
+
+export interface OrganizationMembershipSummary extends OrganizationSummary {
+  role?: string | null
+  is_admin: boolean
+}
+
+export interface CompanySummary {
+  id: number
+  name: string
+  code: string
+  status: 'active' | 'inactive'
+  organization: OrganizationSummary
+}
+
+export interface User {
+  id: number
+  name: string
+  username?: string
+  email: string
+  email_verified_at?: string
+  role?: string
+  active?: boolean
+  is_platform_admin?: boolean
+}
+
+export interface FlashMessages {
+  success?: string
+  error?: string
+  warning?: string
+  info?: string
+  invitation_url?: string
+}
+
+export type PermissionMap = Record<string, Record<string, boolean>>
+
+export type PageProps<
+  T extends Record<string, unknown> = Record<string, unknown>,
+> = T & {
+  auth: {
+    user: User | null
+  }
+  company: CompanySummary | null
+  organization: OrganizationSummary | null
+  organizations: OrganizationMembershipSummary[]
+  organizationAdmin: boolean
+  organizationRole?: string | null
+  organizationPermissions: string[]
+  companies: CompanySummary[]
+  permissions: PermissionMap
+  capabilities: string[]
+  settings?: Record<string, unknown>
+  flash: FlashMessages
+}
+
 export interface DashboardStats {
   todaySales: number
   todaySaleReturns: number

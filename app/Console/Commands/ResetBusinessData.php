@@ -87,6 +87,14 @@ class ResetBusinessData extends Command
                 'stock_quantity' => 0,
                 'status' => 'out-of-stock',
             ]);
+
+            DB::table('company_product_stock')->update([
+                'stock_quantity' => 0,
+                'uncosted_qty' => 0,
+                'average_cost' => null,
+                'last_purchase_cost' => null,
+                'status' => 'out-of-stock',
+            ]);
         } else {
             $this->warn('  ▸ Deleting products...');
             Product::query()->forceDelete();

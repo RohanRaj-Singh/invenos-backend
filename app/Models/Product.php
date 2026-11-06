@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
-    use SoftDeletes;
+    use BelongsToOrganization, SoftDeletes;
+
+    /** Set by CompanyStockService::hydrate() before a stock-aware write. */
+    public bool $companyStockHydrated = false;
 
     protected $attributes = [
         'stock_quantity' => 0,
@@ -17,7 +21,7 @@ class Product extends Model
     ];
 
     protected $fillable = [
-        'name', 'sku', 'barcode', 'category_id', 'description', 'product_type',
+        'organization_id', 'name', 'sku', 'barcode', 'category_id', 'description', 'product_type',
         'base_unit_id', 'track_inventory', 'stock_quantity', 'low_stock_threshold',
         'last_purchase_cost', 'default_purchase_cost', 'opening_cost', 'average_cost', 'uncosted_qty',
         'allow_negative_stock',
@@ -49,6 +53,26 @@ class Product extends Model
         static::addGlobalScope('notArchived', function (Builder $builder) {
             $builder->whereNull('products.archived_at');
         });
+
+        static::created(function (Product $product) {
+            app(\App\Domains\Inventory\Services\CompanyStockService::class)
+                ->syncFromProduct($product);
+        });
+
+        static::saved(function (Product $product) {
+            $stockFieldsChanged = $product->wasChanged([
+                'stock_quantity',
+                'uncosted_qty',
+                'average_cost',
+                'last_purchase_cost',
+                'status',
+            ]);
+
+            if ($product->companyStockHydrated || $stockFieldsChanged) {
+                app(\App\Domains\Inventory\Services\CompanyStockService::class)
+                    ->syncFromProduct($product);
+            }
+        });
     }
 
     /** Include archived products in the query. */
@@ -62,6 +86,8 @@ class Product extends Model
         return $this->archived_at !== null;
     }
 
+    public function organization() { return $this->belongsTo(Organization::class); }
+    public function companyStock() { return $this->hasMany(CompanyProductStock::class); }
     public function category() { return $this->belongsTo(Category::class); }
     public function sellingUnits() { return $this->hasMany(SellingUnit::class); }
     public function packaging() { return $this->hasMany(ProductPackaging::class); }

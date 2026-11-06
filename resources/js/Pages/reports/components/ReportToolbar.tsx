@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Printer, Download, Share2, ChevronDown, FileSpreadsheet, FileText, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { usePermission } from '@/features/auth/PermissionGuard'
 
 interface ReportToolbarProps {
   onPrint?: () => void
@@ -18,6 +19,8 @@ export function ReportToolbar({
   onPrint, onRefresh, csvExportUrl, excelExportUrl, pdfExportUrl,
   shareUrl, reportTitle, currentFilters,
 }: ReportToolbarProps) {
+  const canPrint = usePermission('reports', 'print')
+  const canExport = usePermission('reports', 'export')
   const [exportOpen, setExportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -99,14 +102,17 @@ export function ReportToolbar({
   return (
     <div className="flex items-center gap-1" data-print="hide">
       {/* Print */}
-      <button onClick={handlePrint}
-        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors cursor-pointer"
-        title="Print">
-        <Printer className="size-3.5" />
-        <span className="hidden sm:inline">Print</span>
-      </button>
+      {canPrint && (
+        <button onClick={handlePrint}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors cursor-pointer"
+          title="Print">
+          <Printer className="size-3.5" />
+          <span className="hidden sm:inline">Print</span>
+        </button>
+      )}
 
       {/* Export dropdown */}
+      {canExport && (
       <div className="relative" ref={exportRef}>
         <button onClick={() => setExportOpen(!exportOpen)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors cursor-pointer">
@@ -143,8 +149,10 @@ export function ReportToolbar({
           </div>
         )}
       </div>
+      )}
 
       {/* Share dropdown */}
+      {canExport && (
       <div className="relative" ref={shareRef}>
         <button onClick={() => setShareOpen(!shareOpen)} disabled={sharing}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors cursor-pointer disabled:opacity-50">
@@ -175,6 +183,7 @@ export function ReportToolbar({
           </div>
         )}
       </div>
+      )}
 
       {/* Refresh */}
       <button onClick={handleRefresh}

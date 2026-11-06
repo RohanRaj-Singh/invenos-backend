@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 
 class FinancialTransaction extends Model
 {
+    use BelongsToCompany;
+
     protected $fillable = [
-        'contact_id', 'direction', 'type', 'date', 'amount', 'method',
+        'company_id', 'contact_id', 'direction', 'type', 'date', 'amount', 'method',
         'reference', 'description', 'linked_sale_id', 'linked_purchase_id',
         'linked_return_id', 'source_type', 'source_id', 'event_key',
         'reversal_of_id', 'reversed_at', 'created_by',
@@ -18,6 +21,11 @@ class FinancialTransaction extends Model
         'amount' => 'float',
         'reversed_at' => 'datetime',
     ];
+
+    public function company()
+    {
+        return $this->belongsTo(Company::class);
+    }
 
     public function contact()
     {

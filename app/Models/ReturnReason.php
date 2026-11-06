@@ -2,18 +2,23 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToOrganization;
 use Illuminate\Database\Eloquent\Model;
 
 class ReturnReason extends Model
 {
+    use BelongsToOrganization;
+
     protected $fillable = [
-        'type', 'code', 'label', 'sort_order', 'is_active',
+        'organization_id', 'type', 'code', 'label', 'sort_order', 'is_active',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
         'sort_order' => 'integer',
     ];
+
+    public function organization() { return $this->belongsTo(Organization::class); }
 
     public function scopeSale($query)
     {

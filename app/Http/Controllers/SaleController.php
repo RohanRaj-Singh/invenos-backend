@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Company\CompanyContext;
 use App\Domains\Sales\DTOs\CreateSaleData;
 use App\Domains\Sales\Services\SaleService;
-use App\Domains\Settings\Services\SettingService;
+use App\Domains\Settings\Services\CompanySettingService;
 use App\Http\Requests\Sales\CreateSaleRequest;
 use App\Services\Lifecycle\RecordLifecycleService;
 use Illuminate\Http\RedirectResponse;
@@ -52,7 +53,9 @@ class SaleController extends Controller
 
     public function create(): Response
     {
-        $products = \App\Models\Product::with('sellingUnits')->orderBy('name')->get()->toArray();
+        $products = app(\App\Domains\Products\Services\ProductService::class)
+            ->search(perPage: 999)
+            ->items();
         $customers = \App\Models\Contact::whereJsonContains('roles', 'customer')->orderBy('name')->get(['id', 'name', 'phone'])->toArray();
 
         return Inertia::render('pos/SaleBill', [
@@ -82,7 +85,7 @@ class SaleController extends Controller
     public function printInvoice(int $id): Response
     {
         $sale = $this->saleService->get($id);
-        $settings = app(SettingService::class)->get();
+        $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
 
         return Inertia::render('sales/SalePrint', [
             'sale' => $sale->toArray(),

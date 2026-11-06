@@ -18,10 +18,14 @@ class FinancialReportsTest extends TestCase
 
     private function admin(): User
     {
-        return User::create([
+        $user = User::create([
             'name' => 'Admin', 'username' => 'admin', 'email' => 'admin@test.local',
             'password' => bcrypt('secret'), 'role' => 'admin', 'active' => true,
         ]);
+
+        $this->attachToDefaultCompany($user);
+
+        return $user;
     }
 
     public function test_preset_resolves_on_the_server_and_round_trips(): void

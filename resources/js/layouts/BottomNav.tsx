@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/features/auth/AuthContext'
+import { useCompanyContext } from '@/features/company/use-company'
 import {
   Sheet,
   SheetContent,
@@ -38,12 +40,14 @@ const moreItems = [
   { label: 'Expenses', href: '/expenses', icon: Wallet },
   { label: 'Contacts', href: '/contacts', icon: Users },
   { label: 'Reports', href: '/reports', icon: BarChart3 },
-  { label: 'Settings', href: '/settings', icon: Settings2 },
   { label: 'Clinic', href: '/clinic', icon: Stethoscope },
+  { label: 'Settings', href: '/company/settings', icon: Settings2 },
 ]
 
 export default function BottomNav() {
   const { url } = usePage()
+  const { company } = useCompanyContext()
+  const { can, canModule } = useAuth()
   const [moreOpen, setMoreOpen] = useState(false)
 
   // Hide on POS page — the POS has its own dedicated bottom nav
@@ -54,11 +58,29 @@ export default function BottomNav() {
     return url.startsWith(href)
   }
 
+  const visibleMobileNav = mobileNav.filter((item) => {
+    if (item.href === '/' && !company) return false
+    if (item.href === '/inventory') return canModule('inventory')
+    if (item.href === '/sales/pos') return can('sales', 'create')
+    if (item.href === '/sales') return can('sales', 'view')
+    return true
+  })
+
+  const visibleMoreItems = moreItems.filter((item) => {
+    if (item.href === '/reports') return canModule('reports')
+    if (item.href === '/payments') return canModule('payments')
+    if (item.href === '/expenses') return canModule('expenses')
+    if (item.href === '/contacts') return canModule('contacts')
+    if (item.href === '/clinic') return canModule('clinic')
+    if (item.href === '/company/settings') return !!company && can('settings', 'view')
+    return true
+  })
+
   return (
     <>
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background border-t border-border safe-area-bottom">
         <div className="flex items-center justify-around h-16 px-2">
-          {mobileNav.map((item) => {
+          {visibleMobileNav.map((item) => {
             if (item.href === '#more') {
               return (
                 <Sheet key="more" open={moreOpen} onOpenChange={setMoreOpen}>
@@ -80,7 +102,7 @@ export default function BottomNav() {
                       <SheetTitle className="text-left text-base">More</SheetTitle>
                     </SheetHeader>
                     <div className="grid grid-cols-3 gap-3 px-4 pt-2">
-                      {moreItems.map((item) => {
+                      {visibleMoreItems.map((item) => {
                         const Icon = item.icon
                         const active = isActive(item.href)
                         return (

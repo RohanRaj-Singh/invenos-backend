@@ -5,6 +5,7 @@ namespace Tests\Feature\Settings;
 use App\Domains\Settings\DTOs\UpdateSettingsData;
 use App\Domains\Settings\Services\SettingService;
 use App\Models\Setting;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,6 +19,24 @@ class SettingsTest extends TestCase
     {
         parent::setUp();
         $this->service = app(SettingService::class);
+    }
+
+    private function admin(): User
+    {
+        $suffix = uniqid();
+
+        $user = User::create([
+            'name' => 'Settings Admin',
+            'username' => "settings-{$suffix}",
+            'email' => "settings-{$suffix}@example.com",
+            'password' => 'password',
+            'role' => 'admin',
+            'active' => true,
+        ]);
+
+        $this->attachToDefaultCompany($user);
+
+        return $user;
     }
 
     public function test_defaults_returned_when_no_db_row(): void
@@ -37,7 +56,7 @@ class SettingsTest extends TestCase
 
         $this->assertEquals('Test Clinic', $result['business']['business_name']);
         $this->assertEquals('USD', $result['business']['currency']);
-        $this->assertDatabaseHas('settings', ['id' => 1]);
+        $this->assertDatabaseCount('settings', 1);
     }
 
     public function test_partial_update_merges_with_existing(): void
@@ -78,7 +97,7 @@ class SettingsTest extends TestCase
 
     public function test_http_update_endpoint_works(): void
     {
-        $response = $this->put('/settings', [
+        $response = $this->actingAs($this->admin())->put('/settings', [
             'business' => ['business_name' => 'HTTP Update Test'],
         ]);
 
@@ -91,10 +110,31 @@ class SettingsTest extends TestCase
 
     public function test_invalid_settings_rejected(): void
     {
-        $response = $this->put('/settings', [
+        $response = $this->actingAs($this->admin())->put('/settings', [
             'pos' => ['receipt_size' => 'invalid-size'],
         ]);
 
         $response->assertSessionHasErrors('pos.receipt_size');
+    }
+
+    public function test_backup_settings_are_persisted(): void
+    {
+        $response = $this->actingAs($this->admin())->put('/settings', [
+            'backup' => [
+                'enabled' => true,
+                'frequency' => 'weekly',
+                'time' => '03:30',
+                'retain_daily' => 5,
+            ],
+        ]);
+
+        $response->assertSessionHas('success');
+
+        $settings = $this->service->get();
+
+        $this->assertTrue($settings['backup']['enabled']);
+        $this->assertSame('weekly', $settings['backup']['frequency']);
+        $this->assertSame('03:30', $settings['backup']['time']);
+        $this->assertSame(5, $settings['backup']['retain_daily']);
     }
 }

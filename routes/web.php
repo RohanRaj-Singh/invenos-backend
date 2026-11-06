@@ -1,185 +1,294 @@
 <?php
 
+use App\Http\Controllers\AuditLogController;
+use App\Http\Controllers\BackupController;
 use App\Http\Controllers\ClinicController;
+use App\Http\Controllers\CompanyManagementController;
+use App\Http\Controllers\CompanySettingsController;
+use App\Http\Controllers\CompanySwitchController;
+use App\Http\Controllers\OrganizationAuditController;
+use App\Http\Controllers\OrganizationController;
+use App\Http\Controllers\OrganizationMemberController;
+use App\Http\Controllers\OrganizationSwitchController;
+use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DocumentPdfController;
+use App\Http\Controllers\InvitationAcceptanceController;
+use App\Http\Controllers\OrganizationInvitationController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InventoryController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PrescriptionImageController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
+use App\Http\Controllers\RecycleBinController;
 use App\Http\Controllers\ReportController;
+use App\Http\Controllers\ReportShareController;
+use App\Http\Controllers\ReturnWorkflowController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SystemHealthController;
+use App\Http\Controllers\UserAdministrationController;
+use App\Models\PurchaseBill;
+use App\Models\Sale;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
+// Public invitation acceptance. The token is the authorization boundary.
+Route::get('/invitations/{token}', [InvitationAcceptanceController::class, 'show'])->name('invitations.accept');
+Route::post('/invitations/{token}', [InvitationAcceptanceController::class, 'store']);
+
 Route::middleware('auth')->group(function () {
+    Route::get('/workspace', fn () => Inertia::render('Workspace/Index'))->name('workspace.index');
+    Route::get('/no-company', fn () => Inertia::render('Company/NoCompany'))->name('company.no-company');
+    Route::post('/company/switch', [CompanySwitchController::class, 'store'])->name('company.switch');
 
-Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
+    // Organization administration is deliberately outside company.required.
+    Route::get('/organization/select', [OrganizationSwitchController::class, 'select'])->name('organization.select');
+    Route::post('/organization/switch', [OrganizationSwitchController::class, 'store'])->name('organization.switch');
 
-Route::prefix('inventory')->group(function () {
-    Route::get('/', [InventoryController::class, 'index'])->name('inventory.index');
-    Route::get('/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
-    Route::get('/low-stock', [InventoryController::class, 'lowStock'])->name('inventory.low-stock');
-    Route::get('/valuation', [InventoryController::class, 'valuation'])->name('inventory.valuation');
-    Route::post('/adjust', [InventoryController::class, 'adjust'])->name('inventory.adjust');
-    Route::get('/add', [ProductController::class, 'create'])->name('inventory.create');
-    Route::post('/', [ProductController::class, 'store'])->name('inventory.store');
-    Route::get('/product/{id}', [ProductController::class, 'show'])->name('inventory.show');
-    Route::get('/product/{id}/edit', [ProductController::class, 'edit'])->name('inventory.edit');
-    Route::put('/product/{id}', [ProductController::class, 'update'])->name('inventory.update');
-    Route::delete('/product/{id}', [ProductController::class, 'destroy'])->name('inventory.destroy');
-    Route::post('/product/{id}/archive', [ProductController::class, 'archive'])->name('inventory.archive');
-    Route::post('/product/{id}/unarchive', [ProductController::class, 'unarchive'])->name('inventory.unarchive');
-    Route::get('/generate-sku', [ProductController::class, 'generateSku'])->name('inventory.generate-sku');
+    // Backward-compatible entry point for the old settings location.
+    Route::get('/settings/companies', fn () => redirect()->route('organization.companies.index'))
+        ->name('settings.companies.redirect');
 });
 
-Route::prefix('purchases')->group(function () {
-    Route::get('/', [PurchaseController::class, 'index'])->name('purchases.index');
-    Route::get('/new', [PurchaseController::class, 'create'])->name('purchases.create');
-    Route::post('/', [PurchaseController::class, 'store'])->name('purchases.store');
-    Route::get('/returns', [PurchaseReturnController::class, 'index'])->name('purchases.returns.index');
-    Route::get('/returns/{id}', [PurchaseReturnController::class, 'show'])->name('purchases.returns.show');
-    Route::get('/{id}/print', [PurchaseController::class, 'printBill'])->name('purchases.print');
-    Route::get('/{id}', [PurchaseController::class, 'show'])->name('purchases.show');
-    Route::delete('/{id}', [PurchaseController::class, 'destroy'])->name('purchases.destroy');
-});
+Route::middleware(['auth', 'organization.required', 'organization.admin'])
+    ->prefix('organization')
+    ->group(function () {
+        Route::get('/', [OrganizationController::class, 'index'])
+            ->middleware('organization.permission:organization.view')
+            ->name('organization.index');
+        Route::put('/', [OrganizationController::class, 'update'])
+            ->middleware('organization.permission:organization.update')
+            ->name('organization.update');
+        Route::get('/audit', [OrganizationAuditController::class, 'index'])
+            ->middleware('organization.permission:organization.audit.view')
+            ->name('organization.audit');
+        Route::get('/members', [OrganizationMemberController::class, 'index'])
+            ->middleware('organization.permission:organization.members.view')
+            ->name('organization.members.index');
+        Route::put('/members/{user}', [OrganizationMemberController::class, 'update'])
+            ->middleware('organization.permission:organization.members.manage')
+            ->name('organization.members.update');
+        Route::post('/owner', [OrganizationMemberController::class, 'transferOwner'])
+            ->middleware('organization.permission:organization.ownership.transfer')
+            ->name('organization.owner.transfer');
+        Route::get('/invitations', [OrganizationInvitationController::class, 'index'])
+            ->middleware('organization.permission:organization.members.view')
+            ->name('organization.invitations.index');
+        Route::post('/invitations', [OrganizationInvitationController::class, 'store'])
+            ->middleware('organization.permission:organization.members.invite')
+            ->name('organization.invitations.store');
+        Route::post('/invitations/{invitation}/revoke', [OrganizationInvitationController::class, 'revoke'])
+            ->middleware('organization.permission:organization.members.manage')
+            ->name('organization.invitations.revoke');
+        Route::get('/companies', [CompanyManagementController::class, 'index'])
+            ->middleware('organization.permission:organization.companies.view')
+            ->name('organization.companies.index');
+        Route::post('/companies', [CompanyManagementController::class, 'store'])
+            ->middleware('organization.permission:organization.companies.create')
+            ->name('organization.companies.store');
+        Route::put('/companies/{company}', [CompanyManagementController::class, 'update'])
+            ->middleware('organization.permission:organization.companies.update')
+            ->name('organization.companies.update');
+        Route::post('/companies/{company}/members', [CompanyManagementController::class, 'syncMembers'])
+            ->middleware('organization.permission:organization.companies.members.manage')
+            ->name('organization.companies.members');
+    });
 
-Route::prefix('sales')->group(function () {
-    Route::get('/', [SaleController::class, 'index'])->name('sales.index');
-    Route::post('/', [SaleController::class, 'store'])->name('sales.store');
-    Route::get('/pos', [SaleController::class, 'create'])->name('sales.pos');
-    Route::get('/returns', [SaleReturnController::class, 'index'])->name('sales.returns.index');
-    Route::get('/returns/{id}', [SaleReturnController::class, 'show'])->name('sales.returns.show');
-    Route::get('/{id}/print', [SaleController::class, 'printInvoice'])->name('sales.print');
-    Route::get('/{id}/pdf', [\App\Http\Controllers\DocumentPdfController::class, 'invoice'])->name('sales.pdf');
-    Route::get('/{id}', [SaleController::class, 'show'])->name('sales.show');
-    Route::delete('/{id}', [SaleController::class, 'destroy'])->name('sales.destroy');
-});
+Route::middleware(['auth', 'can:platform.organizations.provision'])
+    ->prefix('platform')
+    ->group(function () {
+        Route::get('/organizations', [PlatformOrganizationController::class, 'index'])->name('platform.organizations.index');
+        Route::post('/organizations', [PlatformOrganizationController::class, 'store'])->name('platform.organizations.store');
+    });
 
-Route::prefix('expenses')->group(function () {
-    Route::get('/', [\App\Http\Controllers\ExpenseController::class, 'index'])->name('expenses.index');
-    Route::get('/new', [\App\Http\Controllers\ExpenseController::class, 'create'])->name('expenses.create');
-    Route::post('/', [\App\Http\Controllers\ExpenseController::class, 'store'])->name('expenses.store');
-    Route::get('/categories', [\App\Http\Controllers\ExpenseController::class, 'listCategories'])->name('expenses.categories');
-    Route::get('/{id}', [\App\Http\Controllers\ExpenseController::class, 'show'])->name('expenses.show');
-});
+Route::middleware(['auth', 'company.required'])->group(function () {
 
-Route::prefix('contacts')->group(function () {
-    Route::get('/', [ContactController::class, 'index'])->name('contacts.index');
-    Route::get('/create', [ContactController::class, 'create'])->name('contacts.create');
-    Route::get("/add", function() { return redirect("/contacts/create"); });
-    Route::post('/', [ContactController::class, 'store'])->name('contacts.store');
-    Route::get('/{id}', [ContactController::class, 'show'])->name('contacts.show');
-    Route::put('/{id}', [ContactController::class, 'update'])->name('contacts.update');
-    Route::get('/{id}/edit', [ContactController::class, 'edit'])->name('contacts.edit');
-    Route::post('/{id}/ledger', [ContactController::class, 'ledger'])->name('contacts.ledger');
-    Route::delete('/{id}', [ContactController::class, 'destroy'])->name('contacts.destroy');
-});
+    Route::get('/', [DashboardController::class, 'index'])
+        ->middleware('company.permission:dashboard,view')
+        ->name('dashboard');
+    Route::get('/api/dashboard/metrics', [DashboardController::class, 'metrics'])
+        ->middleware('company.permission:dashboard,view')
+        ->name('api.dashboard.metrics');
 
-Route::prefix('payments')->group(function () {
-    Route::get('/', [\App\Http\Controllers\PaymentController::class, 'index'])->name('payments.index');
-    Route::post('/', [\App\Http\Controllers\PaymentController::class, 'store'])->name('payments.store');
-    Route::post('/customer', [\App\Http\Controllers\PaymentController::class, 'storeCustomerPayment'])->name('payments.customer.store');
-    Route::post('/supplier', [\App\Http\Controllers\PaymentController::class, 'storeSupplierPayment'])->name('payments.supplier.store');
-    Route::delete('/{id}', [\App\Http\Controllers\PaymentController::class, 'destroy'])->name('payments.destroy');
-    Route::get('/print/receipt/{id}', [\App\Http\Controllers\PaymentController::class, 'printReceipt'])->name('payments.print');
-});
+    Route::get('/company/settings', [CompanySettingsController::class, 'edit'])
+        ->middleware('company.permission:settings,view')
+        ->name('company.settings');
+    Route::put('/company/settings', [CompanySettingsController::class, 'update'])
+        ->middleware('company.permission:settings,manage')
+        ->name('company.settings.update');
 
-Route::prefix('returns')->group(function () {
-    Route::get('/sale', function () {
-        $sales = \App\Models\Sale::with('items.product', 'customer')
-            ->orderBy('created_at', 'desc')
-            ->limit(50)
-            ->get();
-        return Inertia::render('returns/ReturnPage', [
-            'transactions' => $sales->toArray(),
-            'type' => 'sale',
-            'strategy' => 'sale-return',
-            'title' => 'Sale Return',
-            'isPurchase' => false,
-            'backPath' => '/sales',
-        ]);
-    })->name('returns.sale.create');
-    Route::get('/purchase', function () {
-        $bills = \App\Models\PurchaseBill::with('items.product', 'supplier')
-            ->orderBy('created_at', 'desc')
-            ->limit(50)
-            ->get();
-        return Inertia::render('returns/ReturnPage', [
-            'transactions' => $bills->toArray(),
-            'type' => 'purchase',
-            'strategy' => 'purchase-return',
-            'title' => 'Purchase Return',
-            'isPurchase' => true,
-            'backPath' => '/purchases',
-        ]);
-    })->name('returns.purchase.create');
+    Route::prefix('inventory')->middleware('company.permission:inventory,view')->group(function () {
+        Route::get('/', [InventoryController::class, 'index'])->name('inventory.index');
+        Route::get('/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
+        Route::get('/low-stock', [InventoryController::class, 'lowStock'])->name('inventory.low-stock');
+        Route::get('/valuation', [InventoryController::class, 'valuation'])->name('inventory.valuation');
+        Route::post('/adjust', [InventoryController::class, 'adjust'])->middleware('company.permission:inventory,adjustStock')->name('inventory.adjust');
+        Route::get('/add', [ProductController::class, 'create'])->middleware('company.permission:products,create')->name('inventory.create');
+        Route::post('/', [ProductController::class, 'store'])->middleware('company.permission:products,create')->name('inventory.store');
+        Route::get('/product/{id}', [ProductController::class, 'show'])->middleware('company.permission:products,view')->name('inventory.show');
+        Route::get('/product/{id}/edit', [ProductController::class, 'edit'])->middleware('company.permission:products,edit')->name('inventory.edit');
+        Route::put('/product/{id}', [ProductController::class, 'update'])->middleware('company.permission:products,edit')->name('inventory.update');
+        Route::delete('/product/{id}', [ProductController::class, 'destroy'])->middleware('company.permission:products,delete')->name('inventory.destroy');
+        Route::post('/product/{id}/archive', [ProductController::class, 'archive'])->middleware('company.permission:products,edit')->name('inventory.archive');
+        Route::post('/product/{id}/unarchive', [ProductController::class, 'unarchive'])->middleware('company.permission:products,edit')->name('inventory.unarchive');
+        Route::get('/generate-sku', [ProductController::class, 'generateSku'])->middleware('company.permission:products,create')->name('inventory.generate-sku');
+    });
 
-    // Canonical return workflow
-    Route::post('/sale', [\App\Http\Controllers\ReturnWorkflowController::class, 'storeSale'])->name('returns.sale.store');
-    Route::post('/purchase', [\App\Http\Controllers\ReturnWorkflowController::class, 'storePurchase'])->name('returns.purchase.store');
-    Route::get('/{id}', [\App\Http\Controllers\ReturnWorkflowController::class, 'show'])->name('returns.show');
-    Route::post('/{id}/complete', [\App\Http\Controllers\ReturnWorkflowController::class, 'complete'])->name('returns.complete');
-    Route::post('/{id}/cancel', [\App\Http\Controllers\ReturnWorkflowController::class, 'cancel'])->name('returns.cancel');
-    Route::post('/{id}/reverse', [\App\Http\Controllers\ReturnWorkflowController::class, 'reverse'])->name('returns.reverse');
-});
+    Route::prefix('purchases')->middleware('company.permission:purchases,view')->group(function () {
+        Route::get('/', [PurchaseController::class, 'index'])->name('purchases.index');
+        Route::get('/new', [PurchaseController::class, 'create'])->middleware('company.permission:purchases,create')->name('purchases.create');
+        Route::post('/', [PurchaseController::class, 'store'])->middleware('company.permission:purchases,create')->name('purchases.store');
+        Route::get('/returns', [PurchaseReturnController::class, 'index'])->middleware('company.permission:returns,view')->name('purchases.returns.index');
+        Route::get('/returns/{id}', [PurchaseReturnController::class, 'show'])->middleware('company.permission:returns,view')->name('purchases.returns.show');
+        Route::get('/{id}/print', [PurchaseController::class, 'printBill'])->middleware('company.permission:purchases,print')->name('purchases.print');
+        Route::get('/{id}', [PurchaseController::class, 'show'])->name('purchases.show');
+        Route::delete('/{id}', [PurchaseController::class, 'destroy'])->middleware('company.permission:purchases,delete')->name('purchases.destroy');
+    });
 
-Route::prefix('clinic')->group(function () {
-    Route::get('/', [ClinicController::class, 'index'])->name('clinic.index');
-    Route::get('/patient/{id}', [ClinicController::class, 'show'])->name('clinic.patient');
-    Route::get('/patient/{id}/visit', [ClinicController::class, 'createVisit'])->name('clinic.visit');
-    Route::post('/visits', [ClinicController::class, 'storeVisit'])->name('clinic.visits.store');
-    Route::get('/visit/{id}', [ClinicController::class, 'showVisit'])->name('clinic.visit.show');
-    Route::delete('/consultations/{id}', [ClinicController::class, 'destroyConsultation'])->name('clinic.consultations.destroy');
-    Route::post('/consultations/{id}/restore', [ClinicController::class, 'restoreConsultation'])->name('clinic.consultations.restore');
-    Route::delete('/prescriptions/{id}', [ClinicController::class, 'destroyPrescription'])->name('clinic.prescriptions.destroy');
-    Route::post('/prescriptions/{id}/restore', [ClinicController::class, 'restorePrescription'])->name('clinic.prescriptions.restore');
-});
+    Route::prefix('sales')->middleware('company.permission:sales,view')->group(function () {
+        Route::get('/', [SaleController::class, 'index'])->name('sales.index');
+        Route::post('/', [SaleController::class, 'store'])->middleware('company.permission:sales,create')->name('sales.store');
+        Route::get('/pos', [SaleController::class, 'create'])->middleware('company.permission:sales,create')->name('sales.pos');
+        Route::get('/returns', [SaleReturnController::class, 'index'])->middleware('company.permission:returns,view')->name('sales.returns.index');
+        Route::get('/returns/{id}', [SaleReturnController::class, 'show'])->middleware('company.permission:returns,view')->name('sales.returns.show');
+        Route::get('/{id}/print', [SaleController::class, 'printInvoice'])->middleware('company.permission:sales,printInvoice')->name('sales.print');
+        Route::get('/{id}/pdf', [DocumentPdfController::class, 'invoice'])->middleware('company.permission:sales,printInvoice')->name('sales.pdf');
+        Route::get('/{id}', [SaleController::class, 'show'])->name('sales.show');
+        Route::delete('/{id}', [SaleController::class, 'destroy'])->middleware('company.permission:sales,delete')->name('sales.destroy');
+    });
 
-// Prescription Image API
-Route::middleware('auth')->prefix('api')->group(function () {
-    Route::post('/prescriptions/{prescription}/images', [\App\Http\Controllers\PrescriptionImageController::class, 'store']);
-    Route::get('/prescriptions/{prescription}/images', [\App\Http\Controllers\PrescriptionImageController::class, 'index']);
-    Route::delete('/prescription-images/{id}', [\App\Http\Controllers\PrescriptionImageController::class, 'destroy']);
-    Route::get('/prescription-images/{id}/download', [\App\Http\Controllers\PrescriptionImageController::class, 'download']);
-});
+    Route::prefix('expenses')->middleware('company.permission:expenses,view')->group(function () {
+        Route::get('/', [ExpenseController::class, 'index'])->name('expenses.index');
+        Route::get('/new', [ExpenseController::class, 'create'])->middleware('company.permission:expenses,create')->name('expenses.create');
+        Route::post('/', [ExpenseController::class, 'store'])->middleware('company.permission:expenses,create')->name('expenses.store');
+        Route::get('/categories', [ExpenseController::class, 'listCategories'])->name('expenses.categories');
+        Route::get('/{id}', [ExpenseController::class, 'show'])->name('expenses.show');
+    });
 
-// Reports
-Route::prefix('reports')->group(function () {
-    Route::get('/', [ReportController::class, 'index'])->name('reports.index');
-    Route::get('/sales', [ReportController::class, 'salesRegister'])->name('reports.sales');
-    Route::get('/sales/by-customer', [ReportController::class, 'salesByCustomer'])->name('reports.sales.by-customer');
-    Route::get('/sales/top-products', [ReportController::class, 'topProducts'])->name('reports.sales.top-products');
-    Route::get('/purchases', [ReportController::class, 'purchaseRegister'])->name('reports.purchases');
-    Route::get('/stock', [ReportController::class, 'stockSummary'])->name('reports.stock');
-    Route::get('/stock/print', [ReportController::class, 'printStock'])->name('reports.stock.print');
-    Route::get('/stock/ledger', [ReportController::class, 'stockLedger'])->name('reports.stock.ledger');
-    Route::get('/stock/low-stock', [ReportController::class, 'lowStock'])->name('reports.stock.low-stock');
-    Route::get('/customers/ledger', [ReportController::class, 'customerLedger'])->name('reports.customers.ledger');
-    Route::get('/suppliers/ledger', [ReportController::class, 'supplierLedger'])->name('reports.suppliers.ledger');
-    Route::get('/day-book', [ReportController::class, 'dayBook'])->name('reports.day-book');
-    Route::get('/financial-overview', [ReportController::class, 'financialOverview'])->name('reports.financial-overview');
-    Route::get('/product-ledger', [ReportController::class, 'productTimeline'])->name('reports.product-ledger');
-    Route::get('/sales/export/csv', [ReportController::class, 'exportSalesCsv'])->name('reports.sales.export.csv');
-    Route::get('/purchases/export/csv', [ReportController::class, 'exportPurchasesCsv'])->name('reports.purchases.export.csv');
-    Route::get('/stock/export/csv', [ReportController::class, 'exportStockCsv'])->name('reports.stock.export.csv');
-    Route::get('/stock/export/excel', [ReportController::class, 'exportStockExcel'])->name('reports.stock.export.excel');
-    Route::get('/stock/ledger/export/csv', [ReportController::class, 'exportStockLedgerCsv'])->name('reports.stock.ledger.export.csv');
-    Route::get('/stock/low-stock/export/csv', [ReportController::class, 'exportLowStockCsv'])->name('reports.stock.low-stock.export.csv');
-    Route::get('/day-book/export/csv', [ReportController::class, 'exportDayBookCsv'])->name('reports.day-book.export.csv');
-    // Share & export endpoints
-    Route::get('/share/{report}', [\App\Http\Controllers\ReportShareController::class, 'share'])->name('reports.share');
-    Route::get('/share/download/{path}', [\App\Http\Controllers\ReportShareController::class, 'download'])->name('reports.share.download');
-    // Legacy / backup pages
-    Route::get('/cash-flow', [ReportController::class, 'cashFlow'])->name('reports.cash-flow');
-    Route::get('/pnl', [ReportController::class, 'profit'])->name('reports.pnl');
-    Route::get('/balance-sheet', [ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
-    Route::get('/party', [ReportController::class, 'party'])->name('reports.party');
-});
+    Route::prefix('contacts')->middleware('company.permission:contacts,view')->group(function () {
+        Route::get('/', [ContactController::class, 'index'])->name('contacts.index');
+        Route::get('/create', [ContactController::class, 'create'])->middleware('company.permission:contacts,create')->name('contacts.create');
+        Route::get('/add', function () {
+            return redirect('/contacts/create');
+        })->middleware('company.permission:contacts,create');
+        Route::post('/', [ContactController::class, 'store'])->middleware('company.permission:contacts,create')->name('contacts.store');
+        Route::get('/{id}', [ContactController::class, 'show'])->name('contacts.show');
+        Route::put('/{id}', [ContactController::class, 'update'])->middleware('company.permission:contacts,edit')->name('contacts.update');
+        Route::delete('/{id}', [ContactController::class, 'destroy'])->middleware('company.permission:contacts,delete')->name('contacts.destroy');
+    });
 
-Route::prefix('settings')->group(function () {
+    Route::prefix('payments')->middleware('company.permission:payments,view')->group(function () {
+        Route::get('/', [PaymentController::class, 'index'])->name('payments.index');
+        Route::post('/', [PaymentController::class, 'store'])->middleware('company.permission:payments,create')->name('payments.store');
+        Route::post('/customer', [PaymentController::class, 'storeCustomerPayment'])->middleware('company.permission:payments,create')->name('payments.customer.store');
+        Route::post('/supplier', [PaymentController::class, 'storeSupplierPayment'])->middleware('company.permission:payments,create')->name('payments.supplier.store');
+        Route::delete('/{id}', [PaymentController::class, 'destroy'])->middleware('company.permission:payments,delete')->name('payments.destroy');
+        Route::get('/print/receipt/{id}', [PaymentController::class, 'printPayment'])->name('payments.print');
+    });
+
+    Route::prefix('returns')->group(function () {
+        Route::get('/sale', function () {
+            $sales = Sale::with('items.product', 'customer')
+                ->orderBy('created_at', 'desc')
+                ->limit(50)
+                ->get();
+
+            return Inertia::render('returns/ReturnPage', [
+                'transactions' => $sales->toArray(),
+                'type' => 'sale',
+                'strategy' => 'sale-return',
+                'title' => 'Sale Return',
+                'isPurchase' => false,
+                'backPath' => '/sales',
+            ]);
+        })->middleware('company.permission:returns,manage')->name('returns.sale.create');
+        Route::get('/purchase', function () {
+            $bills = PurchaseBill::with('items.product', 'supplier')
+                ->orderBy('created_at', 'desc')
+                ->limit(50)
+                ->get();
+
+            return Inertia::render('returns/ReturnPage', [
+                'transactions' => $bills->toArray(),
+                'type' => 'purchase',
+                'strategy' => 'purchase-return',
+                'title' => 'Purchase Return',
+                'isPurchase' => true,
+                'backPath' => '/purchases',
+            ]);
+        })->middleware('company.permission:returns,manage')->name('returns.purchase.create');
+
+        // Canonical return workflow
+        Route::post('/sale', [ReturnWorkflowController::class, 'storeSale'])->middleware('company.permission:returns,manage')->name('returns.sale.store');
+        Route::post('/purchase', [ReturnWorkflowController::class, 'storePurchase'])->middleware('company.permission:returns,manage')->name('returns.purchase.store');
+        Route::get('/{id}', [ReturnWorkflowController::class, 'show'])->middleware('company.permission:returns,view')->name('returns.show');
+        Route::post('/{id}/complete', [ReturnWorkflowController::class, 'complete'])->middleware('company.permission:returns,manage')->name('returns.complete');
+        Route::post('/{id}/cancel', [ReturnWorkflowController::class, 'cancel'])->middleware('company.permission:returns,manage')->name('returns.cancel');
+        Route::post('/{id}/reverse', [ReturnWorkflowController::class, 'reverse'])->middleware('company.permission:returns,manage')->name('returns.reverse');
+    });
+
+    Route::prefix('clinic')->middleware('company.permission:clinic,view')->group(function () {
+        Route::get('/', [ClinicController::class, 'index'])->name('clinic.index');
+        Route::get('/patient/{id}', [ClinicController::class, 'show'])->name('clinic.patient');
+        Route::get('/patient/{id}/visit', [ClinicController::class, 'createVisit'])->middleware('company.permission:clinic,manage')->name('clinic.visit');
+        Route::post('/visits', [ClinicController::class, 'storeVisit'])->middleware('company.permission:clinic,manage')->name('clinic.visits.store');
+        Route::get('/visit/{id}', [ClinicController::class, 'showVisit'])->name('clinic.visit.show');
+        Route::delete('/consultations/{id}', [ClinicController::class, 'destroyConsultation'])->middleware('company.permission:clinic,manage')->name('clinic.consultations.destroy');
+        Route::post('/consultations/{id}/restore', [ClinicController::class, 'restoreConsultation'])->middleware('company.permission:clinic,manage')->name('clinic.consultations.restore');
+        Route::delete('/prescriptions/{id}', [ClinicController::class, 'destroyPrescription'])->middleware('company.permission:clinic,manage')->name('clinic.prescriptions.destroy');
+        Route::post('/prescriptions/{id}/restore', [ClinicController::class, 'restorePrescription'])->middleware('company.permission:clinic,manage')->name('clinic.prescriptions.restore');
+    });
+
+    // Prescription Image API
+    Route::middleware('auth')->prefix('api')->group(function () {
+        Route::post('/prescriptions/{prescription}/images', [PrescriptionImageController::class, 'store'])->middleware('company.permission:clinic,manage');
+        Route::get('/prescriptions/{prescription}/images', [PrescriptionImageController::class, 'index'])->middleware('company.permission:clinic,view');
+        Route::delete('/prescription-images/{id}', [PrescriptionImageController::class, 'destroy'])->middleware('company.permission:clinic,manage');
+        Route::get('/prescription-images/{id}/download', [PrescriptionImageController::class, 'download'])->middleware('company.permission:clinic,view');
+    });
+
+    // Reports
+    Route::prefix('reports')->middleware('company.permission:reports,view')->group(function () {
+        Route::get('/', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/sales', [ReportController::class, 'salesRegister'])->name('reports.sales');
+        Route::get('/sales/by-customer', [ReportController::class, 'salesByCustomer'])->name('reports.sales.by-customer');
+        Route::get('/sales/top-products', [ReportController::class, 'topProducts'])->name('reports.sales.top-products');
+        Route::get('/purchases', [ReportController::class, 'purchaseRegister'])->name('reports.purchases');
+        Route::get('/stock', [ReportController::class, 'stockSummary'])->name('reports.stock');
+        Route::get('/stock/print', [ReportController::class, 'printStock'])->middleware('company.permission:reports,print')->name('reports.stock.print');
+        Route::get('/stock/ledger', [ReportController::class, 'stockLedger'])->name('reports.stock.ledger');
+        Route::get('/stock/low-stock', [ReportController::class, 'lowStock'])->name('reports.stock.low-stock');
+        Route::get('/customers/ledger', [ReportController::class, 'customerLedger'])->name('reports.customers.ledger');
+        Route::get('/suppliers/ledger', [ReportController::class, 'supplierLedger'])->name('reports.suppliers.ledger');
+        Route::get('/day-book', [ReportController::class, 'dayBook'])->name('reports.day-book');
+        Route::get('/financial-overview', [ReportController::class, 'financialOverview'])->name('reports.financial-overview');
+        Route::get('/product-ledger', [ReportController::class, 'productTimeline'])->name('reports.product-ledger');
+        Route::get('/sales/export/csv', [ReportController::class, 'exportSalesCsv'])->middleware('company.permission:reports,export')->name('reports.sales.export.csv');
+        Route::get('/purchases/export/csv', [ReportController::class, 'exportPurchasesCsv'])->middleware('company.permission:reports,export')->name('reports.purchases.export.csv');
+        Route::get('/stock/export/csv', [ReportController::class, 'exportStockCsv'])->middleware('company.permission:reports,export')->name('reports.stock.export.csv');
+        Route::get('/stock/export/excel', [ReportController::class, 'exportStockExcel'])->middleware('company.permission:reports,export')->name('reports.stock.export.excel');
+        Route::get('/stock/ledger/export/csv', [ReportController::class, 'exportStockLedgerCsv'])->middleware('company.permission:reports,export')->name('reports.stock.ledger.export.csv');
+        Route::get('/stock/low-stock/export/csv', [ReportController::class, 'exportLowStockCsv'])->middleware('company.permission:reports,export')->name('reports.stock.low-stock.export.csv');
+        Route::get('/day-book/export/csv', [ReportController::class, 'exportDayBookCsv'])->middleware('company.permission:reports,export')->name('reports.day-book.export.csv');
+        // Share & export endpoints
+        Route::get('/share/{report}', [ReportShareController::class, 'share'])->middleware('company.permission:reports,export')->name('reports.share');
+        Route::get('/share/download/{path}', [ReportShareController::class, 'download'])->middleware('company.permission:reports,export')->name('reports.share.download');
+        // Legacy / backup pages
+        Route::get('/cash-flow', [ReportController::class, 'cashFlow'])->name('reports.cash-flow');
+        Route::get('/pnl', [ReportController::class, 'profit'])->name('reports.pnl');
+        Route::get('/balance-sheet', [ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
+        Route::get('/party', [ReportController::class, 'party'])->name('reports.party');
+    });
+
+}); // ← end auth + company middleware
+
+// Platform Console: global/platform administration, intentionally outside company context.
+Route::middleware(['auth', 'can:settings.access'])->prefix('settings')->group(function () {
     Route::get('/', [SettingsController::class, 'index'])->name('settings.index');
     Route::put('/', [SettingsController::class, 'update'])->name('settings.update');
     Route::get('/business', [SettingsController::class, 'edit'])->name('settings.business')->defaults('group', 'business');
@@ -189,34 +298,29 @@ Route::prefix('settings')->group(function () {
     Route::get('/sales', fn () => Inertia::render('settings/Sales'))->name('settings.sales');
     Route::get('/purchases', fn () => Inertia::render('settings/Purchases'))->name('settings.purchases');
     Route::get('/receipt', fn () => Inertia::render('settings/Receipt'))->name('settings.receipt');
-    Route::get('/users', [SettingsController::class, 'users'])->name('settings.users');
-    Route::post('/users', [SettingsController::class, 'storeUser'])->name('settings.users.store');
-    Route::put('/users/{id}', [SettingsController::class, 'updateUser'])->name('settings.users.update');
-    Route::get('/permissions', [SettingsController::class, 'permissions'])->name('settings.permissions');
-    Route::post('/permissions/user/{id}', [SettingsController::class, 'updateUserPermissions'])->name('settings.permissions.update');
-    Route::get('/backup', [\App\Http\Controllers\BackupController::class, 'index'])->name('settings.backup');
-    Route::post('/backup', [\App\Http\Controllers\BackupController::class, 'store'])->name('settings.backup.create');
-    Route::post('/backup/inspect', [\App\Http\Controllers\BackupController::class, 'inspectUpload'])->name('settings.backup.inspect');
-    Route::post('/backup/restore/{restoreRun}', [\App\Http\Controllers\BackupController::class, 'restore'])->name('settings.backup.restore');
-    Route::get('/backup/{backup}/download', [\App\Http\Controllers\BackupController::class, 'download'])->name('settings.backup.download');
-    Route::post('/backup/{backup}/verify', [\App\Http\Controllers\BackupController::class, 'verify'])->name('settings.backup.verify');
-    Route::post('/backup/{backup}/inspect', [\App\Http\Controllers\BackupController::class, 'inspectBackup'])->name('settings.backup.inspect.local');
-    Route::delete('/backup/{backup}', [\App\Http\Controllers\BackupController::class, 'destroy'])->name('settings.backup.delete');
+    Route::get('/users', [UserAdministrationController::class, 'index'])->name('settings.users');
+    Route::post('/users', [UserAdministrationController::class, 'unavailable'])->name('settings.users.store');
+    Route::put('/users/{id}', [UserAdministrationController::class, 'unavailable'])->name('settings.users.update');
+    Route::get('/permissions', [UserAdministrationController::class, 'permissions'])->name('settings.permissions');
+    Route::post('/permissions/user/{id}', [UserAdministrationController::class, 'unavailable'])->name('settings.permissions.update');
+    Route::get('/backup', [BackupController::class, 'index'])->name('settings.backup');
+    Route::post('/backup', [BackupController::class, 'store'])->name('settings.backup.create');
+    Route::post('/backup/inspect', [BackupController::class, 'inspectUpload'])->name('settings.backup.inspect');
+    Route::post('/backup/restore/{restoreRun}', [BackupController::class, 'restore'])->name('settings.backup.restore');
+    Route::get('/backup/{backup}/download', [BackupController::class, 'download'])->name('settings.backup.download');
+    Route::post('/backup/{backup}/verify', [BackupController::class, 'verify'])->name('settings.backup.verify');
+    Route::post('/backup/{backup}/inspect', [BackupController::class, 'inspectBackup'])->name('settings.backup.inspect.local');
+    Route::delete('/backup/{backup}', [BackupController::class, 'destroy'])->name('settings.backup.delete');
     Route::get('/about', fn () => Inertia::render('settings/AboutSystem'))->name('settings.about');
 });
 
-// Utilities
-Route::middleware('auth')->prefix('utilities')->group(function () {
-    Route::get('/recycle-bin', [\App\Http\Controllers\RecycleBinController::class, 'index'])->name('utilities.recycle-bin');
-    Route::post('/recycle-bin/{type}/{id}/restore', [\App\Http\Controllers\RecycleBinController::class, 'restore'])->name('utilities.recycle-bin.restore');
-    Route::delete('/recycle-bin/{type}/{id}', [\App\Http\Controllers\RecycleBinController::class, 'permanentDelete'])->name('utilities.recycle-bin.permanent-delete');
-    Route::get('/audit-log', [\App\Http\Controllers\AuditLogController::class, 'index'])->name('utilities.audit-log');
-    Route::get('/system-health', [\App\Http\Controllers\SystemHealthController::class, 'index'])->name('utilities.system-health');
+Route::middleware(['auth', 'can:utilities.access'])->prefix('utilities')->group(function () {
+    Route::get('/recycle-bin', [RecycleBinController::class, 'index'])->name('utilities.recycle-bin');
+    Route::post('/recycle-bin/{type}/{id}/restore', [RecycleBinController::class, 'restore'])->name('utilities.recycle-bin.restore');
+    Route::delete('/recycle-bin/{type}/{id}', [RecycleBinController::class, 'permanentDelete'])->name('utilities.recycle-bin.permanent-delete');
+    Route::get('/audit-log', [AuditLogController::class, 'index'])->name('utilities.audit-log');
+    Route::get('/system-health', [SystemHealthController::class, 'index'])->name('utilities.system-health');
 });
-
-}); // ← end auth middleware
 
 // Guest-only routes (login, register, password reset)
 require __DIR__.'/auth.php';
-
-Route::get('/api/dashboard/metrics', [DashboardController::class, 'metrics'])->name('api.dashboard.metrics');

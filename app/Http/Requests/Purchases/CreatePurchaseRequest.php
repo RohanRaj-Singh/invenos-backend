@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests\Purchases;
 
+use App\Domains\Company\Services\CompanyScope;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class CreatePurchaseRequest extends FormRequest
 {
@@ -14,7 +16,11 @@ class CreatePurchaseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'invoice_ref' => 'required|string|max:50|unique:purchase_bills,invoice_ref',
+            'invoice_ref' => [
+                'required', 'string', 'max:50',
+                Rule::unique('purchase_bills', 'invoice_ref')
+                    ->where('company_id', app(CompanyScope::class)->requireId()),
+            ],
             'supplier_id' => 'required|integer|exists:contacts,id',
             'date' => 'required|date',
             'items' => 'required|array|min:1',

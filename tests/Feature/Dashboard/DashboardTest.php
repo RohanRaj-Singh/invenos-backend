@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SellingUnit;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -14,13 +15,31 @@ class DashboardTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function user(): User
+    {
+        $suffix = uniqid();
+
+        $user = User::create([
+            'name' => 'Dashboard User',
+            'username' => "dashboard-{$suffix}",
+            'email' => "dashboard-{$suffix}@example.com",
+            'password' => 'password',
+            'role' => 'admin',
+            'active' => true,
+        ]);
+
+        $this->attachToDefaultCompany($user);
+
+        return $user;
+    }
+
     public function test_report_service_returns_dashboard_metrics(): void
     {
         $c = Contact::create(['type' => 'person', 'roles' => ['customer'], 'name' => 'C', 'phone' => '0300-111']);
-        $p = Product::create(['name' => 'P', 'sku' => 'P-' . uniqid(), 'base_unit_id' => 'piece', 'stock_quantity' => 50]);
+        $p = Product::create(['name' => 'P', 'sku' => 'P-'.uniqid(), 'base_unit_id' => 'piece', 'stock_quantity' => 50]);
         SellingUnit::create(['product_id' => $p->id, 'name' => 'S', 'unit_id' => 'piece', 'quantity' => 1, 'sale_price' => 100, 'is_default' => true]);
 
-        Sale::create(['invoice_number' => 'INV-D-' . uniqid(), 'date' => now()->format('Y-m-d'),
+        Sale::create(['invoice_number' => 'INV-D-'.uniqid(), 'date' => now()->format('Y-m-d'),
             'customer_id' => $c->id, 'customer_name' => 'C',
             'subtotal' => 3000, 'grand_total' => 3000, 'amount_paid' => 3000,
             'outstanding_balance' => 0, 'payment_status' => 'paid', 'created_by' => 'Test']);
@@ -35,7 +54,7 @@ class DashboardTest extends TestCase
 
     public function test_dashboard_metrics_endpoint(): void
     {
-        $response = $this->getJson('/api/dashboard/metrics');
+        $response = $this->actingAs($this->user())->getJson('/api/dashboard/metrics');
         $response->assertOk();
         $response->assertJsonStructure([
             'today_sales', 'today_returns', 'today_net_sales',

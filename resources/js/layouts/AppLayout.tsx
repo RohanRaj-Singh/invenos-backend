@@ -6,6 +6,8 @@ import BottomNav from './BottomNav'
 import { cn } from '@/lib/utils'
 import { useFlashToasts } from '@/features/shared/use-flash-toasts'
 import { RouteProgress } from '@/components/RouteProgress'
+import { useCompanyContext } from '@/features/company/use-company'
+import { TransactionProvider } from '@/features/transactions/TransactionContext'
 
 interface AppLayoutProps {
   children?: ReactNode
@@ -13,6 +15,7 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ children, title }: AppLayoutProps) {
+  const { companyId } = useCompanyContext()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [dark, setDark] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -67,7 +70,9 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
           />
 
           <main className="app-main flex-1 overflow-y-auto">
-            {children}
+            <TransactionProvider key={`company-${companyId ?? 'none'}`}>
+              {children}
+            </TransactionProvider>
           </main>
         </div>
 

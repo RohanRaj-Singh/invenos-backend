@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,10 +10,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Prescription extends Model
 {
-    use SoftDeletes;
+    use BelongsToCompany, SoftDeletes;
 
     protected $fillable = [
-        'consultation_id', 'patient_id', 'notes', 'refillable',
+        'company_id', 'consultation_id', 'patient_id', 'notes', 'refillable',
         'prescribed_by', 'date', 'delete_reason', 'deleted_by',
     ];
 
@@ -20,6 +21,11 @@ class Prescription extends Model
         'refillable' => 'boolean',
         'date' => 'date',
     ];
+
+    public function company(): BelongsTo
+    {
+        return $this->belongsTo(Company::class);
+    }
 
     public function consultation(): BelongsTo
     {

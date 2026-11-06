@@ -2,6 +2,8 @@
 
 namespace App\Domains\Products\Services;
 
+use App\Domains\Company\Services\CompanyGuard;
+use App\Domains\Inventory\Services\CompanyStockService;
 use App\Domains\Products\DTOs\CreateProductData;
 use App\Models\Category;
 use App\Models\Product;
@@ -20,7 +22,9 @@ class ProductService
 
     public function search(string $query = '', ?int $categoryId = null, int $perPage = 25): LengthAwarePaginator
     {
-        $q = Product::query();
+        $q = Product::query()->select('products.*');
+        $companyStock = app(CompanyStockService::class);
+        $companyStock->join($q);
 
         if ($query) {
             $q->where(function ($q) use ($query) {
@@ -34,16 +38,28 @@ class ProductService
             $q->where('category_id', $categoryId);
         }
 
-        return $q->with('category', 'sellingUnits')
-                 ->orderBy('name')
-                 ->paginate($perPage);
+        $products = $q->with('category', 'sellingUnits')
+            ->orderBy('name')
+            ->paginate($perPage);
+
+        $companyStock->overlayMany($products->getCollection());
+
+        return $products;
     }
 
     public function create(CreateProductData $data): Product
     {
         return DB::transaction(function () use ($data) {
+            if ($data->categoryId !== null) {
+                app(CompanyGuard::class)->category($data->categoryId);
+            }
+
             // 1. Create the product record
             $product = Product::create($data->toArray());
+
+            if (app(\App\Domains\Company\Services\CompanyScope::class)->id() !== null) {
+                app(CompanyStockService::class)->hydrate($product);
+            }
 
             // 2. Record opening stock as inventory transaction if > 0
             if ($product->stock_quantity > 0) {
@@ -119,6 +135,15 @@ class ProductService
     {
         return DB::transaction(function () use ($id, $data) {
             $product = Product::withArchived()->findOrFail($id);
+
+            if (app(\App\Domains\Company\Services\CompanyScope::class)->id() !== null) {
+                app(CompanyStockService::class)->hydrate($product);
+            }
+
+            if (array_key_exists('category_id', $data) && $data['category_id'] !== null) {
+                app(CompanyGuard::class)->category((int) $data['category_id']);
+            }
+
             $product->update($data);
 
             // If packaging levels were provided, update them and re-derive
@@ -179,15 +204,22 @@ class ProductService
     public function restore(int $id): Product
     {
         $product = Product::withTrashed()->withArchived()->findOrFail($id);
+
+        if (app(\App\Domains\Company\Services\CompanyScope::class)->id() !== null) {
+            app(CompanyStockService::class)->hydrate($product);
+        }
+
         $product->restore();
         return $product;
     }
 
     public function get(int $id): Product
     {
-        return Product::withArchived()
+        $product = Product::withArchived()
             ->with('category', 'sellingUnits', 'packaging.containerUnit', 'packaging.containsUnit')
             ->findOrFail($id);
+
+        return app(CompanyStockService::class)->overlay($product);
     }
 
     public function generateSku(string $name): string

@@ -2,7 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Domains\Company\CompanyContext;
+use App\Domains\Organization\OrganizationContext;
+use App\Domains\Organization\Services\OrganizationResolver;
 use App\Domains\Settings\Services\SettingService;
+use App\Models\Company;
+use App\Models\Organization;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -30,17 +35,79 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+        $companyContext = app(CompanyContext::class);
+        $organizationContext = app(OrganizationContext::class);
+        $organizationResolver = app(OrganizationResolver::class);
+        $company = $companyContext->company();
+        $organization = $organizationContext->organization();
+
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                'user' => $user ? [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'username' => $user->username,
+                    'email' => $user->email,
+                    'role' => $user->role,
+                    'active' => $user->active,
+                    'is_platform_admin' => $user->isAdmin(),
+                ] : null,
             ],
+            'company' => $company ? $this->companyPayload($company) : null,
+            'organization' => $organization ? [
+                'id' => $organization->id,
+                'name' => $organization->name,
+                'code' => $organization->code,
+            ] : null,
+            'organizations' => $user
+                ? $organizationContext->accessibleOrganizations()
+                    ->map(function (Organization $accessible) use ($user, $organizationResolver) {
+                        $role = $organizationResolver->roleFor($user, $accessible);
+
+                        return [
+                            'id' => $accessible->id,
+                            'name' => $accessible->name,
+                            'code' => $accessible->code,
+                            'role' => $role?->value,
+                            'is_admin' => $role?->isAdmin() ?? false,
+                        ];
+                    })
+                    ->values()
+                    ->all()
+                : [],
+            'organizationAdmin' => $organizationContext->isAdmin(),
+            'organizationRole' => $organizationContext->role()?->value,
+            'organizationPermissions' => $organizationContext->permissions(),
+            'companies' => $companyContext->accessibleCompanies()
+                ->map(fn (Company $accessible) => $this->companyPayload($accessible))
+                ->values()
+                ->all(),
+            'permissions' => $companyContext->permissions(),
+            'capabilities' => [],
             'settings' => fn () => app(SettingService::class)->get(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'warning' => fn () => $request->session()->get('warning'),
                 'info' => fn () => $request->session()->get('info'),
+                'invitation_url' => fn () => $request->session()->get('invitation_url'),
+            ],
+        ];
+    }
+
+    private function companyPayload(Company $company): array
+    {
+        return [
+            'id' => $company->id,
+            'name' => $company->name,
+            'code' => $company->code,
+            'status' => $company->status,
+            'organization' => [
+                'id' => $company->organization->id,
+                'name' => $company->organization->name,
+                'code' => $company->organization->code,
             ],
         ];
     }

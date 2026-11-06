@@ -105,6 +105,7 @@ class PurchaseService
             foreach ($data->items as $itemData) {
                 // Already rejected above if archived — just load it here.
                 $product = Product::withArchived()->lockForUpdate()->findOrFail($itemData->productId);
+                app(\App\Domains\Inventory\Services\CompanyStockService::class)->hydrate($product);
                 $baseQuantity = $itemData->purchasePackQty * $itemData->purchaseQuantity;
 
                 // Resolve pack display name through ProductUnitService so raw unit_ids
