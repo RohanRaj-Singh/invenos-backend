@@ -2,6 +2,8 @@
 
 namespace App\Domains\Inventory\Services;
 
+use App\Domains\Company\CompanyContext;
+use App\Domains\Settings\Services\CompanySettingService;
 use App\Models\CompanyProductStock;
 use App\Models\InventoryTransaction;
 use App\Models\Product;
@@ -12,11 +14,10 @@ class InventoryService
 {
     public function getOverview(): array
     {
-        $companyStock = CompanyProductStock::with(['product.sellingUnits'])
-            ->whereHas('product')
-            ->get();
+        $totalProducts = Product::query()->count();
 
-        $totalProducts = Product::count();
+        $companyStock = CompanyProductStock::with(['product.sellingUnits'])->get();
+
         $inStock = $companyStock->where('status', 'in-stock')->count();
         $lowStock = $companyStock->where('status', 'low-stock')->count();
         $outOfStock = max(0, $totalProducts - $inStock - $lowStock);
@@ -49,7 +50,8 @@ class InventoryService
         string $sortBy = 'name',
         string $sortDir = 'asc',
         int $perPage = 25,
-        string $archived = 'active'
+        string $archived = 'active',
+        string $availability = 'active'
     ): LengthAwarePaginator {
         // Archived products are hidden everywhere by Product's global scope; this
         // filter is the one browsing surface that can opt them back in.
@@ -73,7 +75,13 @@ class InventoryService
             });
         }
 
-        if ($status && $status !== 'all') {
+        if ($status === 'not-tracked') {
+            // Tracked-stock statuses mean nothing for a product whose stock is
+            // not tracked at all, so this is its own dimension.
+            $q->where('products.track_inventory', false);
+        } elseif ($status && $status !== 'all') {
+            $q->where('products.track_inventory', true);
+
             if ($hasCompanyStock) {
                 $q->whereRaw("COALESCE(company_stock.status, 'out-of-stock') = ?", [$status]);
             } else {
@@ -264,7 +272,16 @@ class InventoryService
         // Determine if this is a reversal transaction (reference prefixed with REV- should always be allowed)
         $isReversal = $reference !== null && str_starts_with($reference, 'REV-');
         // Determine if negative stock is allowed for this product
-        $productAllowsNegative = $product->allow_negative_stock ?? app(\App\Domains\Settings\Services\SettingService::class)->get()['inventory']['allow_negative_stock'] ?? true;
+        $companyAllowsNegative = null;
+        if ($company = app(CompanyContext::class)->company()) {
+            $companyAllowsNegative = app(CompanySettingService::class)->get($company)['inventory']['allow_negative_stock'] ?? null;
+        }
+        // Only an explicit product value overrides the company setting; the
+        // model's fallback default is not a user choice.
+        $productAllowsNegative = $product->getRawOriginal('allow_negative_stock');
+        $productAllowsNegative = $productAllowsNegative === null
+            ? ($companyAllowsNegative ?? app(\App\Domains\Settings\Services\SettingService::class)->get()['inventory']['allow_negative_stock'] ?? true)
+            : (bool) $productAllowsNegative;
 
         // Prevent negative stock for sales (unless allowed or bypassed by user confirmation)
         if ($quantity < 0 && $product->stock_quantity + $quantity < 0 && !$isReversal && !$productAllowsNegative && !($product->track_inventory === false) && !$bypassStockCheck) {
@@ -370,7 +387,8 @@ class InventoryService
 
     public function getValuation(): array
     {
-        $products = Product::with('sellingUnits')->get();
+        $products = Product::with('sellingUnits');
+        $products = $products->get();
         app(CompanyStockService::class)->overlayMany($products);
         $total = 0;
         $byCategory = [];

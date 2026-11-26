@@ -162,6 +162,7 @@ class OperationalWriteIsolationTest extends CompanyTestCase
     public function test_cross_company_update_and_delete_paths_are_rejected(): void
     {
         [$user, $companyA, $companyB] = $this->twoCompanies();
+        $this->organizationAdmin($user, $companyA->organization);
 
         $contactB = $this->contact($companyB->id, 'customer');
         $saleB = $this->sale($companyB->id, 'INV-MUTATE-B', 100);

@@ -73,3 +73,7 @@ C:/temp/features-cleanup/
 
 # Build output
 /dist/
+
+# Playwright output
+/test-results/
+/storage/playwright-report/

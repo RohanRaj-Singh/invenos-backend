@@ -20,6 +20,7 @@ interface MobilePaymentDrawerProps {
   confirmLabel?: string
   /** Additional footer content (Hold / Clear buttons) */
   footer?: React.ReactNode
+  processing?: boolean
 }
 
 const METHOD_COLORS: Record<string, string> = {
@@ -36,7 +37,7 @@ const METHOD_COLORS: Record<string, string> = {
  */
 export default function MobilePaymentDrawer({
   open, onClose, onConfirm, grandTotal, amountPaid, onAmountChange,
-  paymentMethod, onMethodChange, paymentMethods, confirmLabel = 'Confirm Sale', footer,
+  paymentMethod, onMethodChange, paymentMethods, confirmLabel = 'Confirm Sale', footer, processing = false,
 }: MobilePaymentDrawerProps) {
   const paid = parseFloat(amountPaid) || 0
   const change = Math.max(0, paid - grandTotal)
@@ -128,10 +129,10 @@ export default function MobilePaymentDrawer({
           {/* Confirm + Footer */}
           <Button
             onClick={onConfirm}
-            disabled={!canConfirm}
+            disabled={!canConfirm || processing}
             className="w-full h-12 text-base font-semibold shadow-sm rounded-xl"
           >
-            {confirmLabel}
+            {processing ? 'Processing...' : confirmLabel}
           </Button>
 
           {footer && <div className="flex gap-2">{footer}</div>}

@@ -73,8 +73,8 @@ class SalesTest extends TestCase
     {
         $inv = 'INV-SRC-' . uniqid();
         app(SaleService::class)->create(new CreateSaleData($inv, $this->customer()->id, 'C1', '2026-07-26',
-            [new SaleItemData($this->product()->id, 'Test', 1, 1, 1, 50, 50, 'Piece', 0, 'General')],
-            0, 50, 'cash', 'paid', 'pos', null, 'Test'));
+            [new SaleItemData($this->product()->id, 'Test', 1, 1, 1, 100, 100, 'Piece', 0, 'General')],
+            0, 100, 'cash', 'paid', 'pos', null, 'Test'));
         $this->assertEquals(1, app(SaleService::class)->search(query: $inv)->total());
     }
 }

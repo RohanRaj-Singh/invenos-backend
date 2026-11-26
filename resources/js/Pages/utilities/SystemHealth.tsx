@@ -39,7 +39,8 @@ interface SystemHealthData {
 
 export default function SystemHealthPage() {
   const { props } = usePage()
-  const data = (props as any).health as SystemHealthData
+  // The controller sends these fields at the top level of the page props.
+  const data = props as unknown as SystemHealthData
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-6 pb-24">
@@ -47,7 +48,7 @@ export default function SystemHealthPage() {
       <div>
         <div className="flex items-center gap-2 text-muted-foreground mb-1">
           <Activity className="size-5" />
-          <span className="text-xs font-semibold uppercase tracking-wider">Utilities</span>
+          <span className="text-xs font-semibold uppercase tracking-wider">System</span>
         </div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">System Health</h1>
         <p className="text-sm text-muted-foreground mt-1">

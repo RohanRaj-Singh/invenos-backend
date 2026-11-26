@@ -24,6 +24,8 @@ interface BackendProduct {
 
 interface ProductCardViewProps {
   products: BackendProduct[]
+  catalogMode?: boolean
+  detailBasePath?: string
 }
 
 function getSalePrice(p: BackendProduct): number {
@@ -33,7 +35,7 @@ function getSalePrice(p: BackendProduct): number {
   return 0
 }
 
-export default function ProductCardView({ products }: ProductCardViewProps) {
+export default function ProductCardView({ products, catalogMode = false, detailBasePath = '/inventory/product' }: ProductCardViewProps) {
 
   if (products.length === 0) {
     return (
@@ -49,7 +51,7 @@ export default function ProductCardView({ products }: ProductCardViewProps) {
       {products.map((product) => (
         <button
           key={product.id}
-          onClick={() => router.visit(`/inventory/product/${product.id}`)}
+          onClick={() => router.visit(`${detailBasePath}/${product.id}`)}
           className="group text-left"
         >
           <Card size="sm" className="transition-all hover:shadow-md active:scale-[0.99]">
@@ -70,7 +72,7 @@ export default function ProductCardView({ products }: ProductCardViewProps) {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 mt-1">
-                    <CompletionBadge product={product} size="sm" />
+                    <CompletionBadge product={product} size="sm" detailBasePath={detailBasePath} />
                     <ArrowRight className="size-4 text-muted-foreground/30 group-hover:text-muted-foreground transition-colors" />
                   </div>
                 </div>
@@ -80,16 +82,18 @@ export default function ProductCardView({ products }: ProductCardViewProps) {
                     <div className="text-[10px] text-muted-foreground">Category</div>
                     <div className="text-xs font-medium mt-0.5 truncate">{product.category?.name || '—'}</div>
                   </div>
-                  <div className="rounded-lg bg-muted/50 px-2.5 py-2">
-                    <div className="text-[10px] text-muted-foreground">Stock</div>
-                    <div className={cn(
-                      'text-xs font-medium mt-0.5',
-                      product.stock_quantity === 0 && 'text-red-500',
-                      product.stock_quantity > 0 && product.status === 'low-stock' && 'text-amber-500'
-                    )}>
-                      {product.stock_quantity} {((product as any).base_unit_name || product.base_unit_id || 'Unit')}
+                  {!catalogMode && (
+                    <div className="rounded-lg bg-muted/50 px-2.5 py-2">
+                      <div className="text-[10px] text-muted-foreground">Stock</div>
+                      <div className={cn(
+                        'text-xs font-medium mt-0.5',
+                        product.stock_quantity === 0 && 'text-red-500',
+                        product.stock_quantity > 0 && product.status === 'low-stock' && 'text-amber-500'
+                      )}>
+                        {product.stock_quantity} {((product as any).base_unit_name || product.base_unit_id || 'Unit')}
+                      </div>
                     </div>
-                  </div>
+                  )}
                   <div className="rounded-lg bg-muted/50 px-2.5 py-2">
                     <div className="text-[10px] text-muted-foreground">Sale Price</div>
                     <div className="text-xs font-semibold mt-0.5">{formatCurrency(getSalePrice(product))}</div>
@@ -97,12 +101,14 @@ export default function ProductCardView({ products }: ProductCardViewProps) {
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span>Cost: {formatCurrency(product.last_purchase_cost ?? product.default_purchase_cost ?? 0)}</span>
-                  </div>
+                  {!catalogMode && (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <span>Cost: {formatCurrency(product.last_purchase_cost ?? product.default_purchase_cost ?? 0)}</span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-1.5">
                     {product.archived_at && <ArchivedBadge size="xs" />}
-                    <StockBadge status={product.status as StockStatus} size="xs" />
+                    {!catalogMode && <StockBadge status={product.status as StockStatus} size="xs" />}
                   </div>
                 </div>
               </div>

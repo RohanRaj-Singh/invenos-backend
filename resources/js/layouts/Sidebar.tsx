@@ -14,6 +14,7 @@ import {
   Box,
   Wallet,
   Settings2,
+  Trash2,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { modules } from '@/data/dashboard'
@@ -292,6 +293,16 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
               <span>Settings</span>
             </Link>
           </div>
+        )}
+
+        {/* The recycle bin restores company records, so it belongs here rather
+            than beside installation-wide utilities. It stays gated on the
+            platform-only lifecycle permission. */}
+        {company && user?.is_platform_admin && (
+          <Link href="/utilities/recycle-bin" onClick={onClose} className={navLinkClass('/utilities/recycle-bin')}>
+            <Trash2 className="size-4 shrink-0" />
+            <span>Recycle Bin</span>
+          </Link>
         )}
       </nav>
 

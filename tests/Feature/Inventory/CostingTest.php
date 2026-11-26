@@ -37,6 +37,15 @@ class CostingTest extends TestCase
             'name' => 'Supplier', 'phone' => '0300-9', 'roles' => ['supplier'],
             'type' => 'person', 'opening_balance' => 0, 'current_balance' => 0,
         ]);
+
+        SellingUnit::create([
+            'product_id' => $this->product->id,
+            'name' => 'Capsule',
+            'unit_id' => 'capsule',
+            'quantity' => 1,
+            'sale_price' => 20,
+            'is_default' => true,
+        ]);
     }
 
     private function purchase(float $packCost, float $packs = 1, float $packQty = 100): void

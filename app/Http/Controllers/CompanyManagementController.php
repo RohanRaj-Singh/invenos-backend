@@ -21,67 +21,18 @@ class CompanyManagementController extends Controller
 {
     public function __construct(
         private readonly OrganizationAuditService $audit,
+        private readonly WorkspaceController $hub,
     ) {}
 
+    /**
+     * /organization/companies is the legacy address for company management.
+     * It renders the workspace hub so there is one company-management screen.
+     */
     public function index(Request $request, OrganizationContext $context): Response
     {
-        $organization = $context->organization();
-        abort_unless($organization !== null, 403, 'No active organization context.');
+        abort_unless($context->organization() !== null, 403, 'No active organization context.');
 
-        $currentUserId = $request->user()->id;
-        $currentCompanyId = app(CompanyContext::class)->id();
-
-        $companies = $organization->companies()
-            ->with(['users' => fn ($query) => $query->orderBy('name')])
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Company $company) => [
-                'id' => $company->id,
-                'name' => $company->name,
-                'code' => $company->code,
-                'legal_name' => $company->legal_name,
-                'status' => $company->status,
-                'is_member' => $company->users->contains('id', $currentUserId),
-                'is_current' => $company->id === $currentCompanyId,
-                'members' => $company->users->map(fn (User $user) => [
-                    'id' => $user->id,
-                    'name' => $user->name,
-                    'username' => $user->username,
-                    'role' => $user->pivot->role,
-                ])->values()->all(),
-            ])
-            ->values();
-
-        $users = $organization->users()
-            ->wherePivot('status', 'active')
-            ->orderBy('name')
-            ->get()
-            ->map(fn (User $user) => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'username' => $user->username,
-                'role' => $user->role,
-                'active' => $user->active,
-                'organization_role' => $user->pivot->role,
-            ])
-            ->values();
-
-        return Inertia::render('Organization/Companies', [
-            'organization' => [
-                'id' => $organization->id,
-                'name' => $organization->name,
-                'code' => $organization->code,
-            ],
-            'managedCompanies' => $companies,
-            'users' => $users,
-            'roles' => collect(CompanyRole::cases())
-                ->map(fn (CompanyRole $role) => [
-                    'value' => $role->value,
-                    'label' => $role->label(),
-                ])
-                ->values(),
-            'currentCompanyId' => $currentCompanyId,
-        ]);
+        return $this->hub->index($request, $context);
     }
 
     public function store(Request $request, OrganizationContext $context): RedirectResponse
@@ -110,6 +61,9 @@ class CompanyManagementController extends Controller
             $company->users()->syncWithoutDetaching([
                 $user->id => ['role' => CompanyRole::Admin->value],
             ]);
+
+            // A new company starts with an empty operational assortment. The
+            // shared catalog stays available through the inventory import flow.
 
             return $company;
         });

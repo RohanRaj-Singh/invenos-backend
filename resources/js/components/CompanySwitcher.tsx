@@ -29,12 +29,12 @@ export default function CompanySwitcher({ compact = false }: { compact?: boolean
             return (
                 candidate.name.toLowerCase().includes(q) ||
                 candidate.code.toLowerCase().includes(q) ||
-                candidate.organization.name.toLowerCase().includes(q)
+                (candidate.organization?.name ?? '').toLowerCase().includes(q)
             )
         })
 
         return filtered.reduce<Record<string, CompanySummary[]>>((groups, candidate) => {
-            const key = candidate.organization.name
+            const key = candidate.organization?.name ?? 'Business'
             groups[key] = groups[key] ?? []
             groups[key].push(candidate)
 
@@ -53,7 +53,7 @@ export default function CompanySwitcher({ compact = false }: { compact?: boolean
                     'flex items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs',
                     compact ? 'max-w-[160px]' : 'max-w-[260px]',
                 )}
-                title={`${company.name} — ${company.organization.name}`}
+                title={`${company.name} — ${company.organization?.name ?? 'Business'}`}
             >
                 <Building2 className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 truncate font-medium">{company.name}</span>
@@ -99,14 +99,14 @@ export default function CompanySwitcher({ compact = false }: { compact?: boolean
                 )}
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                title={`${company.name} — ${company.organization.name}`}
+                title={`${company.name} — ${company.organization?.name ?? 'Business'}`}
             >
                 <Building2 className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 flex-1 text-left">
                     <span className="block truncate font-medium">{company.name}</span>
                     {!compact && (
                         <span className="block truncate text-[10px] text-muted-foreground">
-                            {company.organization.name}
+                            {company.organization?.name ?? 'Business'}
                         </span>
                     )}
                 </span>

@@ -52,6 +52,16 @@ The authorization remediation plan was implemented after this audit. Current cod
 - **`CompanyScope` now fails closed for unscoped HTTP operational queries** outside explicit workspace/organization/platform/settings/utilities/auth bypasses. Console and test execution retain intentional global access.
 - **Lifecycle delete/archive remains platform-only.** Company delete permissions remain prerequisites for platform lifecycle actions, not standalone company authority.
 
+### Product catalog governance update (2026-11-06)
+
+- Product definitions are organization-owned shared resources.
+- Product visibility remains governed by company `products.view`; product create/edit/archive/delete/generate-SKU now use the `catalog.manage` gate backed by `organization.catalog.manage`.
+- Organization Admin and Owner roles receive `organization.catalog.manage`; ordinary company Admins do not.
+- Platform administrator status does not bypass the organization catalog role. This preserves the existing no-bypass rule for company permissions.
+- `CreateProductRequest` and `UpdateProductRequest` enforce the same catalog gate.
+- Frontend `catalogManage` is shared by Inertia and hides catalog mutation actions without acting as a security boundary.
+- Product catalog mutations are available in Workspace at `/workspace/catalog/products` through `organization.catalog.manage`. This route group does not require `company.required` or company membership.
+
 Remaining limitations:
 
 - Custom organization roles are still not implemented.

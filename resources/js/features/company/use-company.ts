@@ -16,12 +16,23 @@ export interface CompanyContextValue {
 export function useCompanyContext(): CompanyContextValue {
     const { props } = usePage()
     const pageProps = props as unknown as PageProps
-    const company = pageProps.company ?? null
+    const companies = pageProps.companies ?? []
+    const rawCompany = pageProps.company ?? null
+    const company = rawCompany
+        ? {
+              ...rawCompany,
+              organization:
+                  (rawCompany as any).organization ??
+                  companies.find((candidate) => candidate.id === rawCompany.id)?.organization ??
+                  pageProps.organization ??
+                  { id: 0, name: '', code: '' },
+          }
+        : null
 
     return {
         company,
         companyId: company?.id ?? null,
-        companies: pageProps.companies ?? [],
+        companies,
         organization: pageProps.organization ?? null,
         isOrganizationAdmin:
             pageProps.organizationAdmin === true ||

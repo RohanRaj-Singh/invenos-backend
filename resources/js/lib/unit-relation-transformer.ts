@@ -44,7 +44,8 @@ interface BackendPayload {
  */
 export function transformRelationships(
   defaultUnitName: string,
-  relationships: UnitRelation[]
+  relationships: UnitRelation[],
+  unitIdsByName: Record<string, number> = {},
 ): BackendPayload {
   const packaging: PackagingRow[] = []
   const sellingUnits: SellingUnitRow[] = []
@@ -53,8 +54,8 @@ export function transformRelationships(
   // Step 1: Generate packaging rows
   for (const rel of relationships) {
     packaging.push({
-      container_unit_id: null,  // resolved server-side from product_units
-      contains_unit_id: null,
+      container_unit_id: unitIdsByName[rel.unitName.trim().toLowerCase()] ?? null,
+      contains_unit_id: unitIdsByName[rel.relatedUnitName.trim().toLowerCase()] ?? null,
       quantity: rel.quantity,
       level: level++,
     })
@@ -75,7 +76,7 @@ export function transformRelationships(
     purchase_cost: null,
     barcode: null,
     is_default: true,
-    product_unit_id: null,
+    product_unit_id: unitIdsByName[defaultUnitName.trim().toLowerCase()] ?? null,
   })
 
   // Step 5: Add each relationship's primary unit
@@ -92,7 +93,7 @@ export function transformRelationships(
       purchase_cost: rel.purchaseCost ?? null,
       barcode: rel.barcode ?? null,
       is_default: false,
-      product_unit_id: null,
+      product_unit_id: unitIdsByName[rel.unitName.trim().toLowerCase()] ?? null,
     })
   }
 
@@ -120,7 +121,7 @@ export function transformRelationships(
       purchase_cost: null,
       barcode: null,
       is_default: false,
-      product_unit_id: null,
+      product_unit_id: unitIdsByName[childName.trim().toLowerCase()] ?? null,
     })
   }
 

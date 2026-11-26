@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react'
-import { Building2, Plus } from 'lucide-react'
+import { Building2, Plus, ShieldCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -47,19 +47,23 @@ export default function PlatformOrganizationsPage({ organizations }: PlatformOrg
           <Building2 className="size-5 text-violet-600" />
         </div>
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Business groups</h1>
+          <div className="flex items-center gap-2 text-muted-foreground mb-1">
+            <ShieldCheck className="size-4" />
+            <span className="text-xs font-semibold uppercase tracking-wider">System</span>
+          </div>
+          <h1 className="text-xl font-semibold tracking-tight">Businesses</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Provision business groups. The creator becomes the first group administrator.
+            Provision businesses on this installation. The creator becomes the first business administrator.
           </p>
         </div>
       </div>
 
-      <Section title="Create business group" description="Business group codes are permanent and globally unique.">
+      <Section title="Create business" description="Business codes are permanent and globally unique.">
         <Card>
           <CardContent className="p-5">
             <form onSubmit={submit} className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Business group name" error={form.errors.name}>
+                <Field label="Business name" error={form.errors.name}>
                   <Input
                     value={form.data.name}
                     onChange={(event) => form.setData('name', event.target.value)}
@@ -110,7 +114,7 @@ export default function PlatformOrganizationsPage({ organizations }: PlatformOrg
                       onChange={(event) => form.setData('address', event.target.value)}
                       rows={3}
                       className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
-                      placeholder="Business group address"
+                      placeholder="Business address"
                     />
                   </Field>
                 </div>
@@ -119,7 +123,7 @@ export default function PlatformOrganizationsPage({ organizations }: PlatformOrg
               <div className="flex justify-end">
                 <Button type="submit" disabled={form.processing} className="gap-2">
                   <Plus className="size-4" />
-                  Create business group
+                  Create business
                 </Button>
               </div>
             </form>
@@ -127,12 +131,12 @@ export default function PlatformOrganizationsPage({ organizations }: PlatformOrg
         </Card>
       </Section>
 
-      <Section title="Business groups" description="All business groups on this platform installation.">
+      <Section title="Businesses" description="All businesses on this installation.">
         <div className="space-y-3">
           {organizations.length === 0 && (
             <Card>
               <CardContent className="py-10 text-center text-sm text-muted-foreground">
-                No business groups yet.
+                No businesses yet.
               </CardContent>
             </Card>
           )}

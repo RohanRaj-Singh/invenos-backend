@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { router, usePage } from '@inertiajs/react'
+import axios from 'axios'
 import { toast } from 'sonner'
 import { Save, ChevronDown, ChevronUp, Search, Plus, Settings2, Beaker } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import { getUnit, getBaseUnitOptions, getDefaultUnitForCategory } from '@/lib/un
 import { resolveUnitDisplay, formatStock } from '@/lib/product-unit-display'
 import { calculateMargin } from '@/lib/product-adapter'
 import UnitRelationEditor from '@/components/unit/UnitRelationEditor'
+import { useAuth } from '@/features/auth/AuthContext'
 import { transformRelationships } from '@/lib/unit-relation-transformer'
 import type { UnitRelation } from '@/lib/unit-relation-validator'
 import type { SellingUnit } from '@/types'
@@ -19,6 +21,8 @@ interface ProductFormProps {
   categories: any[]
   product?: Record<string, any> | null
   generatedSku?: string
+  catalogMode?: boolean
+  basePath?: string
 }
 
 // ── Helpers ──
@@ -38,13 +42,19 @@ function generateSku(category: string, sequence: number): string {
 
 // ── Main Component ──
 
-export default function ProductForm({ mode, categories = [], product = null, generatedSku }: ProductFormProps) {
+export default function ProductForm({ mode, categories = [], product = null, generatedSku, catalogMode = false, basePath }: ProductFormProps) {
   const isEditing = mode === 'edit'
+  const { canManageCatalog, can } = useAuth()
+  const canCreateCategory = catalogMode ? canManageCatalog : can('products', 'edit')
 
   // ── Quick Entry state ──
   const [name, setName] = useState(product?.name || '')
   const [purchaseCost, setPurchaseCost] = useState(String(product?.default_purchase_cost ?? product?.last_purchase_cost ?? ''))
-  const [sellingPrice, setSellingPrice] = useState(product?.selling_units?.[0]?.sale_price ?? 0)
+  const [sellingPrice, setSellingPrice] = useState(
+    product?.selling_units?.find((unit: any) => unit.is_default)?.sale_price
+      ?? product?.selling_units?.[0]?.sale_price
+      ?? 0
+  )
   const [baseUnitId, setBaseUnitId] = useState(product?.base_unit_id || 'piece')
 
   // ── Extended state (collapsed by default in Quick Entry mode) ──
@@ -57,10 +67,14 @@ export default function ProductForm({ mode, categories = [], product = null, gen
     product?.low_stock_threshold != null ? String(product.low_stock_threshold) : ''
   )
   const [allowNegativeStock, setAllowNegativeStock] = useState(product?.allow_negative_stock ?? true)
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(product?.description || '')
+  const [addToCatalog, setAddToCatalog] = useState(true)
+  const [localCategories, setLocalCategories] = useState<any[]>(categories)
 
   // ── Unit relationships ──
   const [relationships, setRelationships] = useState<UnitRelation[]>([])
+  const [productUnits, setProductUnits] = useState<{ id: number; name: string }[]>([])
+  const relationshipsInitialized = useRef(false)
 
   // ── Selling units ──
   const [sellingUnits, setSellingUnits] = useState<SellingUnit[]>(() => {
@@ -113,6 +127,48 @@ export default function ProductForm({ mode, categories = [], product = null, gen
     }
   }, [])
 
+  useEffect(() => {
+    axios.get('/inventory/product-units')
+      .then((response) => setProductUnits(response.data?.data ?? []))
+      .catch(() => setProductUnits([]))
+  }, [])
+
+  const unitIdsByName = useMemo(
+    () => Object.fromEntries(productUnits.map((unit) => [unit.name.trim().toLowerCase(), unit.id])),
+    [productUnits],
+  )
+
+  // Restore the packaging graph into the editor when editing an existing product.
+  useEffect(() => {
+    if (relationshipsInitialized.current || !isEditing || productUnits.length === 0 || !product?.packaging?.length) {
+      return
+    }
+
+    const unitName = (id: number) =>
+      productUnits.find((unit) => unit.id === id)?.name || ''
+
+    const findPrice = (name: string) =>
+      product?.selling_units?.find((unit: any) => unit.name === name)?.sale_price ?? null
+
+    setRelationships(product.packaging
+      .slice()
+      .sort((a: any, b: any) => (a.level ?? 0) - (b.level ?? 0))
+      .map((row: any, index: number) => {
+        const containerName = unitName(row.container_unit_id)
+        const containsName = unitName(row.contains_unit_id)
+        return {
+          _key: `saved-rel-${row.id ?? index}`,
+          unitName: containerName,
+          relatedUnitName: containsName,
+          quantity: Number(row.quantity) || 1,
+          salePrice: findPrice(containerName),
+          purchaseCost: null,
+          barcode: null,
+        }
+      }))
+    relationshipsInitialized.current = true
+  }, [isEditing, productUnits, product?.id])
+
   // Auto-generate SKU when category changes (only for create)
   useEffect(() => {
     if (!isEditing && category) {
@@ -141,9 +197,31 @@ export default function ProductForm({ mode, categories = [], product = null, gen
 
   // ── Build payload ──
 
+  const createCategory = useCallback(async (name: string) => {
+    try {
+      const response = await axios.post('/categories', { name })
+      const created = response.data?.data
+      if (!created) {
+        toast.error('Could not create the category')
+        return false
+      }
+
+      setLocalCategories((prev) => [...prev, created])
+      setCategory(created.name)
+      toast.success(`Category "${created.name}" created`)
+      return true
+    } catch (error: any) {
+      const message = error?.response?.data?.message
+        || error?.response?.data?.errors?.name?.[0]
+        || 'Could not create the category'
+      toast.error(String(message))
+      return false
+    }
+  }, [])
+
   const buildPayload = useCallback(() => {
     const stockQty = parseFloat(openingStock) || 0
-    const catId = categories.find((c: any) => c.name === category)?.id || null
+    const catId = localCategories.find((c: any) => c.name === category)?.id || null
 
     let packaging: any[] = []
     let sellingUnitsOut: any[] = []
@@ -153,10 +231,21 @@ export default function ProductForm({ mode, categories = [], product = null, gen
       // Use the Relationship Transformer to generate packaging + selling_units
       const transformed = transformRelationships(
         unit?.name || baseUnitId || 'Unit',
-        relationships
+        relationships,
+        unitIdsByName,
       )
       packaging = transformed.packaging
       sellingUnitsOut = transformed.selling_units
+    } else if (isEditing && sellingUnits.length > 0) {
+      // Preserve existing custom selling units when no packaging graph exists.
+      sellingUnitsOut = sellingUnits.map((su) => ({
+        name: su.name,
+        unit_id: su.unitId,
+        quantity: su.quantity,
+        sale_price: su.salePrice,
+        is_default: su.isDefault,
+        product_unit_id: su.productUnitId,
+      }))
     } else {
       // Simple product — single selling unit
       sellingUnitsOut = [{
@@ -164,11 +253,16 @@ export default function ProductForm({ mode, categories = [], product = null, gen
         quantity: 1,
         sale_price: sellingPrice,
         is_default: true,
-        product_unit_id: null,
+        product_unit_id: unitIdsByName[(unit?.name || '').trim().toLowerCase()] ?? null,
       }]
     }
 
+    const preservePackaging = isEditing
+      && (product?.packaging?.length ?? 0) > 0
+      && !relationshipsInitialized.current
+
     return {
+      add_to_catalog: addToCatalog,
       name: name.trim(),
       sku: sku || (category ? generateSku(category, skuSequence) : `PRD-${String(skuSequence).padStart(3, '0')}`),
       category_id: catId,
@@ -176,21 +270,25 @@ export default function ProductForm({ mode, categories = [], product = null, gen
       description: description || '',
       product_type: 'simple',
       base_unit_id: baseUnitId,
-      selling_units: sellingUnitsOut,
-      packaging,
-      stock_quantity: stockQty,
+      ...(preservePackaging ? {} : {
+        selling_units: sellingUnitsOut,
+        packaging,
+      }),
       low_stock_threshold: lowStockThreshold.trim() !== '' && Number.isFinite(Number(lowStockThreshold))
         ? Number(lowStockThreshold)
         : (isEditing ? (product?.low_stock_threshold ?? 0) : 0),
-      default_purchase_cost: purchaseCost ? parseFloat(purchaseCost) : null,
-      allow_negative_stock: allowNegativeStock,
-      status: stockQty === 0 ? 'out-of-stock' : 'in-stock',
+      ...(catalogMode ? {} : {
+        stock_quantity: stockQty,
+        default_purchase_cost: purchaseCost ? parseFloat(purchaseCost) : null,
+        allow_negative_stock: allowNegativeStock,
+        status: stockQty === 0 ? 'out-of-stock' : 'in-stock',
+      }),
     }
   }, [
     name, sku, skuSequence, category, barcode, description, baseUnitId,
-    relationships, sellingPrice,
-    openingStock, lowStockThreshold, purchaseCost, allowNegativeStock,
-    isEditing, product, categories,
+    relationships, sellingPrice, unitIdsByName, sellingUnits,
+    openingStock, lowStockThreshold, purchaseCost, allowNegativeStock, catalogMode,
+    isEditing, product, localCategories,
   ])
 
   // ── Save handlers ──
@@ -214,7 +312,9 @@ export default function ProductForm({ mode, categories = [], product = null, gen
       fullPayload._product_id = product.id
     }
 
-    const url = product?.id ? `/inventory/product/${product.id}` : '/inventory'
+    const url = catalogMode
+      ? (product?.id ? `${basePath || '/workspace/catalog/products'}/${product.id}` : (basePath || '/workspace/catalog/products'))
+      : (product?.id ? `/inventory/product/${product.id}` : '/inventory')
     const method = product?.id ? 'put' as const : 'post' as const
 
     router[method](url, fullPayload, {
@@ -240,7 +340,7 @@ export default function ProductForm({ mode, categories = [], product = null, gen
         setSaving(false)
       },
     })
-  }, [name, isEditing, baseUnitId, validate, buildPayload, product?.id])
+  }, [name, isEditing, baseUnitId, validate, buildPayload, product?.id, catalogMode, basePath])
 
   // ── Keyboard ──
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -267,7 +367,7 @@ export default function ProductForm({ mode, categories = [], product = null, gen
             </p>
           )}
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">
-            {isEditing ? 'Edit Product' : 'Add Product'}
+            {isEditing ? (catalogMode ? 'Edit Template' : 'Edit Product') : (catalogMode ? 'Add Template' : 'Add Product')}
           </h1>
         </div>
         <div className="flex items-center gap-2">
@@ -302,8 +402,26 @@ export default function ProductForm({ mode, categories = [], product = null, gen
             />
           </div>
 
+          {!catalogMode && !isEditing && (
+            <label className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={addToCatalog}
+                onChange={(e) => setAddToCatalog(e.target.checked)}
+                className="mt-0.5 size-4 rounded border-input"
+              />
+              <span>
+                <span className="font-medium block">Add to shared catalog</span>
+                <span className="text-xs text-muted-foreground">
+                  Saves a reusable template other companies can import. This product stays independent — editing it later won't change the template.
+                </span>
+              </span>
+            </label>
+          )}
+
           {/* Cost Price + Selling Price */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className={cn('grid grid-cols-1 gap-4', catalogMode ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
+            {!catalogMode && (
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-foreground">Your Cost (Rs.)</label>
               <div className="relative">
@@ -313,6 +431,7 @@ export default function ProductForm({ mode, categories = [], product = null, gen
                   className="w-full h-10 pl-10 pr-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" step="0.01" />
               </div>
             </div>
+            )}
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-foreground">
                 Selling Price (Rs.) <span className="text-red-500">*</span>
@@ -342,7 +461,12 @@ export default function ProductForm({ mode, categories = [], product = null, gen
             </div>
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-foreground">Category</label>
-              <CategorySelector categories={categories} value={category} onChange={setCategory} />
+              <CategorySelector
+                categories={localCategories}
+                value={category}
+                onChange={setCategory}
+                onCreate={canCreateCategory ? createCategory : undefined}
+              />
             </div>
           </div>
 
@@ -391,7 +515,8 @@ export default function ProductForm({ mode, categories = [], product = null, gen
                 </div>
 
                 {/* ── Stock ── */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className={cn('grid grid-cols-1 gap-4', catalogMode ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
+                  {!catalogMode && (
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium text-foreground">
                       {isEditing ? 'Current Stock' : 'Starting Quantity'}
@@ -406,6 +531,7 @@ export default function ProductForm({ mode, categories = [], product = null, gen
                         className="w-full h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" />
                     )}
                   </div>
+                  )}
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium text-foreground">Minimum Stock</label>
                     <input type="number" placeholder="10" value={lowStockThreshold}
@@ -415,6 +541,8 @@ export default function ProductForm({ mode, categories = [], product = null, gen
                 </div>
 
                 {/* ── Negative Stock ── */}
+                {!catalogMode && (
+                <>
                 <SectionDivider />
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input type="checkbox" checked={allowNegativeStock}
@@ -425,6 +553,8 @@ export default function ProductForm({ mode, categories = [], product = null, gen
                     <p className="text-[11px] text-muted-foreground">Permit sales when stock is insufficient.</p>
                   </div>
                 </label>
+                </>
+                )}
 
                 {/* ── Description ── */}
                 <SectionDivider />
@@ -508,13 +638,14 @@ function UnitSelect({ value, onChange }: { value: string; onChange: (v: string) 
   )
 }
 
-function CategorySelector({ categories, value, onChange }: { categories: any[]; value: string; onChange: (v: string) => void }) {
+function CategorySelector({ categories, value, onChange, onCreate }: { categories: any[]; value: string; onChange: (v: string) => void; onCreate?: (name: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
+  const [creating, setCreating] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const filtered = useMemo(() => !search ? categories : categories.filter((c: any) => c.name.toLowerCase().includes(search.toLowerCase())), [search, categories])
-  const showCreate = search.trim().length > 0 && !categories.some((c: any) => c.name.toLowerCase() === search.trim().toLowerCase())
+  const showCreate = !!onCreate && search.trim().length > 0 && !categories.some((c: any) => c.name.toLowerCase() === search.trim().toLowerCase())
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -540,9 +671,16 @@ function CategorySelector({ categories, value, onChange }: { categories: any[]; 
             </button>
           ))}
           {showCreate && (
-            <button type="button" onClick={() => { onChange(search.trim()); setOpen(false); setSearch('') }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-primary hover:bg-primary/5 border-t border-border">
-              <Plus className="size-3.5" /> Create "{search.trim()}"
+            <button type="button"
+              disabled={creating}
+              onClick={async () => {
+                setCreating(true)
+                const created = await onCreate!(search.trim())
+                setCreating(false)
+                if (created) { setOpen(false); setSearch('') }
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-primary hover:bg-primary/5 border-t border-border disabled:opacity-50">
+              <Plus className="size-3.5" /> {creating ? 'Creating...' : `Create "${search.trim()}"`}
             </button>
           )}
         </div>

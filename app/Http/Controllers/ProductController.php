@@ -11,6 +11,7 @@ use App\Http\Requests\Products\UpdateProductRequest;
 use App\Services\Lifecycle\RecordLifecycleService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -87,10 +88,10 @@ class ProductController extends Controller
         }
 
         // Ensure unique SKU — append suffix if collision
-        if (\App\Models\Product::withTrashed()->where('sku', $data->sku)->exists()) {
+        if (\App\Models\Product::withTrashed()->withArchived()->where('sku', $data->sku)->exists()) {
             $base = $data->sku;
             $n = 1;
-            while (\App\Models\Product::withTrashed()->where('sku', $base . '-' . $n)->exists()) {
+            while (\App\Models\Product::withTrashed()->withArchived()->where('sku', $base . '-' . $n)->exists()) {
                 $n++;
             }
             $data = new \App\Domains\Products\DTOs\CreateProductData(
@@ -113,6 +114,13 @@ class ProductController extends Controller
         }
 
         $product = $this->productService->create($data);
+
+        // Rule 1: offer every new company product to the organization catalog as
+        // a template, unless the user opted out or lacks publish permission.
+        if ($request->boolean('add_to_catalog', true)) {
+            app(\App\Domains\Products\Services\ProductPublishService::class)
+                ->publishOnCreate($product, $request->user());
+        }
 
         if ($request->boolean('_stay')) {
             return redirect()->route('inventory.create')
@@ -179,6 +187,7 @@ class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, int $id): RedirectResponse
     {
+        // The product belongs to this company, so the whole definition is editable.
         $product = $this->productService->update($id, $request->validated());
 
         return redirect()->route('inventory.show', $product->id)
@@ -187,7 +196,7 @@ class ProductController extends Controller
 
     public function destroy(int $id): RedirectResponse
     {
-        $this->authorize('lifecycle.delete-products');
+        $this->authorize('catalog.manage');
 
         $product = \App\Models\Product::withArchived()->findOrFail($id);
         $reason = request('reason', 'No reason provided');
@@ -203,7 +212,7 @@ class ProductController extends Controller
 
     public function archive(int $id): RedirectResponse
     {
-        $this->authorize('lifecycle.archive-products');
+        $this->authorize('catalog.manage');
 
         $product = \App\Models\Product::withArchived()->findOrFail($id);
         $reason = request('reason', 'No reason provided');
@@ -219,8 +228,7 @@ class ProductController extends Controller
 
     public function unarchive(int $id): RedirectResponse
     {
-        $this->authorize('lifecycle.archive-products');
-
+        $this->authorize('catalog.manage');
         $product = \App\Models\Product::withArchived()->findOrFail($id);
         $reason = request('reason', 'No reason provided');
 
@@ -267,10 +275,15 @@ class ProductController extends Controller
      */
     public function productUnits(): JsonResponse
     {
-        $options = $this->productUnitService->getUnitOptions();
+        $query = \App\Models\ProductUnit::query()->orderBy('name');
+
+        if ($search = trim((string) request('search', ''))) {
+            $query->where('name', 'like', "%{$search}%");
+        }
+
         return response()->json([
             'success' => true,
-            'data' => $options,
+            'data' => $query->get(['id', 'name']),
         ]);
     }
 

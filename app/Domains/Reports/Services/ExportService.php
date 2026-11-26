@@ -4,6 +4,7 @@ namespace App\Domains\Reports\Services;
 
 use Illuminate\Http\Response as IlluminateResponse;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -20,7 +21,7 @@ class ExportService
     /**
      * Export data as CSV (streamed directly to browser).
      */
-    public function csv(array $rows, array $headers, string $filename): IlluminateResponse
+    public function csv(array $rows, array $headers, string $filename): StreamedResponse
     {
         $callback = function () use ($rows, $headers) {
             $file = fopen('php://output', 'w');

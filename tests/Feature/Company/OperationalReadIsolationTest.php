@@ -97,7 +97,7 @@ class OperationalReadIsolationTest extends CompanyTestCase
     {
         [$user, $companyA, $companyB] = $this->twoCompanies();
 
-        Product::create([
+        $productA = Product::create([
             'organization_id' => $companyA->organization_id,
             'name' => 'Product A',
             'sku' => 'SKU-A',
@@ -105,6 +105,8 @@ class OperationalReadIsolationTest extends CompanyTestCase
             'stock_quantity' => 10,
             'track_inventory' => true,
         ]);
+        $this->adopt($companyA, $productA);
+
         Product::create([
             'organization_id' => $companyB->organization_id,
             'name' => 'Product B',

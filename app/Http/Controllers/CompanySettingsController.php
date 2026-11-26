@@ -19,11 +19,6 @@ class CompanySettingsController extends Controller
         $company = $context->requireCompany();
 
         return Inertia::render('Company/Settings', [
-            'company' => [
-                'id' => $company->id,
-                'name' => $company->name,
-                'code' => $company->code,
-            ],
             'companySettings' => $settings->get($company),
         ]);
     }

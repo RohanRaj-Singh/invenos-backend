@@ -51,6 +51,16 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('utilities.access', fn (User $user) => $platformAllows($user, PermissionCatalog::PLATFORM_UTILITIES_ACCESS));
         Gate::define('platform.organizations.provision', fn (User $user) => $platformAllows($user, PermissionCatalog::PLATFORM_ORGANIZATIONS_PROVISION));
 
+        // Product catalog mutation. Organization templates are governed by the
+        // organization catalog permission; a company-owned product is governed
+        // by that company's products.edit permission.
+        Gate::define('catalog.manage', function (User $user) {
+            $auth = app(AuthorizationService::class);
+
+            return $auth->catalogAllows($user)
+                || $auth->currentCompanyAllows($user, 'products.edit');
+        });
+
         // ─── Lifecycle Permission Gates ─────────────────────────
         // Lifecycle remains platform-only until delegated lifecycle policies
         // are deliberately introduced.

@@ -34,6 +34,7 @@ interface PaymentPanelProps {
   recordLabel?: string
   showHold?: boolean
   onQuickPay?: (type: 'full' | 'half' | 'none') => void
+  processing?: boolean
 }
 
 export function PaymentPanel({
@@ -51,6 +52,7 @@ export function PaymentPanel({
   recordLabel = 'Record Sale',
   showHold = true,
   onQuickPay,
+  processing = false,
 }: PaymentPanelProps) {
   const displayState = getPaymentDisplayState(parseFloat(amountPaid) || 0, grandTotal)
 
@@ -80,6 +82,7 @@ export function PaymentPanel({
             <span className="text-xs text-muted-foreground">Rs.</span>
             <input
               type="number"
+              data-testid="pos-payment-amount"
               value={amountPaid}
               onChange={(e) => onAmountChange(e.target.value)}
               placeholder={String(grandTotal)}
@@ -116,7 +119,7 @@ export function PaymentPanel({
           <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={onClear}>
             <RotateCcw className="size-3.5" /> Clear
           </Button>
-          <Button size="sm" className="gap-1.5 h-9 shadow-sm" disabled={cartEmpty} onClick={onRecord}>
+          <Button size="sm" className="gap-1.5 h-9 shadow-sm" disabled={cartEmpty || processing} onClick={onRecord}>
             <CheckCircle2 className="size-3.5" /> {recordLabel}
             <kbd className="hidden sm:inline-flex items-center ml-1.5 px-1 py-0 text-[9px] bg-primary-foreground/20 rounded">
               ⌘⏎

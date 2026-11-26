@@ -67,7 +67,7 @@ class ClinicController extends Controller
     public function createVisit(int $patientId): Response
     {
         $patient = $this->clinicService->getPatient($patientId);
-        $products = $this->productService->search(perPage: 999)->items();
+        $products = $this->productService->search(perPage: 999, activeCompanyOnly: true)->items();
         $categories = $this->productService->allCategories();
 
         return Inertia::render('clinic/NewVisit', [

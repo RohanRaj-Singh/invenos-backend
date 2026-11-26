@@ -32,6 +32,8 @@ interface BackendProduct {
 
 interface ProductTableProps {
   products: BackendProduct[]
+  catalogMode?: boolean
+  detailBasePath?: string
 }
 
 function getSalePrice(p: BackendProduct): number {
@@ -43,8 +45,9 @@ function getCostPrice(p: BackendProduct): number {
   return p.last_purchase_cost ?? p.default_purchase_cost ?? 0
 }
 
-export default function ProductTable({ products }: ProductTableProps) {
-  const totalValue = products.reduce((sum, p) => sum + p.stock_quantity * getCostPrice(p), 0)
+export default function ProductTable({ products, catalogMode = false, detailBasePath = '/inventory/product' }: ProductTableProps) {
+  const totalValue = catalogMode ? 0 : products.reduce((sum, p) => sum + p.stock_quantity * getCostPrice(p), 0)
+  const openProduct = (id: number) => router.visit(`${detailBasePath}/${id}`)
 
   return (
     <div className="rounded-xl border border-border overflow-hidden">
@@ -54,18 +57,18 @@ export default function ProductTable({ products }: ProductTableProps) {
             <Th>Product</Th>
             <Th>SKU</Th>
             <Th>Category</Th>
-            <Th className="text-right">Stock</Th>
-            <Th className="text-right">Purchase Price</Th>
+            {!catalogMode && <Th className="text-right">Stock</Th>}
+            {!catalogMode && <Th className="text-right">Purchase Price</Th>}
             <Th className="text-right">Sale Price</Th>
-            <Th className="text-right">Value</Th>
-            <Th>Status</Th>
+            {!catalogMode && <Th className="text-right">Value</Th>}
+            {!catalogMode && <Th>Status</Th>}
             <Th className="w-10" />
           </tr>
         </thead>
         <tbody>
           {products.length === 0 ? (
             <tr>
-              <td colSpan={9} className="text-center py-16 text-sm text-muted-foreground">
+              <td colSpan={catalogMode ? 5 : 9} className="text-center py-16 text-sm text-muted-foreground">
                 <div className="flex flex-col items-center gap-2">
                   <Package className="size-8 text-muted-foreground/50" />
                   <span>No products found matching your filters.</span>
@@ -83,7 +86,7 @@ export default function ProductTable({ products }: ProductTableProps) {
                 >
                   <td
                     className="px-4 py-3.5 cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
+                    onClick={() => openProduct(product.id)}
                   >
                     <div className="flex items-center gap-3">
                       <div className="size-9 rounded-lg bg-muted flex items-center justify-center shrink-0">
@@ -97,7 +100,7 @@ export default function ProductTable({ products }: ProductTableProps) {
                   </td>
                   <td
                     className="px-4 py-3.5 cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
+                    onClick={() => openProduct(product.id)}
                   >
                     <code className="text-xs font-mono text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
                       {product.sku}
@@ -105,57 +108,65 @@ export default function ProductTable({ products }: ProductTableProps) {
                   </td>
                   <td
                     className="px-4 py-3.5 text-sm text-muted-foreground cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
+                    onClick={() => openProduct(product.id)}
                   >
                     {product.category?.name || '—'}
                   </td>
+                  {!catalogMode && (
+                    <td
+                      className="px-4 py-3.5 text-right cursor-pointer"
+                      onClick={() => openProduct(product.id)}
+                    >
+                      <div className="flex flex-col items-end gap-1">
+                        <span
+                          className={cn(
+                            'text-sm font-semibold tabular-nums',
+                            product.stock_quantity === 0 && 'text-red-500',
+                            product.stock_quantity > 0 && product.status === 'low-stock' && 'text-amber-500'
+                          )}
+                        >
+                          {product.stock_quantity.toLocaleString()}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground">{((product as any).base_unit_name || product.base_unit_id || 'Unit')}</span>
+                      </div>
+                    </td>
+                  )}
+                  {!catalogMode && (
+                    <td
+                      className="px-4 py-3.5 text-right cursor-pointer"
+                      onClick={() => openProduct(product.id)}
+                    >
+                      <span className="text-sm tabular-nums">{costPrice > 0 ? formatCurrency(costPrice) : '—'}</span>
+                    </td>
+                  )}
                   <td
                     className="px-4 py-3.5 text-right cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
-                  >
-                    <div className="flex flex-col items-end gap-1">
-                      <span
-                        className={cn(
-                          'text-sm font-semibold tabular-nums',
-                          product.stock_quantity === 0 && 'text-red-500',
-                          product.stock_quantity > 0 && product.status === 'low-stock' && 'text-amber-500'
-                        )}
-                      >
-                        {product.stock_quantity.toLocaleString()}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">{((product as any).base_unit_name || product.base_unit_id || 'Unit')}</span>
-                    </div>
-                  </td>
-                  <td
-                    className="px-4 py-3.5 text-right cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
-                  >
-                    <span className="text-sm tabular-nums">{costPrice > 0 ? formatCurrency(costPrice) : '—'}</span>
-                  </td>
-                  <td
-                    className="px-4 py-3.5 text-right cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
+                    onClick={() => openProduct(product.id)}
                   >
                     <span className="text-sm font-semibold tabular-nums">{salePrice > 0 ? formatCurrency(salePrice) : '—'}</span>
                   </td>
-                  <td
-                    className="px-4 py-3.5 text-right cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
-                  >
-                    <span className="text-sm text-muted-foreground tabular-nums">{formatCurrency(product.stock_quantity * costPrice)}</span>
-                  </td>
+                  {!catalogMode && (
+                    <td
+                      className="px-4 py-3.5 text-right cursor-pointer"
+                      onClick={() => openProduct(product.id)}
+                    >
+                      <span className="text-sm text-muted-foreground tabular-nums">{formatCurrency(product.stock_quantity * costPrice)}</span>
+                    </td>
+                  )}
+                  {!catalogMode && (
+                    <td
+                      className="px-4 py-3.5 cursor-pointer"
+                      onClick={() => openProduct(product.id)}
+                    >
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StockBadge status={product.status as StockStatus} />
+                        {product.archived_at && <ArchivedBadge />}
+                      </div>
+                    </td>
+                  )}
                   <td
                     className="px-4 py-3.5 cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
-                  >
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <StockBadge status={product.status as StockStatus} />
-                      {product.archived_at && <ArchivedBadge />}
-                    </div>
-                  </td>
-                  <td
-                    className="px-4 py-3.5 cursor-pointer"
-                    onClick={() => router.visit(`/inventory/product/${product.id}`)}
+                    onClick={() => openProduct(product.id)}
                   >
                     <ArrowRight className="size-4 text-muted-foreground/0 group-hover:text-muted-foreground transition-colors" />
                   </td>
@@ -166,15 +177,23 @@ export default function ProductTable({ products }: ProductTableProps) {
         </tbody>
         <tfoot>
           <tr className="border-t-2 border-border bg-muted/20">
-            <td colSpan={3} className="px-4 py-3 text-sm font-medium text-foreground">
-              {products.length} product{products.length !== 1 ? 's' : ''}
-            </td>
-            <td className="px-4 py-3 text-right text-sm text-muted-foreground">—</td>
-            <td colSpan={2} />
-            <td className="px-4 py-3 text-right">
-              <span className="text-sm font-bold text-foreground tabular-nums">{formatCurrency(totalValue)}</span>
-            </td>
-            <td colSpan={2} />
+            {catalogMode ? (
+              <td colSpan={5} className="px-4 py-3 text-sm font-medium text-foreground">
+                {products.length} product{products.length !== 1 ? 's' : ''}
+              </td>
+            ) : (
+              <>
+                <td colSpan={3} className="px-4 py-3 text-sm font-medium text-foreground">
+                  {products.length} product{products.length !== 1 ? 's' : ''}
+                </td>
+                <td className="px-4 py-3 text-right text-sm text-muted-foreground">—</td>
+                <td colSpan={2} />
+                <td className="px-4 py-3 text-right">
+                  <span className="text-sm font-bold text-foreground tabular-nums">{formatCurrency(totalValue)}</span>
+                </td>
+                <td colSpan={2} />
+              </>
+            )}
           </tr>
         </tfoot>
       </table>

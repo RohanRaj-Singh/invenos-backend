@@ -237,7 +237,6 @@ class InventoryReportService
         $companyStock = app(CompanyStockService::class);
         $query = Product::query()->select('products.*')->with('category');
         $companyStock->join($query);
-
         if ($companyStock->companyId() !== null) {
             $query->whereRaw("COALESCE(company_stock.status, 'out-of-stock') IN ('low-stock', 'out-of-stock')")
                 ->orderBy('company_stock.stock_quantity');
@@ -280,7 +279,8 @@ class InventoryReportService
      */
     public function valuation(): array
     {
-        $products = Product::get();
+        $query = Product::query();
+        $products = $query->get();
         app(CompanyStockService::class)->overlayMany($products);
         $total = 0;
         $byCategory = [];

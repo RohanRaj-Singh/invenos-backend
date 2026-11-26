@@ -16,6 +16,8 @@ class SaleItemData
         public readonly float $discountPct,
         public readonly string $category,
         public readonly ?int $sellingUnitId = null,
+        public readonly bool $manualPriceOverride = false,
+        public readonly ?string $customUnitId = null,
     ) {}
 
     public static function fromArray(array $data): self
@@ -32,6 +34,8 @@ class SaleItemData
             discountPct: (float) ($data['discount_pct'] ?? 0),
             category: $data['category'] ?? '',
             sellingUnitId: isset($data['selling_unit_id']) ? (int) $data['selling_unit_id'] : null,
+            manualPriceOverride: (bool) ($data['manual_price_override'] ?? false),
+            customUnitId: $data['custom_unit_id'] ?? null,
         );
     }
 }

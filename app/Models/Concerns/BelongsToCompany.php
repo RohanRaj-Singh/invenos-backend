@@ -10,7 +10,7 @@ trait BelongsToCompany
     protected static function bootBelongsToCompany(): void
     {
         static::addGlobalScope('company', function (Builder $builder) {
-            app(CompanyScope::class)->apply($builder);
+            app(CompanyScope::class)->apply($builder, $builder->getModel()->getTable().'.company_id');
         });
 
         static::creating(function ($model) {

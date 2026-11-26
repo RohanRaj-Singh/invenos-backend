@@ -9,6 +9,10 @@ interface CompanySettingsProps {
   companySettings: {
     business: Record<string, any>
     receipt: Record<string, any>
+    pos: Record<string, any>
+    inventory: Record<string, any>
+    sales: Record<string, any>
+    purchases: Record<string, any>
   }
 }
 
@@ -16,6 +20,10 @@ export default function CompanySettingsPage({ company, companySettings }: Compan
   const form = useForm({
     business: { ...companySettings.business },
     receipt: { ...companySettings.receipt },
+    pos: { ...companySettings.pos },
+    inventory: { ...companySettings.inventory },
+    sales: { ...companySettings.sales },
+    purchases: { ...companySettings.purchases },
   })
 
   const setBusiness = (key: string, value: any) =>
@@ -24,7 +32,19 @@ export default function CompanySettingsPage({ company, companySettings }: Compan
   const setReceipt = (key: string, value: any) =>
     form.setData('receipt', { ...form.data.receipt, [key]: value })
 
-  const error = (group: 'business' | 'receipt', key: string) =>
+  const setPos = (key: string, value: any) =>
+    form.setData('pos', { ...form.data.pos, [key]: value })
+
+  const setInventory = (key: string, value: any) =>
+    form.setData('inventory', { ...form.data.inventory, [key]: value })
+
+  const setSales = (key: string, value: any) =>
+    form.setData('sales', { ...form.data.sales, [key]: value })
+
+  const setPurchases = (key: string, value: any) =>
+    form.setData('purchases', { ...form.data.purchases, [key]: value })
+
+  const error = (group: 'business' | 'receipt' | 'pos' | 'inventory' | 'sales' | 'purchases', key: string) =>
     (form.errors as Record<string, string>)[`${group}.${key}`]
 
   const submit = (event: React.FormEvent) => {
@@ -229,6 +249,74 @@ export default function CompanySettingsPage({ company, companySettings }: Compan
                   onChange={(value) => setReceipt('show_business_address', value)}
                 />
               </div>
+            </CardContent>
+          </Card>
+        </Section>
+
+        <Section title="Point of sale" description="Defaults for new sales at the counter.">
+          <Card>
+            <CardContent className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
+              <Field label="Default payment method" error={error('pos', 'default_payment_method')}>
+                <select
+                  value={form.data.pos.default_payment_method ?? 'cash'}
+                  onChange={(event) => setPos('default_payment_method', event.target.value)}
+                  className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring"
+                >
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                  <option value="transfer">Bank transfer</option>
+                  <option value="easypaisa">Easypaisa</option>
+                  <option value="jazzcash">JazzCash</option>
+                </select>
+              </Field>
+
+              <div className="flex items-end pb-2">
+                <Check
+                  label="Allow holding sales"
+                  checked={form.data.pos.enable_hold_sales !== false}
+                  onChange={(value) => setPos('enable_hold_sales', value)}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </Section>
+
+        <Section title="Stock" description="How stock is handled for this business.">
+          <Card>
+            <CardContent className="p-5">
+              <Check
+                label="Allow stock to go below zero"
+                checked={form.data.inventory.allow_negative_stock === true}
+                onChange={(value) => setInventory('allow_negative_stock', value)}
+              />
+            </CardContent>
+          </Card>
+        </Section>
+
+        <Section title="Sales numbering" description="Prefix used on new sale numbers.">
+          <Card>
+            <CardContent className="p-5">
+              <Field label="Sale number prefix" error={error('sales', 'invoice_prefix')}>
+                <Input
+                  value={form.data.sales.invoice_prefix ?? ''}
+                  onChange={(event) => setSales('invoice_prefix', event.target.value)}
+                  placeholder="INV-"
+                />
+              </Field>
+            </CardContent>
+          </Card>
+        </Section>
+
+        <Section title="Purchase numbering" description="Prefix used on new purchase numbers.">
+          <Card>
+            <CardContent className="p-5">
+              <Field label="Purchase number prefix" error={error('purchases', 'purchase_prefix')}>
+                <Input
+                  value={form.data.purchases.purchase_prefix ?? ''}
+                  onChange={(event) => setPurchases('purchase_prefix', event.target.value)}
+                  placeholder="PUR-"
+                />
+              </Field>
             </CardContent>
           </Card>
         </Section>

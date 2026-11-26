@@ -2,13 +2,22 @@
 
 namespace App\Http\Requests\Products;
 
+use App\Domains\Authorization\AuthorizationService;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProductRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $user = $this->user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        $auth = app(AuthorizationService::class);
+
+        return $auth->catalogAllows($user) || $auth->currentCompanyAllows($user, 'products.edit');
     }
 
     public function rules(): array
@@ -20,8 +29,8 @@ class UpdateProductRequest extends FormRequest
             'sku' => [
                 'required', 'string', 'max:100',
                 function ($attribute, $value, $fail) {
-                    $id = $this->route('id') ?? $this->input('_product_id');
-                    $exists = \App\Models\Product::withTrashed()
+                    $id = $this->route('id') ?? $this->route('product') ?? $this->input('_product_id');
+                    $exists = \App\Models\Product::withTrashed()->withArchived()
                         ->where('sku', $value)
                         ->when($id, fn ($q) => $q->where('id', '!=', $id))
                         ->exists();
@@ -34,7 +43,7 @@ class UpdateProductRequest extends FormRequest
                 'nullable', 'string', 'max:100',
                 function ($attribute, $value, $fail) {
                     if (!$value) return;
-                    $id = $this->route('id') ?? $this->input('_product_id');
+                    $id = $this->route('id') ?? $this->route('product') ?? $this->input('_product_id');
                     $exists = \App\Models\Product::withTrashed()
                         ->where('barcode', $value)
                         ->when($id, fn ($q) => $q->where('id', '!=', $id))

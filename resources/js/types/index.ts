@@ -52,6 +52,7 @@ export type PageProps<
   organizationPermissions: string[]
   companies: CompanySummary[]
   permissions: PermissionMap
+  catalogManage: boolean
   capabilities: string[]
   settings?: Record<string, unknown>
   flash: FlashMessages

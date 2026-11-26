@@ -7,7 +7,6 @@ import { createRoot } from 'react-dom/client';
 import { Toaster } from 'sonner';
 import AppLayout from './layouts/AppLayout';
 import WorkspaceLayout from './layouts/WorkspaceLayout';
-import PlatformLayout from './layouts/PlatformLayout';
 import { AuthProvider } from '@/features/auth/AuthContext';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Invenos';
@@ -36,18 +35,17 @@ createInertiaApp({
                 return page;
             }
 
+            // One shell for everything outside the company ERP. Platform
+            // administration is a section of the workspace, not a second app.
             const isWorkspace =
-                name === 'Workspace/Index' ||
-                name.startsWith('Organization/');
-            const isPlatform =
+                name.startsWith('Workspace/') ||
+                name.startsWith('Organization/') ||
                 name.startsWith('Platform/') ||
                 name.startsWith('settings/') ||
                 name.startsWith('utilities/');
 
             if (isWorkspace) {
                 page.default.layout = page.default.layout || ((page: any) => <WorkspaceLayout>{page}</WorkspaceLayout>);
-            } else if (isPlatform) {
-                page.default.layout = page.default.layout || ((page: any) => <PlatformLayout>{page}</PlatformLayout>);
             } else {
                 page.default.layout = page.default.layout || ((page: any) => <AppLayout>{page}</AppLayout>);
             }

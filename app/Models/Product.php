@@ -2,14 +2,14 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\BelongsToOrganization;
+use App\Models\Concerns\BelongsToCompany;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Product extends Model
 {
-    use BelongsToOrganization, SoftDeletes;
+    use BelongsToCompany, SoftDeletes;
 
     /** Set by CompanyStockService::hydrate() before a stock-aware write. */
     public bool $companyStockHydrated = false;
@@ -54,6 +54,15 @@ class Product extends Model
             $builder->whereNull('products.archived_at');
         });
 
+        static::creating(function (Product $product) {
+            $company = app(\App\Domains\Company\CompanyContext::class)->company();
+
+            if ($company !== null) {
+                $product->company_id ??= $company->id;
+                $product->organization_id ??= $company->organization_id;
+            }
+        });
+
         static::created(function (Product $product) {
             app(\App\Domains\Inventory\Services\CompanyStockService::class)
                 ->syncFromProduct($product);
@@ -87,7 +96,8 @@ class Product extends Model
     }
 
     public function organization() { return $this->belongsTo(Organization::class); }
-    public function companyStock() { return $this->hasMany(CompanyProductStock::class); }
+    public function company() { return $this->belongsTo(Company::class); }
+    public function template() { return $this->belongsTo(ProductTemplate::class, 'template_id'); }
     public function category() { return $this->belongsTo(Category::class); }
     public function sellingUnits() { return $this->hasMany(SellingUnit::class); }
     public function packaging() { return $this->hasMany(ProductPackaging::class); }

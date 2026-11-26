@@ -2,8 +2,8 @@
 
 namespace App\Domains\Reports\Services;
 
+use App\Models\CompanyProductStock;
 use App\Models\Expense;
-use App\Models\Product;
 use App\Models\PurchaseBill;
 use App\Models\ReturnModel;
 use App\Models\Sale;
@@ -34,7 +34,9 @@ class DashboardReportService
             'today_expenses' => round($todayExpenses),
             'month_sales' => round(Sale::where('date', 'like', "{$month}%")->sum('grand_total')),
             'month_expenses' => round(Expense::where('date', 'like', "{$month}%")->sum('amount')),
-            'low_stock_items' => Product::whereIn('status', ['low-stock', 'out-of-stock'])->count(),
+            'low_stock_items' => CompanyProductStock::query()
+                ->whereIn('status', ['low-stock', 'out-of-stock'])
+                ->count(),
             'outstanding_receivables' => round(Sale::where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
             'recent_sales' => Sale::with('customer')
                 ->orderBy('created_at', 'desc')

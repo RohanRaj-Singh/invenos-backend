@@ -524,8 +524,9 @@ class ReturnService
     private function findOriginalItem(string $referenceType, int $itemId, int $referenceId): array
     {
         $guard = app(CompanyGuard::class);
+        $isSale = in_array($referenceType, ['sale', 'sale_bill'], true);
 
-        if (in_array($referenceType, ['sale', 'sale_bill'], true)) {
+        if ($isSale) {
             $item = $guard->saleItem($itemId, $referenceId);
         } else {
             $item = $guard->purchaseItem($itemId, $referenceId);
@@ -535,10 +536,12 @@ class ReturnService
             'id' => $item->id,
             'product_id' => $item->product_id,
             'product_name' => $item->product_name ?? $item->product?->name ?? 'Unknown',
-            'quantity' => (float) ($item->packaging_quantity ?? 0),
-            'base_quantity' => (float) ($item->base_quantity ?? 0),
-            'unit_price' => (float) ($item->unit_price ?? 0),
-            'total' => (float) ($item->total ?? 0),
+            'quantity' => (float) ($isSale ? ($item->packaging_quantity ?? 0) : ($item->purchase_quantity ?? 0)),
+            'base_quantity' => (float) ($isSale
+                ? ($item->base_quantity ?? 0)
+                : ((float) ($item->purchase_quantity ?? 0) * (float) ($item->purchase_pack_qty ?? 1))),
+            'unit_price' => (float) ($isSale ? ($item->unit_price ?? 0) : ($item->unit_cost ?? 0)),
+            'total' => (float) ($isSale ? ($item->total ?? 0) : ($item->total_cost ?? 0)),
         ];
     }
 }

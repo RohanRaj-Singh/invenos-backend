@@ -2,11 +2,14 @@
 
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BackupController;
+use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ClinicController;
 use App\Http\Controllers\CompanyManagementController;
+use App\Http\Controllers\CompanyProductImportController;
 use App\Http\Controllers\CompanySettingsController;
 use App\Http\Controllers\CompanySwitchController;
 use App\Http\Controllers\OrganizationAuditController;
+use App\Http\Controllers\OrganizationCatalogController;
 use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\OrganizationMemberController;
 use App\Http\Controllers\OrganizationSwitchController;
@@ -21,6 +24,8 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PrescriptionImageController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductExportController;
+use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\RecycleBinController;
@@ -32,6 +37,7 @@ use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SystemHealthController;
 use App\Http\Controllers\UserAdministrationController;
+use App\Http\Controllers\WorkspaceController;
 use App\Models\PurchaseBill;
 use App\Models\Sale;
 use Illuminate\Support\Facades\Route;
@@ -42,7 +48,7 @@ Route::get('/invitations/{token}', [InvitationAcceptanceController::class, 'show
 Route::post('/invitations/{token}', [InvitationAcceptanceController::class, 'store']);
 
 Route::middleware('auth')->group(function () {
-    Route::get('/workspace', fn () => Inertia::render('Workspace/Index'))->name('workspace.index');
+    Route::get('/workspace', [WorkspaceController::class, 'index'])->name('workspace.index');
     Route::get('/no-company', fn () => Inertia::render('Company/NoCompany'))->name('company.no-company');
     Route::post('/company/switch', [CompanySwitchController::class, 'store'])->name('company.switch');
 
@@ -51,7 +57,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/organization/switch', [OrganizationSwitchController::class, 'store'])->name('organization.switch');
 
     // Backward-compatible entry point for the old settings location.
-    Route::get('/settings/companies', fn () => redirect()->route('organization.companies.index'))
+    Route::get('/settings/companies', fn () => redirect()->route('workspace.index'))
         ->name('settings.companies.redirect');
 });
 
@@ -99,11 +105,39 @@ Route::middleware(['auth', 'organization.required', 'organization.admin'])
             ->name('organization.companies.members');
     });
 
+Route::middleware(['auth', 'organization.required', 'organization.permission:organization.catalog.manage'])
+    ->prefix('workspace/catalog')
+    ->name('workspace.catalog.')
+    ->group(function () {
+        Route::get('/', fn () => redirect()->route('workspace.catalog.products.index'))->name('index');
+        Route::get('/products', [OrganizationCatalogController::class, 'index'])->name('products.index');
+        Route::get('/products/create', [OrganizationCatalogController::class, 'create'])->name('products.create');
+        Route::post('/products', [OrganizationCatalogController::class, 'store'])->name('products.store');
+        Route::get('/products/generate-sku', [OrganizationCatalogController::class, 'generateSku'])->name('products.generate-sku');
+        Route::get('/products/{product}', [OrganizationCatalogController::class, 'show'])->name('products.show');
+        Route::get('/products/{product}/edit', [OrganizationCatalogController::class, 'edit'])->name('products.edit');
+        Route::put('/products/{product}', [OrganizationCatalogController::class, 'update'])->name('products.update');
+        Route::post('/products/{product}/archive', [OrganizationCatalogController::class, 'archive'])->name('products.archive');
+        Route::post('/products/{product}/unarchive', [OrganizationCatalogController::class, 'unarchive'])->name('products.unarchive');
+        Route::delete('/products/{product}', [OrganizationCatalogController::class, 'destroy'])->name('products.destroy');
+    });
+
 Route::middleware(['auth', 'can:platform.organizations.provision'])
     ->prefix('platform')
     ->group(function () {
         Route::get('/organizations', [PlatformOrganizationController::class, 'index'])->name('platform.organizations.index');
         Route::post('/organizations', [PlatformOrganizationController::class, 'store'])->name('platform.organizations.store');
+    });
+
+Route::middleware(['auth'])->get('/inventory/product-units', [ProductController::class, 'productUnits'])
+    ->name('inventory.product-units');
+
+Route::middleware(['auth'])
+    ->name('categories.')
+    ->group(function () {
+        Route::get('/categories', [CategoryController::class, 'index'])->name('index');
+        Route::post('/categories', [CategoryController::class, 'store'])->middleware('can:catalog.manage')->name('store');
+        Route::put('/categories/{id}', [CategoryController::class, 'update'])->middleware('can:catalog.manage')->name('update');
     });
 
 Route::middleware(['auth', 'company.required'])->group(function () {
@@ -124,19 +158,44 @@ Route::middleware(['auth', 'company.required'])->group(function () {
 
     Route::prefix('inventory')->middleware('company.permission:inventory,view')->group(function () {
         Route::get('/', [InventoryController::class, 'index'])->name('inventory.index');
+        Route::get('/catalog', [CompanyProductImportController::class, 'catalog'])->name('inventory.catalog');
+        Route::post('/catalog', [CompanyProductImportController::class, 'store'])
+            ->middleware('company.permission:products,edit')
+            ->name('inventory.catalog.store');
+
+        // Spreadsheet import wizard. Creating products is a catalog-governance
+        // action, so the whole wizard is gated on that permission.
+        Route::middleware('can:catalog.manage')->group(function () {
+            Route::get('/import', [ProductImportController::class, 'index'])->name('inventory.import');
+            Route::post('/import/upload', [ProductImportController::class, 'upload'])->name('inventory.import.upload');
+            Route::get('/import/{token}/preview', [ProductImportController::class, 'preview'])->name('inventory.import.preview');
+            Route::get('/import/{token}/mapping', [ProductImportController::class, 'mapping'])->name('inventory.import.mapping');
+            Route::post('/import/{token}/mapping', [ProductImportController::class, 'saveMapping'])->name('inventory.import.mapping.save');
+            Route::get('/import/{token}/validate', [ProductImportController::class, 'validateRows'])->name('inventory.import.validate');
+            Route::post('/import/{token}/confirm', [ProductImportController::class, 'confirm'])->name('inventory.import.confirm');
+            Route::get('/import/{token}/result', [ProductImportController::class, 'result'])->name('inventory.import.result');
+        });
+
+        Route::get('/export.csv', [ProductExportController::class, 'csv'])
+            ->middleware('company.permission:products,edit')
+            ->name('inventory.export');
+        Route::get('/import-template.csv', [ProductExportController::class, 'template'])
+            ->middleware('company.permission:products,edit')
+            ->name('inventory.import-template');
+
         Route::get('/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
         Route::get('/low-stock', [InventoryController::class, 'lowStock'])->name('inventory.low-stock');
         Route::get('/valuation', [InventoryController::class, 'valuation'])->name('inventory.valuation');
         Route::post('/adjust', [InventoryController::class, 'adjust'])->middleware('company.permission:inventory,adjustStock')->name('inventory.adjust');
-        Route::get('/add', [ProductController::class, 'create'])->middleware('company.permission:products,create')->name('inventory.create');
-        Route::post('/', [ProductController::class, 'store'])->middleware('company.permission:products,create')->name('inventory.store');
+        Route::get('/add', [ProductController::class, 'create'])->middleware('company.permission:products,edit')->name('inventory.create');
+        Route::post('/', [ProductController::class, 'store'])->middleware('company.permission:products,edit')->name('inventory.store');
         Route::get('/product/{id}', [ProductController::class, 'show'])->middleware('company.permission:products,view')->name('inventory.show');
         Route::get('/product/{id}/edit', [ProductController::class, 'edit'])->middleware('company.permission:products,edit')->name('inventory.edit');
         Route::put('/product/{id}', [ProductController::class, 'update'])->middleware('company.permission:products,edit')->name('inventory.update');
         Route::delete('/product/{id}', [ProductController::class, 'destroy'])->middleware('company.permission:products,delete')->name('inventory.destroy');
         Route::post('/product/{id}/archive', [ProductController::class, 'archive'])->middleware('company.permission:products,edit')->name('inventory.archive');
         Route::post('/product/{id}/unarchive', [ProductController::class, 'unarchive'])->middleware('company.permission:products,edit')->name('inventory.unarchive');
-        Route::get('/generate-sku', [ProductController::class, 'generateSku'])->middleware('company.permission:products,create')->name('inventory.generate-sku');
+        Route::get('/generate-sku', [ProductController::class, 'generateSku'])->middleware('company.permission:products,edit')->name('inventory.generate-sku');
     });
 
     Route::prefix('purchases')->middleware('company.permission:purchases,view')->group(function () {
@@ -159,6 +218,7 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/{id}/print', [SaleController::class, 'printInvoice'])->middleware('company.permission:sales,printInvoice')->name('sales.print');
         Route::get('/{id}/pdf', [DocumentPdfController::class, 'invoice'])->middleware('company.permission:sales,printInvoice')->name('sales.pdf');
         Route::get('/{id}', [SaleController::class, 'show'])->name('sales.show');
+        Route::get('/{id}/receipt', [SaleController::class, 'receipt'])->name('sales.receipt');
         Route::delete('/{id}', [SaleController::class, 'destroy'])->middleware('company.permission:sales,delete')->name('sales.destroy');
     });
 
@@ -293,10 +353,6 @@ Route::middleware(['auth', 'can:settings.access'])->prefix('settings')->group(fu
     Route::put('/', [SettingsController::class, 'update'])->name('settings.update');
     Route::get('/business', [SettingsController::class, 'edit'])->name('settings.business')->defaults('group', 'business');
     Route::put('/business', [SettingsController::class, 'update'])->name('settings.business.update');
-    Route::get('/pos', fn () => Inertia::render('settings/POS'))->name('settings.pos');
-    Route::get('/inventory', fn () => Inertia::render('settings/Inventory'))->name('settings.inventory');
-    Route::get('/sales', fn () => Inertia::render('settings/Sales'))->name('settings.sales');
-    Route::get('/purchases', fn () => Inertia::render('settings/Purchases'))->name('settings.purchases');
     Route::get('/receipt', fn () => Inertia::render('settings/Receipt'))->name('settings.receipt');
     Route::get('/users', [UserAdministrationController::class, 'index'])->name('settings.users');
     Route::post('/users', [UserAdministrationController::class, 'unavailable'])->name('settings.users.store');

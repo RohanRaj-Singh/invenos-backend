@@ -66,6 +66,10 @@ export default function DashboardPage() {
   const { metrics, financial, inventory, profit } = props as any
   const auth = useAuth()
   const business = getBusinessSettings()
+  const quickActions = useMemo(
+    () => QUICK_ACTIONS.filter((action) => action.href !== '/inventory/add' || auth.canManageCatalog),
+    [auth.canManageCatalog],
+  )
   const [dateMode, setDateMode] = useState<DateMode>('today')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
@@ -139,7 +143,7 @@ export default function DashboardPage() {
       <div className="space-y-5">
         {/* Quick Actions */}
         <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {QUICK_ACTIONS.map((action) => {
+          {quickActions.map((action) => {
             const Icon = action.icon
             const colors = ACTION_COLORS[action.color]
             return (

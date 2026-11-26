@@ -4,6 +4,7 @@ namespace App\Domains\Purchasing\Services;
 
 use App\Domains\Products\Services\ProductUnitService;
 use App\Domains\Purchasing\DTOs\CreatePurchaseData;
+use App\Domains\Company\CompanyContext;
 use App\Models\Contact;
 use App\Domains\Inventory\Services\InventoryService;
 use App\Models\Product;
@@ -83,8 +84,27 @@ class PurchaseService
             }
 
             $subtotal = array_sum(array_map(fn ($item) => $item->unitCost * $item->purchaseQuantity, $data->items));
-            $totalAmount = $subtotal - ($data->discount ?? 0);
-            $outstanding = max(0, $totalAmount - $data->amountPaid);
+
+            $discount = (float) ($data->discount ?? 0);
+            if ($discount < 0 || $discount > $subtotal) {
+                throw ValidationException::withMessages([
+                    'discount' => 'The purchase discount cannot be greater than the subtotal.',
+                ]);
+            }
+
+            $totalAmount = round(max(0, $subtotal - $discount), 2);
+
+            $tendered = (float) $data->amountPaid;
+            if (! is_finite($tendered) || $tendered < 0) {
+                throw ValidationException::withMessages([
+                    'amount_paid' => 'The payment amount must be zero or greater.',
+                ]);
+            }
+
+            $amountApplied = round(min($tendered, $totalAmount), 2);
+            $changeAmount = round(max(0, $tendered - $totalAmount), 2);
+            $outstanding = round(max(0, $totalAmount - $amountApplied), 2);
+            $paymentStatus = $outstanding <= 0 ? 'paid' : ($amountApplied > 0 ? 'partial' : 'unpaid');
 
             $bill = PurchaseBill::create([
                 'invoice_ref' => $data->invoiceRef,
@@ -92,11 +112,13 @@ class PurchaseService
                 'supplier_name' => $supplier->name,
                 'date' => $data->date,
                 'subtotal' => $subtotal,
-                'discount' => $data->discount ?? 0,
+                'discount' => $discount,
                 'total_amount' => $totalAmount,
-                'amount_paid' => $data->amountPaid,
+                'amount_paid' => $amountApplied,
+                'amount_tendered' => $tendered,
+                'change_amount' => $changeAmount,
                 'outstanding_balance' => $outstanding,
-                'payment_status' => $data->paymentStatus,
+                'payment_status' => $paymentStatus,
                 'status' => $data->status,
                 'notes' => $data->notes,
                 'created_by' => $data->createdBy,
@@ -179,18 +201,19 @@ class PurchaseService
                 );
             }
 
-            // The bill raises the payable; the initial payment settles part of it.
+            // The bill raises the payable by the applied amount actually owed;
+            // any returned change is not a payable.
             \App\Domains\Ledger\PartyBalance::apply($supplier, $totalAmount);
 
             $ledger = app(\App\Domains\Ledger\CashLedgerService::class);
 
-            if ((float) $data->amountPaid > 0) {
+            if ($amountApplied > 0) {
                 $ledger->record([
                     'contact_id' => $supplier->id,
                     'direction' => 'out',
                     'type' => 'payout',
                     'date' => $data->date,
-                    'amount' => $data->amountPaid,
+                    'amount' => $amountApplied,
                     'method' => $data->paymentMethod ?: 'cash',
                     'reference' => 'PAY-' . $data->invoiceRef,
                     'description' => "Initial payment for {$data->invoiceRef}",
@@ -201,7 +224,7 @@ class PurchaseService
                     'created_by' => $data->createdBy,
                 ]);
 
-                \App\Domains\Ledger\PartyBalance::applyCash($supplier, 'payout', (float) $data->amountPaid);
+                \App\Domains\Ledger\PartyBalance::applyCash($supplier, 'payout', $amountApplied);
             }
 
             // Invoice memo — not cash.

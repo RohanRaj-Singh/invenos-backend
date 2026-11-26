@@ -1,15 +1,11 @@
 import { router, usePage } from '@inertiajs/react'
 import { cn } from '@/lib/utils'
 
+// Installation-level settings only. Company settings (business details, receipt,
+// POS, inventory, sales, purchases) live in the company ERP at /company/settings.
+// Backup & Restore is installation infrastructure with no UI entry.
 const SETTINGS_SECTIONS = [
-  { id: 'general', label: 'General', href: '/settings' },
-  { id: 'business', label: 'Business', href: '/settings/business' },
-  { id: 'pos', label: 'POS', href: '/settings/pos' },
-  { id: 'inventory', label: 'Inventory', href: '/settings/inventory' },
-  { id: 'sales', label: 'Sales', href: '/settings/sales' },
-  { id: 'purchases', label: 'Purchases', href: '/settings/purchases' },
-  { id: 'receipt', label: 'Receipt', href: '/settings/receipt' },
-  { id: 'backup', label: 'Backup & Restore', href: '/settings/backup' },
+  { id: 'general', label: 'Overview', href: '/settings' },
   { id: 'about', label: 'About System', href: '/settings/about' },
 ]
 

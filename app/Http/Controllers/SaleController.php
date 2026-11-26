@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domains\Company\CompanyContext;
 use App\Domains\Sales\DTOs\CreateSaleData;
+use App\Domains\Sales\Exceptions\CheckoutIdempotencyConflictException;
 use App\Domains\Sales\Services\SaleService;
 use App\Domains\Settings\Services\CompanySettingService;
 use App\Http\Requests\Sales\CreateSaleRequest;
@@ -53,25 +54,98 @@ class SaleController extends Controller
 
     public function create(): Response
     {
-        $products = app(\App\Domains\Products\Services\ProductService::class)
-            ->search(perPage: 999)
-            ->items();
-        $customers = \App\Models\Contact::whereJsonContains('roles', 'customer')->orderBy('name')->get(['id', 'name', 'phone'])->toArray();
-
-        return Inertia::render('pos/SaleBill', [
-            'products' => $products,
-            'customers' => $customers,
-        ]);
+        return $this->posResponse();
     }
 
-    public function store(CreateSaleRequest $request): RedirectResponse
+    public function store(CreateSaleRequest $request): RedirectResponse|Response|\Illuminate\Http\JsonResponse
     {
         $data = CreateSaleData::fromRequest($request->validated());
         $bypassStock = $request->boolean('bypass_stock_check', false);
-        $sale = $this->saleService->create($data, $bypassStock);
+        $checkoutKey = trim((string) $request->input('checkout_idempotency_key', '')) ?: null;
+
+        try {
+            $sale = $this->saleService->create($data, $bypassStock, $checkoutKey);
+        } catch (CheckoutIdempotencyConflictException $e) {
+            if ($request->header('X-Inertia')) {
+                return back()->withErrors(['checkout' => $e->getMessage()]);
+            }
+
+            return response()->json(['message' => $e->getMessage()], 409);
+        }
+
+        // The POS receipt must display the persisted sale, not client-generated
+        // identifiers. Re-render the POS with the authoritative sale so Inertia
+        // keeps its CSRF handling and the cashier stays on the checkout screen.
+        if ($request->boolean('with_sale')) {
+            return $this->posResponse(receiptSale: $this->receiptPayload($sale));
+        }
 
         return redirect()->route('sales.show', $sale->id)
             ->with('success', 'Sale created successfully.');
+    }
+
+    public function receipt(int $id): \Illuminate\Http\JsonResponse
+    {
+        return response()->json([
+            'sale' => $this->receiptPayload($this->saleService->get($id)),
+        ]);
+    }
+
+    private function posResponse(?array $receiptSale = null): Response
+    {
+        $company = app(CompanyContext::class)->requireCompany();
+        $products = app(\App\Domains\Products\Services\ProductService::class)
+            ->search(perPage: 999, activeCompanyOnly: true)
+            ->items();
+
+        return Inertia::render('pos/SaleBill', [
+            'products' => $products,
+            'customers' => \App\Models\Contact::whereJsonContains('roles', 'customer')->orderBy('name')->get(['id', 'name', 'phone'])->toArray(),
+            'companySettings' => app(CompanySettingService::class)->get($company),
+            'receiptSale' => $receiptSale,
+        ]);
+    }
+
+    private function receiptPayload(\App\Models\Sale $sale): array
+    {
+        $sale->loadMissing('items', 'customer');
+        $payment = $sale->financialTransactions()
+            ->where('type', 'collection')
+            ->whereNull('reversed_at')
+            ->latest('id')
+            ->first();
+
+        return [
+            'id' => $sale->id,
+            'invoice_number' => $sale->invoice_number,
+            'date' => $sale->date?->format('Y-m-d'),
+            'created_at' => $sale->created_at?->toIso8601String(),
+            'payment_status' => $sale->payment_status,
+            'payment_method' => $payment?->method,
+            'customer' => [
+                'id' => $sale->customer_id,
+                'name' => $sale->customer_name,
+            ],
+            'subtotal' => (float) $sale->subtotal,
+            'discount' => (float) $sale->discount,
+            'grand_total' => (float) $sale->grand_total,
+            'amount_paid' => (float) $sale->amount_paid,
+            'amount_tendered' => (float) ($sale->amount_tendered ?? $sale->amount_paid),
+            'change_amount' => (float) $sale->change_amount,
+            'outstanding_balance' => (float) $sale->outstanding_balance,
+            'items' => $sale->items->map(fn ($item) => [
+                'id' => $item->id,
+                'product_id' => $item->product_id,
+                'product_name' => $item->product_name,
+                'selling_unit_id' => $item->selling_unit_id,
+                'unit_name' => $item->packaging_name,
+                'quantity' => (float) $item->packaging_quantity,
+                'unit_price' => (float) $item->unit_price,
+                'discount_pct' => (float) $item->discount_pct,
+                'total' => (float) $item->total,
+                'category' => $item->category,
+            ])->values()->all(),
+        ];
     }
 
     public function show(int $id): Response

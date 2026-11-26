@@ -60,7 +60,7 @@ export default function OrganizationOverviewPage({ organization, settings, statu
             <Building2 className="size-5 text-blue-600" />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Business Group</h1>
+            <h1 className="text-xl font-semibold tracking-tight">Business</h1>
             <p className="mt-0.5 text-sm text-muted-foreground">
               Manage the details for {organization.name}.
             </p>
@@ -69,10 +69,10 @@ export default function OrganizationOverviewPage({ organization, settings, statu
       </div>
 
       <form onSubmit={submit} className="space-y-6">
-        <Section title="Group details" description="Your business group's name and contact information.">
+        <Section title="Business details" description="Your business's name and contact information.">
           <Card>
             <CardContent className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
-              <Field label="Business group name" error={form.errors.name}>
+              <Field label="Business name" error={form.errors.name}>
                 <Input
                   value={form.data.name}
                   onChange={(event) => form.setData('name', event.target.value)}
@@ -138,7 +138,7 @@ export default function OrganizationOverviewPage({ organization, settings, statu
                     onChange={(event) => form.setData('address', event.target.value)}
                     rows={3}
                     className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring"
-                    placeholder="Business group address"
+                    placeholder="Business address"
                   />
                 </Field>
               </div>
@@ -146,7 +146,7 @@ export default function OrganizationOverviewPage({ organization, settings, statu
           </Card>
         </Section>
 
-        <Section title="Defaults" description="Default preferences for this business group.">
+        <Section title="Defaults" description="Default preferences for this business.">
           <Card>
             <CardContent className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-3">
               <Field label="Currency" error={form.errors['settings.currency']}>
@@ -180,8 +180,8 @@ export default function OrganizationOverviewPage({ organization, settings, statu
           <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
             <ShieldAlert className="mt-0.5 size-4 shrink-0" />
             <span>
-              Changing availability can remove access for people in this business group and its businesses.
-              You cannot do this when it is your only managed business group.
+              Changing availability can remove access for people in this business and its companies.
+              You cannot do this when it is your only managed business.
             </span>
           </div>
         )}

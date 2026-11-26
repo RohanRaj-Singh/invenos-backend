@@ -74,4 +74,14 @@ class AuthorizationService
 
         return $company !== null && $this->companyAllows($user, $company, $permission);
     }
+
+    /**
+     * Shared catalog mutations are governed by the organization that owns the
+     * catalog, not by the active company's operational product permissions.
+     * Platform administrator status does not bypass organization catalog roles.
+     */
+    public function catalogAllows(User $user): bool
+    {
+        return $this->currentOrganizationAllows($user, PermissionCatalog::ORGANIZATION_CATALOG_MANAGE);
+    }
 }

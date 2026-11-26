@@ -72,11 +72,11 @@ export default function UserMenu() {
                                 className={itemClass}
                                 onClick={() => {
                                     setOpen(false)
-                                    router.visit('/platform/organizations')
+                                    router.visit('/utilities/system-health')
                                 }}
                             >
                                 <Server className="size-3.5" />
-                                Platform Console
+                                System health
                             </button>
                         )}
 

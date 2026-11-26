@@ -51,13 +51,14 @@ class PurchaseController extends Controller
     public function create(): Response
     {
         $products = app(\App\Domains\Products\Services\ProductService::class)
-            ->search(perPage: 999)
+            ->search(perPage: 999, activeCompanyOnly: true)
             ->items();
         $suppliers = \App\Models\Contact::whereJsonContains('roles', 'supplier')->orderBy('name')->get(['id', 'name', 'phone', 'email', 'current_balance', 'opening_balance', 'balance_type'])->toArray();
 
         return Inertia::render('purchases/PurchaseBill', [
             'products' => $products,
             'suppliers' => $suppliers,
+            'companySettings' => app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany()),
         ]);
     }
 

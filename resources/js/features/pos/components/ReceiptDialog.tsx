@@ -18,8 +18,9 @@ interface ReceiptDialogProps {
     discount: number
     grandTotal: number
     amountPaid: number
+    change?: number
     outstanding: number
-    paymentStatus: 'paid' | 'partial'
+    paymentStatus: 'paid' | 'partial' | 'unpaid'
     method: PaymentMethod
     customer: POSCustomer
   } | null
@@ -30,6 +31,20 @@ interface ReceiptDialogProps {
 export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: ReceiptDialogProps) {
 
   if (!saleData) return null
+
+  const printReceipt = () => {
+    window.open(`/sales/${saleData.saleId}/print`, '_blank', 'noopener')
+  }
+
+  const shareReceipt = async () => {
+    const summary = `${saleData.invoiceNumber} · ${formatCurrency(saleData.grandTotal)}`
+    try {
+      await navigator.clipboard.writeText(summary)
+      toast.success('Receipt summary copied')
+    } catch {
+      toast.error('Could not copy the receipt summary')
+    }
+  }
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose() }}>
@@ -53,7 +68,10 @@ export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: Re
               <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Items</div>
               {saleData.items.map((item) => (
                 <div key={item.id || item.productId} className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground truncate max-w-[60%]">{item.name} ×{item.packagingQuantity}</span>
+                  <span className="text-muted-foreground truncate max-w-[60%]">
+                    {item.name} ×{item.packagingQuantity}
+                    {item.packagingName ? ` ${item.packagingName}` : ''}
+                  </span>
                   <span className="font-medium text-foreground">{formatCurrency(item.total)}</span>
                 </div>
               ))}
@@ -79,11 +97,17 @@ export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: Re
                 <Badge variant="outline" className="text-[10px] px-2 py-0 h-5 font-medium capitalize">{saleData.method}</Badge>
               </div>
               <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Amount Paid</span>
+                <span className="text-muted-foreground">Amount Applied</span>
                 <span className={cn('font-semibold', saleData.amountPaid >= saleData.grandTotal ? 'text-emerald-600' : 'text-amber-600')}>
                   {formatCurrency(saleData.amountPaid)}
                 </span>
               </div>
+              {!!saleData.change && saleData.change > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Change</span>
+                  <span className="font-semibold text-emerald-600">{formatCurrency(saleData.change)}</span>
+                </div>
+              )}
               {saleData.outstanding > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Outstanding</span>
@@ -94,10 +118,10 @@ export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: Re
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="outline" className="gap-1.5 h-10" onClick={() => toast.success('Receipt sent to printer (prototype)')}>
+            <Button variant="outline" className="gap-1.5 h-10" onClick={printReceipt}>
               <Printer className="size-4" /> Print Receipt
             </Button>
-            <Button variant="outline" className="gap-1.5 h-10" onClick={() => toast.success('Receipt link copied (prototype)')}>
+            <Button variant="outline" className="gap-1.5 h-10" onClick={shareReceipt}>
               <Share2 className="size-4" /> Share Receipt
             </Button>
           </div>

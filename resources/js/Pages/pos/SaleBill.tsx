@@ -48,12 +48,22 @@ const CART_KEY = 'invenos-pos-cart'
 const DISCOUNT_KEY = 'invenos-pos-discount'
 const CUSTOMER_KEY = 'invenos-pos-customer'
 const HELD_KEY = 'invenos-pos-held'
+const CHECKOUT_KEY = 'invenos-pos-checkout-key'
 
-function saveCartState(cart: CartItem[], discount: number, customer: POSCustomer) {
+function createCheckoutKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+}
+
+function saveCartState(cart: CartItem[], discount: number, customer: POSCustomer, checkoutKey: string | null) {
   try {
     sessionStorage.setItem(CART_KEY, JSON.stringify(cart))
     sessionStorage.setItem(DISCOUNT_KEY, String(discount))
     sessionStorage.setItem(CUSTOMER_KEY, JSON.stringify(customer))
+    if (checkoutKey) sessionStorage.setItem(CHECKOUT_KEY, checkoutKey)
+    else sessionStorage.removeItem(CHECKOUT_KEY)
   } catch { /* quota exceeded */ }
 }
 
@@ -62,11 +72,13 @@ function loadCartState() {
     const cartRaw = sessionStorage.getItem(CART_KEY)
     const discountRaw = sessionStorage.getItem(DISCOUNT_KEY)
     const customerRaw = sessionStorage.getItem(CUSTOMER_KEY)
+    const checkoutKey = sessionStorage.getItem(CHECKOUT_KEY)
     if (!cartRaw) return null
     return {
       cart: JSON.parse(cartRaw) as CartItem[],
       discount: discountRaw ? parseFloat(discountRaw) : 0,
       customer: customerRaw ? JSON.parse(customerRaw) as POSCustomer : null,
+      checkoutKey,
     }
   } catch { return null }
 }
@@ -75,6 +87,7 @@ function clearCartState() {
   sessionStorage.removeItem(CART_KEY)
   sessionStorage.removeItem(DISCOUNT_KEY)
   sessionStorage.removeItem(CUSTOMER_KEY)
+  sessionStorage.removeItem(CHECKOUT_KEY)
 }
 
 function getHeldSales() {
@@ -90,6 +103,7 @@ import CustomerSelect from '@/features/pos/components/CustomerSelect'
 import ReceiptDialog from '@/features/pos/components/ReceiptDialog'
 import EditableQuantity from './components/EditableQuantity'
 import { toast } from 'sonner'
+import { usePermission } from '@/features/auth/PermissionGuard'
 import BillResponsiveWrapper from '@/features/billing/BillResponsiveWrapper'
 import MobileCartList from '@/features/billing/MobileCartList'
 import MobilePaymentDrawer from '@/features/billing/MobilePaymentDrawer'
@@ -146,10 +160,71 @@ interface ReceiptData {
   discount: number
   grandTotal: number
   amountPaid: number
+  change: number
   outstanding: number
-  paymentStatus: 'paid' | 'partial'
+  paymentStatus: 'paid' | 'partial' | 'unpaid'
   method: PaymentMethod
   customer: POSCustomer
+}
+
+interface PersistedSale {
+  id: number
+  invoice_number: string
+  subtotal: number
+  discount: number
+  grand_total: number
+  amount_paid: number
+  amount_tendered: number
+  change_amount: number
+  outstanding_balance: number
+  payment_status: 'paid' | 'partial' | 'unpaid'
+  payment_method: PaymentMethod | null
+  customer: { id: number | null; name: string | null }
+  items: {
+    id: number
+    product_id: number
+    product_name: string
+    selling_unit_id: number | null
+    unit_name: string | null
+    quantity: number
+    unit_price: number
+    discount_pct: number
+    total: number
+    category: string | null
+  }[]
+}
+
+function receiptFromSale(sale: PersistedSale): ReceiptData {
+  return {
+    saleId: String(sale.id),
+    invoiceNumber: sale.invoice_number,
+    items: sale.items.map((item) => ({
+      id: String(item.id),
+      productId: String(item.product_id),
+      name: item.product_name,
+      sellingUnitId: item.selling_unit_id ? String(item.selling_unit_id) : undefined,
+      packagingName: item.unit_name || '',
+      packagingQuantity: item.quantity,
+      baseUnitQuantity: 1,
+      baseQuantity: item.quantity,
+      unitPrice: item.unit_price,
+      total: item.total,
+      category: item.category || '',
+    })),
+    subtotal: sale.subtotal,
+    discount: sale.discount,
+    grandTotal: sale.grand_total,
+    amountPaid: sale.amount_paid,
+    change: sale.change_amount,
+    outstanding: sale.outstanding_balance,
+    paymentStatus: sale.payment_status,
+    method: (sale.payment_method || 'cash') as PaymentMethod,
+    customer: {
+      id: sale.customer.id ? String(sale.customer.id) : 'cust-0',
+      name: sale.customer.name || 'Walk-in Customer',
+      phone: '',
+    },
+  }
 }
 
 interface CustomUnitOption {
@@ -162,6 +237,13 @@ interface CustomUnitOption {
 
 export default function SaleBillPage() {
   const { props: inertiaProps } = usePage()
+  const canOverridePrice = usePermission('products', 'edit')
+  const companySettings = (inertiaProps as any).companySettings || {}
+  const posSettings = companySettings.pos || {}
+  const initialPaymentMethod = (['cash', 'card', 'transfer', 'easypaisa', 'jazzcash'].includes(posSettings.default_payment_method)
+    ? posSettings.default_payment_method
+    : 'cash') as PaymentMethod
+  const enableHoldSales = posSettings.enable_hold_sales !== false
   const rawProducts = (inertiaProps as any).products || []
   // Normalize backend snake_case → camelCase for prototype compatibility.
   // Archived products can't be sold, so drop them here — this also keeps them out
@@ -196,6 +278,10 @@ export default function SaleBillPage() {
     ).slice(0, 8)
   }
 
+  // A checkout re-renders this page with the persisted sale, so a fresh mount
+  // must hydrate the receipt instead of relying on in-memory state.
+  const persistedReceipt = (inertiaProps as any).receiptSale as PersistedSale | null
+
   // ── Core state ──
   const [cart, setCart] = useState<CartItem[]>([])
   const [customer, setCustomer] = useState<POSCustomer>(DEFAULT_CUSTOMER)
@@ -203,13 +289,17 @@ export default function SaleBillPage() {
   const [discountInput, setDiscountInput] = useState('')
   const [search, setSearch] = useState('')
   const [showResults, setShowResults] = useState(false)
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(initialPaymentMethod)
   const [amountPaid, setAmountPaid] = useState('')
-  const [showReceipt, setShowReceipt] = useState(false)
-  const [receiptData, setReceiptData] = useState<ReceiptData | null>(null)
+  const [showReceipt, setShowReceipt] = useState(persistedReceipt !== null)
+  const [receiptData, setReceiptData] = useState<ReceiptData | null>(
+    persistedReceipt ? receiptFromSale(persistedReceipt) : null,
+  )
   const [showConfirm, setShowConfirm] = useState(false)
   const [showMobilePayment, setShowMobilePayment] = useState(false)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
+  const [checkoutKey, setCheckoutKey] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
   // Low stock warning state
   const [showLowStockWarning, setShowLowStockWarning] = useState(false)
@@ -230,22 +320,36 @@ export default function SaleBillPage() {
   const restoredRef = useRef(false)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
+  const checkoutAttemptedRef = useRef(false)
+  const checkoutSignatureRef = useRef('')
 
   // ── Cart persistence ──
   useEffect(() => {
     if (restoredRef.current) return
     restoredRef.current = true
+
+    // A checkout re-render carries the completed sale; the cart it came from is
+    // already persisted server-side and must not be restored behind the receipt.
+    if (persistedReceipt) {
+      clearCartState()
+      return
+    }
+
     const saved = loadCartState()
     if (saved && saved.cart.length > 0) {
       setCart(saved.cart)
       setDiscount(saved.discount)
       if (saved.customer) setCustomer(saved.customer)
+      if (saved.checkoutKey) {
+        setCheckoutKey(saved.checkoutKey)
+        checkoutAttemptedRef.current = true
+      }
     }
   }, [])
 
   useEffect(() => {
-    saveCartState(cart, discount, customer)
-  }, [cart, discount, customer])
+    saveCartState(cart, discount, customer, checkoutKey)
+  }, [cart, discount, customer, checkoutKey])
 
   useEffect(() => {
     if (cart.length === 0) return
@@ -287,6 +391,7 @@ export default function SaleBillPage() {
         return {
           ...item,
           unitPrice: price,
+          discountPct: pctDiscount,
           total: computeLineTotal(grossTotal, flatDiscount),
           grossTotal,
         } as CartItem & { grossTotal: number }
@@ -298,6 +403,33 @@ export default function SaleBillPage() {
     () => computeSubtotal(computedCart.map((i) => i.total)),
     [computedCart],
   )
+
+  const checkoutIntentSignature = useMemo(() => JSON.stringify({
+    items: computedCart.map((item) => ({
+      productId: item.productId,
+      sellingUnitId: item.sellingUnitId,
+      packagingQuantity: item.packagingQuantity,
+      baseUnitQuantity: item.baseUnitQuantity,
+      unitPrice: item.unitPrice,
+      total: item.total,
+      discountPct: (item as any).discountPct || 0,
+    })),
+    discount,
+    customerId: customer.id,
+    customerName: customer.name,
+    amountPaid,
+    paymentMethod,
+  }), [computedCart, discount, customer, amountPaid, paymentMethod])
+
+  useEffect(() => {
+    if (checkoutSignatureRef.current !== '' && checkoutSignatureRef.current !== checkoutIntentSignature) {
+      if (checkoutAttemptedRef.current) {
+        setCheckoutKey(null)
+        checkoutAttemptedRef.current = false
+      }
+    }
+    checkoutSignatureRef.current = checkoutIntentSignature
+  }, [checkoutIntentSignature])
 
   const grandTotal = useMemo(
     () => computeGrandTotal(subtotal, discount),
@@ -608,6 +740,8 @@ export default function SaleBillPage() {
     setPriceOverrides({})
     setDiscountPcts({})
     setAmountPaid('')
+    setCheckoutKey(null)
+    checkoutAttemptedRef.current = false
     clearCartState()
     setTimeout(() => searchInputRef.current?.focus(), 100)
   }, [])
@@ -655,20 +789,37 @@ export default function SaleBillPage() {
   }, [cart, posProducts, doSubmitSale])
 
   function doSubmitSale(bypassStockCheck: boolean): void {
+    if (submitting) return
+    if (discount > subtotal) {
+      toast.error('Discount cannot be greater than the subtotal.')
+      return
+    }
+
     const today = new Date().toISOString().split('T')[0]
-    const paid = parseFloat(amountPaid) || grandTotal
+    const paid = amountPaid.trim() === '' ? grandTotal : Math.max(0, parseFloat(amountPaid) || 0)
     const paymentStatus = paid >= grandTotal ? 'paid' : paid > 0 ? 'partial' : 'unpaid'
+    const key = checkoutKey ?? createCheckoutKey()
+
+    if (!checkoutKey) setCheckoutKey(key)
+    checkoutAttemptedRef.current = true
+    setSubmitting(true)
 
     router.post('/sales', {
+      checkout_idempotency_key: key,
       items: computedCart.map((i: any) => ({
         product_id: i.productId,
         quantity: i.packagingQuantity,
         packaging_quantity: i.packagingQuantity,
         packaging_name: i.packagingName,
-        selling_unit_id: i.sellingUnitId ? Number(i.sellingUnitId) : null,
+        selling_unit_id: i.sellingUnitId && !String(i.sellingUnitId).startsWith('__custom_')
+          ? Number(i.sellingUnitId)
+          : null,
+        custom_unit_id: String(i.sellingUnitId || '').startsWith('__custom_') ? String(i.sellingUnitId) : null,
         base_unit_quantity: i.baseUnitQuantity,
         unit_price: i.unitPrice,
         total: i.total,
+        discount_pct: i.discountPct || 0,
+        manual_price_override: priceOverrides[i.productId] !== undefined,
       })),
       customer_id: customer.id === 'cust-0' ? null : customer.id,
       discount,
@@ -678,29 +829,25 @@ export default function SaleBillPage() {
       source: 'pos',
       date: today,
       bypass_stock_check: bypassStockCheck,
+      with_sale: true,
     }, {
-      onSuccess: () => {
-        const routerAny = router as any
-        setReceiptData({
-          saleId: `sale-${Date.now()}`,
-          customer,
-          method: paymentMethod,
-          paymentStatus,
-          invoiceNumber: `INV-${Date.now()}`,
-          items: cart,
-          subtotal,
-          discount,
-          grandTotal,
-          amountPaid: paid,
-          outstanding: paid >= grandTotal ? 0 : grandTotal - paid,
-        } as ReceiptData)
-        setShowReceipt(true)
+      onSuccess: (page: any) => {
+        const sale = page?.props?.receiptSale as PersistedSale | null
+        if (sale) {
+          setReceiptData(receiptFromSale(sale))
+          setShowReceipt(true)
+          resetSale()
+          return
+        }
+
+        toast.error('Sale saved, but the receipt could not be loaded.')
         resetSale()
       },
       onError: (errs: any) => {
         const first = Object.values(errs)[0]
         toast.error(String(first || 'Sale failed'))
       },
+      onFinish: () => setSubmitting(false),
     })
   }
 
@@ -932,7 +1079,7 @@ export default function SaleBillPage() {
                               autoFocus
                             />
                           </div>
-                        ) : (
+                        ) : canOverridePrice ? (
                           <button
                             onClick={() =>
                               startEditPrice(
@@ -947,6 +1094,10 @@ export default function SaleBillPage() {
                               computedItem.unitPrice,
                             )}
                           </button>
+                        ) : (
+                          <span className="text-sm font-semibold tabular-nums px-1.5">
+                            {formatCurrency(computedItem.unitPrice)}
+                          </span>
                         )}
                       </Td>
                       <Td className="w-20 text-right">
@@ -1064,13 +1215,14 @@ export default function SaleBillPage() {
               setCart((prev: any) => prev.filter((c: any) => (c.id || c.productId) !== id))
             }}
             onChangeUnit={(id, unitId) => handleChangeUnit(id, unitId)}
-            onPriceChange={(productId, newPrice) => {
+            onPriceChange={canOverridePrice ? (productId, newPrice) => {
+              setPriceOverrides((prev) => ({ ...prev, [productId]: newPrice }))
               setCart((prev: any) => prev.map((c: any) =>
                 c.productId === productId
                   ? { ...c, unitPrice: newPrice, total: (c.packagingQuantity || 1) * newPrice }
                   : c
               ))
-            }}
+            } : undefined}
           />
           {cart.length > 0 && (
             <div className="flex items-center justify-between px-1 py-3 border-t border-border">
@@ -1105,6 +1257,8 @@ export default function SaleBillPage() {
         onClear={() => cart.length > 0 ? setShowClearConfirm(true) : resetSale()}
         onRecord={() => setShowConfirm(true)}
         onQuickPay={handleQuickPay}
+        showHold={enableHoldSales}
+        processing={submitting}
       />
       </div> {/* end hidden sm:block */}
 
@@ -1136,6 +1290,7 @@ export default function SaleBillPage() {
         showParty={customer.name !== 'Walk-in Customer'}
         paymentMethod={paymentMethod}
         onConfirm={handleRecordSale}
+        processing={submitting}
       />
 
       {/* ── Clear Cart Dialog ── */}
@@ -1189,6 +1344,7 @@ export default function SaleBillPage() {
           { value: 'jazzcash', label: 'JazzCash' },
         ]}
         confirmLabel="Complete Sale"
+        processing={submitting}
       />
     </div>
   )

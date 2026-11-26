@@ -10,7 +10,7 @@ Legend:
 - **Permission:** canonical permission enforced by middleware or controller.
 - **Record scope:** the tenant boundary enforced for the resource, including company/organization scopes, route-model binding guards, and explicit ownership checks.
 
-> Current state: operational records are company-scoped, organization-owned records are organization-scoped, and cross-company/cross-organization reads and mutations have regression coverage. Company lifecycle delete/archive remains platform-only; company delete permissions are prerequisites, not standalone authority.
+> Current state: operational records are company-scoped, organization-owned records are organization-scoped, and cross-company/cross-organization reads and mutations have regression coverage. Sales/purchase lifecycle delete/archive remains platform-only; product catalog mutations are governed by the organization role through `catalog.manage`. Company delete permissions remain prerequisites, not standalone authority.
 
 ---
 
@@ -85,6 +85,16 @@ Organization members have no organization administration permissions and remain 
 | GET | `/company/settings` | `CompanySettingsController@edit` | company | `settings.view` | company-scoped settings |
 | PUT | `/company/settings` | `CompanySettingsController@update` | company | `settings.manage` | writes only the active company's settings |
 | GET | `/workspace` | Inertia `Workspace/Index` | auth | — | organization memberships and accessible companies only |
+| GET | `/workspace/catalog/products` | `OrganizationCatalogController@index` | org | `organization.catalog.manage` | active organization product catalog |
+| GET | `/workspace/catalog/products/create` | `OrganizationCatalogController@create` | org | `organization.catalog.manage` | active organization |
+| POST | `/workspace/catalog/products` | `OrganizationCatalogController@store` | org | `organization.catalog.manage` | creates product in active organization; no stock initialization |
+| GET | `/workspace/catalog/products/generate-sku` | `OrganizationCatalogController@generateSku` | org | `organization.catalog.manage` | active organization |
+| GET | `/workspace/catalog/products/{id}` | `OrganizationCatalogController@show` | org | `organization.catalog.manage` | product must belong to active organization |
+| GET | `/workspace/catalog/products/{id}/edit` | `OrganizationCatalogController@edit` | org | `organization.catalog.manage` | product must belong to active organization |
+| PUT | `/workspace/catalog/products/{id}` | `OrganizationCatalogController@update` | org | `organization.catalog.manage` | product must belong to active organization; stock fields ignored |
+| POST | `/workspace/catalog/products/{id}/archive` | `OrganizationCatalogController@archive` | org | `organization.catalog.manage` | product must belong to active organization |
+| POST | `/workspace/catalog/products/{id}/unarchive` | `OrganizationCatalogController@unarchive` | org | `organization.catalog.manage` | product must belong to active organization |
+| DELETE | `/workspace/catalog/products/{id}` | `OrganizationCatalogController@destroy` | org | `organization.catalog.manage` | product must belong to active organization; existing lifecycle blockers apply |
 | GET | `/no-company` | Inertia `Company/NoCompany` | auth | — | — |
 
 Platform/global settings remain at `/settings/*` behind `auth + settings.access` and are separate from the company-scoped Settings placeholder.
@@ -100,15 +110,15 @@ Platform/global settings remain at `/settings/*` behind `auth + settings.access`
 | GET | `/inventory/low-stock` | `InventoryController@lowStock` | company | `inventory.view` | — |
 | GET | `/inventory/valuation` | `InventoryController@valuation` | company | `inventory.view` | — |
 | POST | `/inventory/adjust` | `InventoryController@adjust` | company | `inventory.adjust_stock` | M4 |
-| GET | `/inventory/add` | `ProductController@create` | company | `products.create` | — |
-| POST | `/inventory` | `ProductController@store` | company | `products.create` | — |
+| GET | `/inventory/add` | `ProductController@create` | company | `catalog.manage` (`organization.catalog.manage`) | Organization-owned catalog |
+| POST | `/inventory` | `ProductController@store` | company | `catalog.manage` (`organization.catalog.manage`) | Organization-owned catalog |
 | GET | `/inventory/product/{id}` | `ProductController@show` | company | `products.view` | M4 |
-| GET | `/inventory/product/{id}/edit` | `ProductController@edit` | company | `products.edit` | M4 |
-| PUT | `/inventory/product/{id}` | `ProductController@update` | company | `products.edit` | M4 |
-| DELETE | `/inventory/product/{id}` | `ProductController@destroy` | company | `products.delete` + `lifecycle.delete-products` | M4 |
-| POST | `/inventory/product/{id}/archive` | `ProductController@archive` | company | `products.edit` + `lifecycle.archive-products` | M4 |
-| POST | `/inventory/product/{id}/unarchive` | `ProductController@unarchive` | company | `products.edit` + lifecycle gate | M4 |
-| GET | `/inventory/generate-sku` | `ProductController@generateSku` | company | `products.create` | — |
+| GET | `/inventory/product/{id}/edit` | `ProductController@edit` | company | `catalog.manage` (`organization.catalog.manage`) | Organization-owned catalog |
+| PUT | `/inventory/product/{id}` | `ProductController@update` | company | `catalog.manage` (`organization.catalog.manage`) | Organization-owned catalog |
+| DELETE | `/inventory/product/{id}` | `ProductController@destroy` | company | `catalog.manage` + product lifecycle safety | Organization-owned catalog |
+| POST | `/inventory/product/{id}/archive` | `ProductController@archive` | company | `catalog.manage` (`organization.catalog.manage`) | Organization-owned catalog |
+| POST | `/inventory/product/{id}/unarchive` | `ProductController@unarchive` | company | `catalog.manage` (`organization.catalog.manage`) | Organization-owned catalog |
+| GET | `/inventory/generate-sku` | `ProductController@generateSku` | company | `catalog.manage` (`organization.catalog.manage`) | Organization-owned catalog |
 
 ---
 
@@ -348,10 +358,11 @@ All utilities routes require auth + platform `utilities.access`. They are outsid
 
 ## 18. Permission Catalog Decisions
 
-- Organization permissions are enforced per route through `organization.permission`, with `organization.admin` retained as the outer gate.
+- Organization permissions are enforced per route through `organization.permission`, with `organization.admin` retained as the outer gate. Shared product catalog mutations use the `catalog.manage` gate backed by `organization.catalog.manage`; the Workspace catalog routes use the same organization permission without `company.required`.
+- Product catalog read access remains company-scoped through `products.view` inside Company ERP; Workspace catalog management is organization-scoped and does not require company membership.
 - Organization members have no organization administration permissions; they retain company access only through company membership.
-- Platform administration, organization administration, and company operations remain separate permission domains.
-- Lifecycle delete/archive is platform-only. Company delete permissions remain route prerequisites for lifecycle actions, not standalone authority.
+- Platform administration, organization administration, and company operations remain separate permission domains. Platform administrator status does not bypass product catalog governance.
+- Lifecycle delete/archive for sales and purchases remains platform-only. Product catalog archive/delete is governed by the organization catalog permission. Company delete permissions remain route prerequisites for lifecycle actions, not standalone authority.
 - Removed confirmed-dead permissions: `customers.*`, `suppliers.*`, `purchases.edit`, `sales.edit`, `sales.apply_discount`, `sales.override_price`, `sales.process_return`, `expenses.edit`, `expenses.delete`, `organization.settings.*`, `organization.roles.manage`, `organization.companies.deactivate`.
 - Return creation now uses `returns.manage`; report print/export/share uses `reports.print` and `reports.export`; dashboard uses `dashboard.view`.
 - Company settings use `settings.view` and `settings.manage`. Platform `settings.access` remains separate and is never granted through company roles.

@@ -3,6 +3,7 @@
 namespace App\Domains\Company\Services;
 
 use App\Domains\Company\CompanyContext;
+use App\Domains\Organization\OrganizationContext;
 use Illuminate\Database\Eloquent\Builder;
 
 class CompanyScope
@@ -14,7 +15,8 @@ class CompanyScope
 
     public function organizationId(): ?int
     {
-        return app(CompanyContext::class)->company()?->organization_id;
+        return app(CompanyContext::class)->company()?->organization_id
+            ?? app(OrganizationContext::class)->organizationId();
     }
 
     public function requireId(): int

@@ -14,6 +14,8 @@ final class PermissionCatalog
 
     public const ORGANIZATION_ADMIN = 'organization.admin';
 
+    public const ORGANIZATION_CATALOG_MANAGE = 'organization.catalog.manage';
+
     public static function platformPermissions(): array
     {
         return [
@@ -46,6 +48,7 @@ final class PermissionCatalog
             'organization.companies.create',
             'organization.companies.update',
             'organization.companies.members.manage',
+            self::ORGANIZATION_CATALOG_MANAGE,
             'organization.audit.view',
             'organization.ownership.transfer',
         ];

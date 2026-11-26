@@ -12,6 +12,7 @@ use App\Models\Contact;
 use App\Models\FinancialTransaction;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\SellingUnit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -36,6 +37,15 @@ class ReturnServiceTest extends TestCase
         $this->customer = Contact::create([
             'name' => 'Ali', 'phone' => '0300-1', 'roles' => ['customer'],
             'type' => 'person', 'opening_balance' => 0, 'current_balance' => 0,
+        ]);
+
+        SellingUnit::create([
+            'product_id' => $this->product->id,
+            'name' => 'Capsule',
+            'unit_id' => 'capsule',
+            'quantity' => 1,
+            'sale_price' => 100,
+            'is_default' => true,
         ]);
 
         $this->sale = app(SaleService::class)->create(new CreateSaleData(

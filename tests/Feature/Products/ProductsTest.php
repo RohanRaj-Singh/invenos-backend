@@ -2,8 +2,10 @@
 
 namespace Tests\Feature\Products;
 
+use App\Domains\Organization\Enums\OrganizationRole;
 use App\Domains\Products\DTOs\CreateProductData;
 use App\Domains\Products\Services\ProductService;
+use App\Models\Company;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,6 +29,15 @@ class ProductsTest extends TestCase
         ]);
 
         $this->attachToDefaultCompany($user);
+
+        $company = Company::query()->where('code', 'MAIN')->first();
+        if ($company !== null) {
+            $user->organizations()->updateExistingPivot($company->organization_id, [
+                'role' => OrganizationRole::Admin->value,
+                'status' => 'active',
+                'joined_at' => now(),
+            ]);
+        }
 
         return $user;
     }

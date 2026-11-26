@@ -102,14 +102,20 @@ class IsolationCheckCommand extends Command
         $hardFailures += $duplicateStock;
 
         $duplicateSkus = DB::table('products')
-            ->whereNotNull('organization_id')
-            ->selectRaw('organization_id, sku, COUNT(*) as aggregate')
-            ->groupBy('organization_id', 'sku')
+            ->whereNotNull('company_id')
+            ->selectRaw('company_id, sku, COUNT(*) as aggregate')
+            ->groupBy('company_id', 'sku')
             ->having('aggregate', '>', 1)
             ->get()
             ->count();
-        $rows[] = ['duplicate organization SKUs', $duplicateSkus, 'fail'];
+        $rows[] = ['duplicate company SKUs', $duplicateSkus, 'fail'];
         $hardFailures += $duplicateSkus;
+
+        $unownedProducts = DB::table('products')
+            ->whereNull('deleted_at')
+            ->whereNull('company_id')
+            ->count();
+        $rows[] = ['products without company_id', $unownedProducts, 'warn'];
 
         $auditGaps = DB::table('audit_logs')->whereNull('organization_id')->count();
         $rows[] = ['audit rows without organization_id', $auditGaps, 'warn'];

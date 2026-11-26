@@ -55,9 +55,10 @@ export function computeCompletionStatus(product: CompletionBadgeProduct): Comple
 interface CompletionBadgeProps {
   product: CompletionBadgeProduct
   size?: 'sm' | 'md'
+  detailBasePath?: string
 }
 
-export default function CompletionBadge({ product, size = 'md' }: CompletionBadgeProps) {
+export default function CompletionBadge({ product, size = 'md', detailBasePath = '/inventory/product' }: CompletionBadgeProps) {
   const status = computeCompletionStatus(product)
   const config = completionConfig[status]
 
@@ -65,7 +66,7 @@ export default function CompletionBadge({ product, size = 'md' }: CompletionBadg
     <span
       onClick={(e) => {
         e.stopPropagation()
-        router.visit(`/inventory/product/${product.id}`)
+        router.visit(`${detailBasePath}/${product.id}`)
       }}
       className={cn(
         'inline-flex items-center gap-1 rounded-full border font-medium whitespace-nowrap transition-colors hover:opacity-80 cursor-pointer',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Domains\Authorization\AuthorizationService;
 use App\Domains\Company\CompanyContext;
 use App\Domains\Organization\OrganizationContext;
 use App\Domains\Organization\Services\OrganizationResolver;
@@ -85,6 +86,9 @@ class HandleInertiaRequests extends Middleware
                 ->values()
                 ->all(),
             'permissions' => $companyContext->permissions(),
+            'catalogManage' => $user
+                ? app(AuthorizationService::class)->catalogAllows($user)
+                : false,
             'capabilities' => [],
             'settings' => fn () => app(SettingService::class)->get(),
             'flash' => [

@@ -2,7 +2,9 @@
 
 namespace App\Domains\Sales\Services;
 
+use App\Domains\Company\CompanyContext;
 use App\Domains\Products\Services\ProductUnitService;
+use App\Domains\Sales\Exceptions\CheckoutIdempotencyConflictException;
 use App\Domains\Sales\DTOs\CreateSaleData;
 use App\Models\Contact;
 use App\Domains\Inventory\Services\InventoryService;
@@ -10,6 +12,7 @@ use App\Models\FinancialTransaction;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use Illuminate\Database\QueryException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +22,7 @@ class SaleService
     public function __construct(
         private readonly InventoryService $inventoryService,
         private readonly ProductUnitService $productUnitService,
+        private readonly CheckoutFingerprintService $checkoutFingerprint,
     ) {}
 
     public function search(string $query = '', ?int $customerId = null, ?string $paymentStatus = null, string $dateFrom = '', string $dateTo = '', int $perPage = 25): LengthAwarePaginator
@@ -71,87 +75,151 @@ class SaleService
         return $q->orderBy('created_at', 'desc')->paginate($perPage);
     }
 
-    public function create(CreateSaleData $data, bool $bypassStockCheck = false): Sale
-    {
+    public function create(
+        CreateSaleData $data,
+        bool $bypassStockCheck = false,
+        ?string $checkoutKey = null,
+    ): Sale {
         if (empty($data->items)) {
             throw new \InvalidArgumentException('Sale must have at least one item.');
         }
 
-        return DB::transaction(function () use ($data, $bypassStockCheck) {
-            // Resolve customer — 0 means walk-in
-            $customer = null;
-            if ($data->customerId > 0) {
-                $customer = Contact::lockForUpdate()->findOrFail($data->customerId);
-                if (!in_array('customer', $customer->roles ?? [])) {
-                    throw new \InvalidArgumentException('Contact must have the customer role.');
-                }
-            }
+        $company = app(CompanyContext::class)->requireCompany();
+        $checkoutFingerprint = $checkoutKey !== null
+            ? $this->checkoutFingerprint->fromData($data, $bypassStockCheck)
+            : null;
 
-            // Validate items before any creation
+        if ($checkoutKey !== null) {
+            $existing = Sale::forCompany($company->id)
+                ->withTrashed()
+                ->where('checkout_key', $checkoutKey)
+                ->first();
+
+            if ($existing) {
+                return $this->replayCheckout($existing, $checkoutFingerprint);
+            }
+        }
+
+        try {
+            return DB::transaction(function () use ($data, $bypassStockCheck, $company, $checkoutKey, $checkoutFingerprint) {
+                // Resolve customer — 0 means walk-in
+                $customer = null;
+                if ($data->customerId > 0) {
+                    $customer = Contact::lockForUpdate()->findOrFail($data->customerId);
+                    if (!in_array('customer', $customer->roles ?? [])) {
+                        throw new \InvalidArgumentException('Contact must have the customer role.');
+                    }
+                }
+
+                $resolvedItems = [];
+
             foreach ($data->items as $itemData) {
-                if ($itemData->baseQuantity <= 0) {
+                if ($itemData->packagingQuantity <= 0) {
                     throw new \InvalidArgumentException(
                         "Invalid quantity for product '{$itemData->productName}'."
                     );
                 }
-                if ($itemData->unitPrice < 0) {
-                    throw new \InvalidArgumentException(
-                        "Unit price cannot be negative for '{$itemData->productName}'."
-                    );
-                }
-            }
 
-            $subtotal = array_sum(array_map(fn ($item) => $item->total, $data->items));
-            $grandTotal = $subtotal - $data->discount;
-            $outstanding = max(0, $grandTotal - $data->amountPaid);
-
-            $sale = Sale::create([
-                'invoice_number' => $data->invoiceNumber,
-                'source' => $data->source,
-                'date' => $data->date,
-                'customer_id' => $data->customerId > 0 ? $data->customerId : null,
-                'customer_name' => $data->customerName ?: ($customer?->name ?? 'Walk-in Customer'),
-                'subtotal' => $subtotal,
-                'discount' => $data->discount,
-                'grand_total' => $grandTotal,
-                'amount_paid' => $data->amountPaid,
-                'outstanding_balance' => $outstanding,
-                'payment_status' => $data->paymentStatus,
-                'notes' => $data->notes,
-                'created_by' => $data->createdBy,
-            ]);
-
-            foreach ($data->items as $itemData) {
                 $product = Product::withArchived()->lockForUpdate()->findOrFail($itemData->productId);
                 app(\App\Domains\Inventory\Services\CompanyStockService::class)->hydrate($product);
 
-                // Archived products are hidden from the POS picker; reject a crafted request too.
                 if ($product->isArchived()) {
                     throw ValidationException::withMessages([
                         'items' => "'{$product->name}' is archived and can't be added to a new sale.",
                     ]);
                 }
 
-                // Server-side selling unit re-validation:
-                // When a selling_unit_id is provided, look up the authoritative
-                // conversion factor from the selling_units table instead of
-                // trusting the client-provided baseUnitQuantity.
-                $authoritativeBaseUnitQty = $itemData->baseUnitQuantity;
-                if ($itemData->sellingUnitId) {
-                    $sellingUnit = $product->sellingUnits()
-                        ->lockForUpdate()
-                        ->find($itemData->sellingUnitId);
+                $sellingUnit = null;
+                $effectiveUnitPrice = 0.0;
+                $baseUnitQuantity = 0.0;
+                $displayUnitName = null;
 
-                    if (! $sellingUnit) {
+                if ($itemData->customUnitId) {
+                    if ($itemData->sellingUnitId) {
                         throw ValidationException::withMessages([
-                            'items' => "Selling unit #{$itemData->sellingUnitId} does not belong to '{$product->name}'.",
+                            'items' => 'Choose either a selling unit or a custom measurement unit.',
                         ]);
                     }
 
-                    $authoritativeBaseUnitQty = (float) $sellingUnit->quantity;
+                    $defaultUnit = $product->sellingUnits()
+                        ->lockForUpdate()
+                        ->where('is_default', true)
+                        ->first()
+                        ?? $product->sellingUnits()->lockForUpdate()->first();
+
+                    if (! $defaultUnit || (float) $defaultUnit->quantity <= 0) {
+                        throw ValidationException::withMessages([
+                            'items' => "'{$product->name}' does not have a usable default selling unit.",
+                        ]);
+                    }
+
+                    $option = collect($this->productUnitService->getMeasurementOptions((string) $product->base_unit_id))
+                        ->firstWhere('id', $itemData->customUnitId);
+
+                    if (! $option) {
+                        throw ValidationException::withMessages([
+                            'items' => "Invalid custom measurement unit for '{$product->name}'.",
+                        ]);
+                    }
+
+                    $baseUnitQuantity = (float) $option['factor'];
+                    $effectiveUnitPrice = round(
+                        ((float) $defaultUnit->sale_price / (float) $defaultUnit->quantity) * $baseUnitQuantity,
+                        4,
+                    );
+                    $displayUnitName = $itemData->packagingName ?: $option['label'];
+                } else {
+                    $sellingUnit = $itemData->sellingUnitId
+                        ? $product->sellingUnits()->lockForUpdate()->find($itemData->sellingUnitId)
+                        : $product->sellingUnits()
+                            ->lockForUpdate()
+                            ->where('is_default', true)
+                            ->first()
+                            ?? $product->sellingUnits()->lockForUpdate()->first();
+
+                    if (! $sellingUnit) {
+                        throw ValidationException::withMessages([
+                            'items' => "'{$product->name}' has no selling unit available.",
+                        ]);
+                    }
+
+                    if ((float) $sellingUnit->quantity <= 0) {
+                        throw ValidationException::withMessages([
+                            'items' => "Selling unit for '{$product->name}' has an invalid quantity.",
+                        ]);
+                    }
+
+                    $baseUnitQuantity = (float) $sellingUnit->quantity;
+                    $effectiveUnitPrice = (float) $sellingUnit->sale_price;
+                    $displayUnitName = $itemData->packagingName ?: $sellingUnit->name;
                 }
 
-                $baseQty = $itemData->packagingQuantity * $authoritativeBaseUnitQty;
+                if ($itemData->manualPriceOverride) {
+                    if (! app(CompanyContext::class)->can('products', 'edit')) {
+                        throw ValidationException::withMessages([
+                            'items' => "You are not authorized to override the price for '{$product->name}'.",
+                        ]);
+                    }
+
+                    $effectiveUnitPrice = (float) $itemData->unitPrice;
+                } elseif (abs((float) $itemData->unitPrice - $effectiveUnitPrice) > 0.009) {
+                    throw ValidationException::withMessages([
+                        'items' => "The price for '{$product->name}' changed. Refresh the product and try again.",
+                    ]);
+                }
+
+                if ($effectiveUnitPrice < 0) {
+                    throw ValidationException::withMessages([
+                        'items' => "Unit price cannot be negative for '{$product->name}'.",
+                    ]);
+                }
+
+                $baseQty = $itemData->packagingQuantity * $baseUnitQuantity;
+                if ($baseQty <= 0) {
+                    throw new \InvalidArgumentException(
+                        "Invalid quantity for product '{$itemData->productName}'."
+                    );
+                }
 
                 // Uncosted opening stock is consumed first and never valued.
                 if ((float) $product->uncosted_qty > 0) {
@@ -159,49 +227,104 @@ class SaleService
                     $product->save();
                 }
 
-                // Best available cost per base unit (average -> opening -> derived).
                 $costPrice = app(\App\Domains\Inventory\Services\CostResolver::class)->unitCost($product);
+                $displayUnitName = $this->productUnitService->resolveDisplayUnit($displayUnitName);
+                $discountPct = max(0, min(100, (float) $itemData->discountPct));
+                $gross = round($effectiveUnitPrice * $itemData->packagingQuantity, 2);
+                $discountAmount = round($gross * ($discountPct / 100), 2);
+                $lineTotal = round($gross - $discountAmount, 2);
 
-                // Resolve the display unit name through ProductUnitService so raw
-                // unit_ids like 'kg' become 'Kilogram (kg)', and display names pass through.
-                $displayUnitName = $itemData->packagingName;
-                if (!$displayUnitName && $itemData->sellingUnitId) {
-                    $su = $product->sellingUnits()->find($itemData->sellingUnitId);
-                    $displayUnitName = $su?->name;
-                }
-                if (!$displayUnitName) {
-                    $displayUnitName = $this->productUnitService->resolveDisplayUnit($product->base_unit_id);
-                } else {
-                    $displayUnitName = $this->productUnitService->resolveDisplayUnit($displayUnitName);
-                }
+                $resolvedItems[] = [
+                    'product' => $product,
+                    'sellingUnitId' => $sellingUnit?->id,
+                    'productName' => $itemData->productName ?: $product->name,
+                    'packagingName' => $itemData->packagingName,
+                    'displayUnitName' => $displayUnitName,
+                    'packagingQuantity' => $itemData->packagingQuantity,
+                    'baseUnitQuantity' => $baseUnitQuantity,
+                    'baseQuantity' => $baseQty,
+                    'unitPrice' => $effectiveUnitPrice,
+                    'costPrice' => $costPrice,
+                    'discountPct' => $discountPct,
+                    'total' => $lineTotal,
+                    'category' => $itemData->category ?: ($product->category?->name ?? ''),
+                ];
+            }
+
+            $subtotal = round(array_sum(array_column($resolvedItems, 'total')), 2);
+
+            if ($data->discount < 0 || $data->discount > $subtotal) {
+                throw ValidationException::withMessages([
+                    'discount' => 'The sale discount cannot be greater than the subtotal.',
+                ]);
+            }
+
+            $grandTotal = round(max(0, $subtotal - $data->discount), 2);
+
+            // Tendered money is not revenue: only the applied amount settles the
+            // sale. Change is returned and never counted as a payment.
+            $tendered = (float) ($data->amountTendered ?? $data->amountPaid);
+            if (! is_finite($tendered) || $tendered < 0) {
+                throw ValidationException::withMessages([
+                    'amount_paid' => 'The payment amount must be zero or greater.',
+                ]);
+            }
+
+            $amountApplied = round(min($tendered, $grandTotal), 2);
+            $changeAmount = round(max(0, $tendered - $grandTotal), 2);
+            $outstanding = round(max(0, $grandTotal - $amountApplied), 2);
+            $paymentStatus = $outstanding <= 0 ? 'paid' : ($amountApplied > 0 ? 'partial' : 'unpaid');
+
+            $sale = Sale::create([
+                'invoice_number' => $data->invoiceNumber,
+                'checkout_key' => $checkoutKey,
+                'checkout_fingerprint' => $checkoutFingerprint,
+                'source' => $data->source,
+                'date' => $data->date,
+                'customer_id' => $data->customerId > 0 ? $data->customerId : null,
+                'customer_name' => $data->customerName ?: ($customer?->name ?? 'Walk-in Customer'),
+                'subtotal' => $subtotal,
+                'discount' => $data->discount,
+                'grand_total' => $grandTotal,
+                'amount_paid' => $amountApplied,
+                'amount_tendered' => $tendered,
+                'change_amount' => $changeAmount,
+                'outstanding_balance' => $outstanding,
+                'payment_status' => $paymentStatus,
+                'notes' => $data->notes,
+                'created_by' => $data->createdBy,
+            ]);
+
+            foreach ($resolvedItems as $item) {
+                $product = $item['product'];
 
                 SaleItem::create([
                     'sale_id' => $sale->id,
                     'product_id' => $product->id,
-                    'product_name' => $itemData->productName ?: $product->name,
-                    'packaging_name' => $displayUnitName,
-                    'packaging_quantity' => $itemData->packagingQuantity,
-                    'base_unit_quantity' => $authoritativeBaseUnitQty,
-                    'base_quantity' => $baseQty,
-                    'unit_price' => $itemData->unitPrice,
-                    'cost_price' => $costPrice,
-                    'total' => $itemData->total,
-                    'discount_pct' => $itemData->discountPct,
-                    'category' => $itemData->category ?: ($product->category?->name ?? ''),
-                    'selling_unit_id' => $itemData->sellingUnitId,
+                    'product_name' => $item['productName'],
+                    'packaging_name' => $item['displayUnitName'],
+                    'packaging_quantity' => $item['packagingQuantity'],
+                    'base_unit_quantity' => $item['baseUnitQuantity'],
+                    'base_quantity' => $item['baseQuantity'],
+                    'unit_price' => $item['unitPrice'],
+                    'cost_price' => $item['costPrice'],
+                    'total' => $item['total'],
+                    'discount_pct' => $item['discountPct'],
+                    'category' => $item['category'],
+                    'selling_unit_id' => $item['sellingUnitId'],
                 ]);
 
                 $this->inventoryService->recordSale(
                     productId: $product->id,
-                    quantity: $baseQty,
-                    packagingName: $itemData->packagingName,
-                    packagingQuantity: $itemData->packagingQuantity,
+                    quantity: $item['baseQuantity'],
+                    packagingName: $item['packagingName'],
+                    packagingQuantity: $item['packagingQuantity'],
                     reference: $data->invoiceNumber,
                     notes: "Sale to " . ($customer?->name ?? 'Walk-in Customer'),
                     user: $data->createdBy,
                     referenceId: $sale->id,
                     bypassStockCheck: $bypassStockCheck,
-                    unitCost: $costPrice,
+                    unitCost: $item['costPrice'],
                     documentDate: $data->date,
                 );
             }
@@ -216,13 +339,13 @@ class SaleService
 
             // Initial payment is a real cash receipt — including walk-ins,
             // which have no contact and were previously never recorded.
-            if ((float) $data->amountPaid > 0) {
+            if ($amountApplied > 0) {
                 $ledger->record([
                     'contact_id' => $customer?->id,
                     'direction' => 'in',
                     'type' => 'collection',
                     'date' => $data->date,
-                    'amount' => $data->amountPaid,
+                    'amount' => $amountApplied,
                     'method' => $data->paymentMethod ?: 'cash',
                     'reference' => 'RCPT-' . $data->invoiceNumber,
                     'description' => "Initial payment for {$data->invoiceNumber}",
@@ -234,7 +357,7 @@ class SaleService
                 ]);
 
                 if ($customer) {
-                    \App\Domains\Ledger\PartyBalance::applyCash($customer, 'collection', (float) $data->amountPaid);
+                    \App\Domains\Ledger\PartyBalance::applyCash($customer, 'collection', $amountApplied);
                 }
             }
 
@@ -260,6 +383,44 @@ class SaleService
 
             return $sale->load('items', 'customer');
         });
+        } catch (QueryException $e) {
+            if ($checkoutKey === null || ! $this->isCheckoutKeyViolation($e)) {
+                throw $e;
+            }
+
+            $existing = Sale::forCompany($company->id)
+                ->withTrashed()
+                ->where('checkout_key', $checkoutKey)
+                ->first();
+
+            if (! $existing) {
+                throw $e;
+            }
+
+            return $this->replayCheckout($existing, $checkoutFingerprint);
+        }
+    }
+
+    private function replayCheckout(Sale $sale, ?string $fingerprint): Sale
+    {
+        if ($sale->trashed()
+            || $fingerprint === null
+            || ! hash_equals((string) $sale->checkout_fingerprint, $fingerprint)) {
+            throw new CheckoutIdempotencyConflictException(
+                'This checkout intent was already used with different cart contents.'
+            );
+        }
+
+        return $sale->load('items', 'customer');
+    }
+
+    private function isCheckoutKeyViolation(QueryException $e): bool
+    {
+        $message = $e->getMessage();
+
+        return $e->getCode() === '23000'
+            && (str_contains($message, 'sales_company_checkout_key_unique')
+                || (str_contains($message, 'checkout_key') && str_contains(strtolower($message), 'duplicate')));
     }
 
     public function get(int $id): Sale

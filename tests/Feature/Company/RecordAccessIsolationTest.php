@@ -19,7 +19,7 @@ class RecordAccessIsolationTest extends CompanyTestCase
 {
     use RefreshDatabase;
 
-    public function test_product_detail_only_shows_active_company_transactions(): void
+    public function test_product_detail_only_shows_its_own_company_transactions(): void
     {
         $organization = $this->organization('SHARED');
         $companyA = $this->company($organization, 'COA');
@@ -27,19 +27,14 @@ class RecordAccessIsolationTest extends CompanyTestCase
         $user = $this->user();
         $this->member($user, $companyA, CompanyRole::Admin);
 
-        $product = Product::create([
-            'organization_id' => $organization->id,
-            'name' => 'Shared Product',
-            'sku' => 'SHARED-1',
-            'base_unit_id' => 'piece',
-            'stock_quantity' => 10,
-        ]);
+        $productA = $this->makeProduct($companyA, 'SHARED-A');
+        $productB = $this->makeProduct($companyB, 'SHARED-B');
 
-        $saleB = $this->sale($companyB->id, 'INV-PRODUCT-B', 100);
+        $saleA = $this->sale($companyA->id, 'INV-PRODUCT-A', 100);
         SaleItem::create([
-            'sale_id' => $saleB->id,
-            'product_id' => $product->id,
-            'product_name' => $product->name,
+            'sale_id' => $saleA->id,
+            'product_id' => $productA->id,
+            'product_name' => $productA->name,
             'packaging_name' => 'Piece',
             'packaging_quantity' => 1,
             'base_unit_quantity' => 1,
@@ -48,12 +43,12 @@ class RecordAccessIsolationTest extends CompanyTestCase
             'total' => 100,
         ]);
 
-        $supplierB = $this->contact($companyB->id, 'supplier');
-        $purchaseB = $this->purchase($companyB->id, $supplierB->id, 'PUR-PRODUCT-B');
+        $supplierA = $this->contact($companyA->id, 'supplier');
+        $purchaseA = $this->purchase($companyA->id, $supplierA->id, 'PUR-PRODUCT-A');
         PurchaseBillItem::create([
-            'purchase_bill_id' => $purchaseB->id,
-            'product_id' => $product->id,
-            'product_name' => $product->name,
+            'purchase_bill_id' => $purchaseA->id,
+            'product_id' => $productA->id,
+            'product_name' => $productA->name,
             'base_unit_id' => 'piece',
             'base_unit_name' => 'Piece',
             'purchase_pack_name' => 'Piece',
@@ -63,12 +58,45 @@ class RecordAccessIsolationTest extends CompanyTestCase
             'total_cost' => 100,
         ]);
 
+        // Company B's history lives on company B's own product.
+        $saleB = $this->sale($companyB->id, 'INV-PRODUCT-B', 100);
+        SaleItem::create([
+            'sale_id' => $saleB->id,
+            'product_id' => $productB->id,
+            'product_name' => $productB->name,
+            'packaging_name' => 'Piece',
+            'packaging_quantity' => 1,
+            'base_unit_quantity' => 1,
+            'base_quantity' => 1,
+            'unit_price' => 100,
+            'total' => 100,
+        ]);
+
         $this->actingInCompany($user, $companyA)
-            ->get("/inventory/product/{$product->id}")
+            ->get("/inventory/product/{$productA->id}")
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->has('sales', 0)
-                ->has('purchases', 0));
+                ->has('sales', 1)
+                ->has('purchases', 1));
+
+        // Company B's product is not reachable from company A.
+        $this->actingInCompany($user, $companyA)
+            ->get("/inventory/product/{$productB->id}")
+            ->assertNotFound();
+    }
+
+    private function makeProduct($company, string $sku): Product
+    {
+        $product = Product::create([
+            'organization_id' => $company->organization_id,
+            'name' => "Product {$sku}",
+            'sku' => $sku,
+            'base_unit_id' => 'piece',
+            'stock_quantity' => 10,
+        ]);
+        $product->forceFill(['company_id' => $company->id])->save();
+
+        return $product;
     }
 
     public function test_cross_company_print_pdf_and_return_detail_are_rejected(): void

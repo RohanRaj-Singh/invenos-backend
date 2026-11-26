@@ -13,7 +13,7 @@ class PurchaseBill extends Model
 
     protected $fillable = [
         'company_id', 'invoice_ref', 'supplier_id', 'supplier_name', 'date',
-        'subtotal', 'discount', 'total_amount', 'amount_paid', 'outstanding_balance',
+        'subtotal', 'discount', 'total_amount', 'amount_paid', 'amount_tendered', 'change_amount', 'outstanding_balance',
         'return_total', 'return_status',
         'payment_status', 'status', 'notes', 'created_by',
         'delete_reason', 'deleted_by',
@@ -21,7 +21,8 @@ class PurchaseBill extends Model
     protected $casts = [
         'date' => 'date',
         'subtotal' => 'float', 'discount' => 'float', 'total_amount' => 'float',
-        'amount_paid' => 'float', 'outstanding_balance' => 'float',
+        'amount_paid' => 'float', 'amount_tendered' => 'float', 'change_amount' => 'float',
+        'outstanding_balance' => 'float',
         'return_total' => 'float',
     ];
     public function company() { return $this->belongsTo(Company::class); }

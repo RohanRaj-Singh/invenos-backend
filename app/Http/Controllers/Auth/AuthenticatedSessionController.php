@@ -40,10 +40,6 @@ class AuthenticatedSessionController extends Controller
 
     private function defaultDestination(\App\Models\User $user): string
     {
-        if ($user->isAdmin()) {
-            return route('platform.organizations.index', absolute: false);
-        }
-
         $companies = app(CompanyResolver::class)->accessibleCompanies($user);
 
         if ($companies->count() > 1) {
@@ -54,7 +50,8 @@ class AuthenticatedSessionController extends Controller
             return route('dashboard', absolute: false);
         }
 
-        if (app(OrganizationResolver::class)->adminOrganizations($user)->isNotEmpty()) {
+        if ($user->isAdmin()
+            || app(OrganizationResolver::class)->adminOrganizations($user)->isNotEmpty()) {
             return route('workspace.index', absolute: false);
         }
 

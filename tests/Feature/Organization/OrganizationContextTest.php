@@ -22,7 +22,7 @@ class OrganizationContextTest extends CompanyTestCase
             ->get('/organization/companies')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Organization/Companies')
+                ->component('Workspace/Index')
                 ->where('organization.id', $organization->id)
                 ->where('organizationAdmin', true)
                 ->where('company', null));
@@ -260,7 +260,7 @@ class OrganizationContextTest extends CompanyTestCase
             ->assertRedirect(route('company.no-company'));
     }
 
-    public function test_legacy_settings_companies_route_redirects_to_organization_scope(): void
+    public function test_legacy_settings_companies_route_redirects_to_the_workspace_hub(): void
     {
         $admin = $this->user('admin');
         $organization = $this->organization('ORG-A');
@@ -268,7 +268,7 @@ class OrganizationContextTest extends CompanyTestCase
 
         $this->actingAs($admin)
             ->get('/settings/companies')
-            ->assertRedirect(route('organization.companies.index'));
+            ->assertRedirect(route('workspace.index'));
     }
 
     public function test_organization_administration_is_not_available_to_anonymous_users(): void

@@ -42,10 +42,12 @@ class FoundationCompatibilityTest extends TestCase
     {
         $user = $this->user();
 
+        // A single-company user still goes straight into the ERP; only users
+        // who need to pick a company see the workspace hub.
         $this->post('/login', [
             'login' => $user->username,
             'password' => 'password',
-        ])->assertRedirect(route('platform.organizations.index'));
+        ])->assertRedirect(route('dashboard'));
 
         $this->assertAuthenticatedAs($user);
     }

@@ -22,7 +22,16 @@ export interface ProductFiltersProps {
   archived?: ArchivedFilter
   onArchivedChange?: (v: ArchivedFilter) => void
   categories?: CategoryItem[]
+  catalogMode?: boolean
 }
+
+const STOCK_STATUSES = [
+  { value: 'all', label: 'All' },
+  { value: 'in-stock', label: 'In Stock' },
+  { value: 'low-stock', label: 'Low Stock' },
+  { value: 'out-of-stock', label: 'Out of Stock' },
+  { value: 'not-tracked', label: 'Not Tracked' },
+]
 
 export default function ProductFilters({
   search,
@@ -36,15 +45,21 @@ export default function ProductFilters({
   archived = 'active',
   onArchivedChange,
   categories = [],
+  catalogMode = false,
 }: ProductFiltersProps) {
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   const hasFilters =
     !!search ||
     category !== 'all' ||
-    stockStatus !== 'all' ||
+    (!catalogMode && stockStatus !== 'all') ||
     completionStatus !== 'all' ||
     archived !== 'active'
+
+  const advancedCount =
+    (category !== 'all' ? 1 : 0) +
+    (archived !== 'active' ? 1 : 0) +
+    (completionStatus !== 'all' ? 1 : 0)
 
   const clearAll = () => {
     onSearchChange('')
@@ -56,185 +71,151 @@ export default function ProductFilters({
 
   return (
     <div className="space-y-3">
-      {/* Search row */}
-      <div className="flex items-center gap-3">
-        <div className="relative flex-1 max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Search products by name or SKU..."
-            value={search}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full h-10 pl-9 pr-3 rounded-xl border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 transition-colors"
-          />
-          {search && (
-            <button
-              onClick={() => onSearchChange('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              aria-label="Clear search"
-            >
-              <X className="size-3.5" />
-            </button>
-          )}
-        </div>
-        {/* Toggles the chip row below on small screens, where it is hidden by default. */}
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-1.5 shrink-0 md:hidden"
-          onClick={() => setMobileFiltersOpen((v) => !v)}
-          aria-expanded={mobileFiltersOpen}
-        >
-          <SlidersHorizontal className="size-3.5" />
-          Filters
-        </Button>
-      </div>
-
-      {/* Filter chips — always visible on desktop, behind the Filters button on mobile */}
-      <div className={cn('items-center gap-2 flex-wrap', mobileFiltersOpen ? 'flex' : 'hidden md:flex')}>
-        <CategoryChip
-          label="All Categories"
-          active={category === 'all'}
-          onClick={() => onCategoryChange('all')}
+      {/* Search */}
+      <div className="relative max-w-md">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+        <input
+          type="text"
+          placeholder="Search products by name, SKU, or barcode..."
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          className="w-full h-10 pl-9 pr-9 rounded-xl border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 transition-colors"
         />
-        {categories.map((cat) => (
-          <CategoryChip
-            key={cat.id}
-            label={cat.name}
-            active={category === String(cat.id)}
-            onClick={() => onCategoryChange(String(cat.id))}
-          />
-        ))}
-
-        <div className="w-px h-5 bg-border mx-1" />
-
-        <StockChip label="All" active={stockStatus === 'all'} onClick={() => onStockStatusChange('all')} />
-        <StockChip label="In Stock" active={stockStatus === 'in-stock'} onClick={() => onStockStatusChange('in-stock')} />
-        <StockChip label="Low Stock" active={stockStatus === 'low-stock'} onClick={() => onStockStatusChange('low-stock')} />
-        <StockChip label="Out of Stock" active={stockStatus === 'out-of-stock'} onClick={() => onStockStatusChange('out-of-stock')} />
-
-        {onCompletionStatusChange && (
-          <>
-            <div className="w-px h-5 bg-border mx-1" />
-            <StockChip label="All" active={completionStatus === 'all'} onClick={() => onCompletionStatusChange('all')} />
-            <StockChip label="Complete" active={completionStatus === 'complete'} onClick={() => onCompletionStatusChange('complete')} />
-            <StockChip label="Needs Attention" active={completionStatus === 'incomplete'} onClick={() => onCompletionStatusChange('incomplete')} />
-          </>
-        )}
-
-        {/* Archived products are hidden from the list by default — this is how you see them. */}
-        <div className="w-px h-5 bg-border mx-1" />
-        <StockChip label="Active" active={archived === 'active'} onClick={() => onArchivedChange?.('active')} />
-        <StockChip label="Archived" active={archived === 'archived'} onClick={() => onArchivedChange?.('archived')} />
-        <StockChip label="Active + Archived" active={archived === 'all'} onClick={() => onArchivedChange?.('all')} />
-
-        {hasFilters && (
+        {search && (
           <button
-            onClick={clearAll}
-            className="text-xs text-muted-foreground hover:text-foreground ml-2 underline underline-offset-2"
+            onClick={() => onSearchChange('')}
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            aria-label="Clear search"
           >
-            Clear all
+            <X className="size-3.5" />
           </button>
         )}
       </div>
 
-      {/* Quick chips (mobile) */}
-      <div className="flex md:hidden items-center gap-2 overflow-x-auto scrollbar-none pb-1">
-        <MobileFilterChip
-          label="All"
-          active={category === 'all' && stockStatus === 'all' && archived === 'active'}
-          onClick={() => {
-            onCategoryChange('all')
-            onStockStatusChange('all')
-            onArchivedChange?.('active')
-          }}
+      {/* Primary filters. Stock status is quantity; catalog mode hides it. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+        <FilterGroup
+          label="Stock"
+          options={STOCK_STATUSES}
+          value={stockStatus}
+          onChange={onStockStatusChange}
+          disabled={catalogMode}
         />
-        {categories.slice(0, 5).map((cat) => (
-          <MobileFilterChip
-            key={cat.id}
-            label={cat.name}
-            active={category === String(cat.id)}
-            onClick={() => onCategoryChange(String(cat.id))}
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="gap-1.5 shrink-0 sm:ml-auto"
+          onClick={() => setAdvancedOpen((value) => !value)}
+          aria-expanded={advancedOpen}
+        >
+          <SlidersHorizontal className="size-3.5" />
+          Advanced
+          {advancedCount > 0 && (
+            <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">
+              {advancedCount}
+            </span>
+          )}
+        </Button>
+      </div>
+
+      {/* Advanced filters: category, archive, completeness */}
+      {advancedOpen && (
+        <div className="flex flex-col gap-2 rounded-xl border border-border bg-muted/20 p-3 sm:flex-row sm:items-center sm:gap-4">
+          <FilterGroup
+            label="Category"
+            options={[
+              { value: 'all', label: 'All' },
+              ...categories.map((cat) => ({ value: String(cat.id), label: cat.name })),
+            ]}
+            value={category}
+            onChange={onCategoryChange}
+          />
+
+          {!catalogMode && (
+            <FilterGroup
+              label="Archive"
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'archived', label: 'Archived' },
+                { value: 'all', label: 'Both' },
+              ]}
+              value={archived}
+              onChange={(value) => onArchivedChange?.(value as ArchivedFilter)}
+            />
+          )}
+
+          {onCompletionStatusChange && (
+            <FilterGroup
+              label="Detail"
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'complete', label: 'Complete' },
+                { value: 'incomplete', label: 'Needs attention' },
+              ]}
+              value={completionStatus}
+              onChange={(value) => onCompletionStatusChange(value as 'all' | 'complete' | 'incomplete')}
+            />
+          )}
+        </div>
+      )}
+
+      {hasFilters && (
+        <button
+          onClick={clearAll}
+          className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2"
+        >
+          Clear all filters
+        </button>
+      )}
+    </div>
+  )
+}
+
+function FilterGroup({
+  label,
+  options,
+  value,
+  onChange,
+  disabled = false,
+}: {
+  label: string
+  options: { value: string; label: string }[]
+  value: string
+  onChange: (value: string) => void
+  disabled?: boolean
+}) {
+  if (disabled) return null
+
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {label}
+      </span>
+      <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+        {options.map((option) => (
+          <Chip
+            key={option.value}
+            label={option.label}
+            active={value === option.value}
+            onClick={() => onChange(option.value)}
           />
         ))}
-        <span className="w-px h-5 bg-border mx-1 shrink-0" />
-        <MobileFilterChip
-          label="Archived"
-          active={archived === 'archived'}
-          onClick={() => onArchivedChange?.('archived')}
-        />
       </div>
     </div>
   )
 }
 
-function CategoryChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string
-  active: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={cn(
-        'text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors whitespace-nowrap',
-        active
-          ? 'bg-primary text-primary-foreground border-primary'
-          : 'bg-background text-muted-foreground border-border hover:text-foreground hover:border-ring'
-      )}
-    >
-      {label}
-    </button>
-  )
-}
-
-function StockChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string
-  active: boolean
-  onClick: () => void
-}) {
+function Chip({ label, active, onClick }: { label: string; active: boolean; onClick: () => void }) {
   return (
     <button
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors whitespace-nowrap',
+        'shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
         active
-          ? 'bg-foreground text-background border-foreground'
-          : 'bg-background text-muted-foreground border-border hover:text-foreground'
-      )}
-    >
-      {label}
-    </button>
-  )
-}
-
-function MobileFilterChip({
-  label,
-  active,
-  onClick,
-}: {
-  label: string
-  active: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        'text-xs font-medium px-3 py-1.5 rounded-lg border whitespace-nowrap shrink-0',
-        active
-          ? 'bg-primary text-primary-foreground border-primary'
-          : 'bg-background text-muted-foreground border-border'
+          ? 'border-foreground bg-foreground text-background'
+          : 'border-border bg-background text-muted-foreground hover:text-foreground',
       )}
     >
       {label}

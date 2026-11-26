@@ -161,6 +161,8 @@ export default function PurchaseBillPage() {
   const searchInputRef = useRef<HTMLInputElement>(null)
 
   const { props: inertiaProps } = usePage()
+  const companySettings = (inertiaProps as any).companySettings || {}
+  const purchasePrefix = (companySettings.purchases?.purchase_prefix || 'PUR-').replace(/-+$/, '') || 'PUR'
   const rawProducts = (inertiaProps as any).products || []
   // Normalize backend snake_case → prototype camelCase.
   // Archived products can't be purchased — dropped here so `.find()` lookups miss them too.
@@ -391,10 +393,11 @@ export default function PurchaseBillPage() {
     if (cart.length === 0) { toast.error('Cart is empty'); return }
 
     const today = date
+    const invoiceRef = `${purchasePrefix}-${Date.now().toString().slice(-6)}`
     setSaving(true)
 
     router.post('/purchases', {
-      invoice_ref: `PUR-${Date.now().toString().slice(-6)}`,
+      invoice_ref: invoiceRef,
       supplier_id: supplier.id,
       date,
       items: cart.map((c) => ({
@@ -413,7 +416,7 @@ export default function PurchaseBillPage() {
       discount,
     }, {
       onSuccess: () => {
-        setReceiptRef(`PUR-${Date.now().toString().slice(-6)}`)
+        setReceiptRef(invoiceRef)
         setReceiptId(`pur-${Date.now()}`)
         setReceiptCount(cart.length)
         setShowReceipt(true)
@@ -433,7 +436,7 @@ export default function PurchaseBillPage() {
         setSaving(false)
       },
     })
-  }, [supplier, cart, subtotal, discount, paymentMethod, amountPaid, date, costOverrides])
+  }, [supplier, cart, subtotal, discount, paymentMethod, amountPaid, date, costOverrides, purchasePrefix])
 
   // ── Selling-unit yield breakdown per item ──
   const getSellingUnitBreakdown = useCallback((item: PurchaseItem) => {

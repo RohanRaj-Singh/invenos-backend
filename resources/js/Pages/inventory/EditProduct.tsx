@@ -7,6 +7,8 @@ export default function EditProductPage() {
   const { props } = usePage()
   const product = (props as any).product as Record<string, any> | null
   const categories = (props as any).categories || []
+  const catalogMode = (props as any).catalogMode === true
+  const basePath = (props as any).basePath as string | undefined
 
   if (!product) {
     return (
@@ -26,6 +28,8 @@ export default function EditProductPage() {
         mode="edit"
         categories={categories}
         product={product}
+        catalogMode={catalogMode}
+        basePath={basePath}
       />
     </div>
   )

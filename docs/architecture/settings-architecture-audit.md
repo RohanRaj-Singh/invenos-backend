@@ -1,11 +1,42 @@
 # Invenos Settings Architecture Audit
 
-**Status:** Original read-only audit; first implementation increment applied separately  
-**Date:** 2026-11-05  
+**Status:** Original read-only audit; ownership resolved and duplicate surfaces removed (2026-11-19)  
+**Date:** 2026-11-05 (audit), 2026-11-19 (ownership resolution)  
 **Scope:** Existing settings routes, pages, services, persistence, authorization, company isolation, previous Settings implementation, new company Settings boundary, and future ownership  
 **Primary evidence:** Current repository plus `git show 7ad87e9` for the pre-Workspace state
 
 > This report uses **verified** repository facts. Where behavior was not verified, it is marked **unverified**. No missing setting is presented as implemented.
+
+---
+
+## 0. Ownership resolution (2026-11-19)
+
+The ownership question raised in this audit is now decided, and the duplicate screens are removed.
+
+### Precedence
+
+| Layer | Store | Scope | Role |
+| --- | --- | --- | --- |
+| Company | `company_settings.company_id` | One row per company | **Authoritative.** Edited at `/company/settings` |
+| Installation | `settings` (single row) | Whole installation | **Fallback defaults only.** `CompanySettingService::defaults()` derives from it |
+
+Rules:
+
+- A company that has saved settings reads and writes only its own row.
+- A company that has never saved settings resolves values from the installation defaults. This is how new companies work today.
+- `sales.invoice_prefix` and `pos.*` are read from the company row (`CreateSaleRequest`, `SaleController`, `PurchaseController`).
+- `business.timezone` and `business.business_name` on the installation row are still read by `DateRangeResolver` and `RestoreService` respectively; they are infrastructure defaults, not company behaviour.
+- `backup` is installation-only. `CompanySettingService::defaults()` deliberately unsets it, so no company can own a backup configuration.
+
+### Removed from the workspace
+
+These were shown as if they were business settings but are not business-scoped:
+
+- `/settings` — now lists only **About System**. Business and Receipt tiles removed.
+- `/settings/business`, `/settings/receipt` — routes retained for support/CLI and login branding, no longer linked. `BrandingController` still serves login branding from `business`.
+- `/settings/backup` — **Backup & Restore removed from the UI entirely.** The `Backup` model has no company or organization column and the service dumps the whole database, so it is installation infrastructure. Route, controller and scheduler commands are untouched.
+- `/utilities/audit-log` — removed from workspace navigation; it duplicates the organization-scoped **Activity** page for the same `audit_logs` rows. Route kept because isolation tests rely on it being organization-scoped.
+- `/utilities/recycle-bin` — moved to the **company ERP** sidebar. Its contents (`Sale`, `PurchaseBill`, `Product`, `Contact`) are all `BelongsToCompany`, so it belongs to a company, not to the installation.
 
 ---
 
@@ -41,7 +72,19 @@ The first approved slice is now implemented:
 - Backup schedule settings now persist through `PUT /settings`.
 - Global Platform Settings remain unchanged and platform-only.
 
-Still deferred: POS/Inventory/Sales/Purchase settings migration, Account/Profile settings, BrandingController cleanup, Users/Permissions placeholder cleanup, and About System replacement.
+Still deferred: Account/Profile settings, BrandingController cleanup, Users/Permissions placeholder cleanup, and About System replacement.
+
+### Second implementation increment applied (2026-11-06)
+
+- Company Settings now includes **Point of sale**, **Stock**, **Sales numbering**, and **Purchase numbering**.
+- POS uses the company default payment method and hold-sales setting.
+- Sale invoice numbers use the company sale prefix server-side.
+- Purchase references use the company purchase prefix.
+- Stock negative-stock fallback now reads the active company setting; an explicit product override still wins.
+- The old platform-only POS, Inventory, Sales, and Purchase settings pages and navigation entries were removed because they only wrote browser-local values.
+- `resources/js/data/settings.ts` remains only for legacy formatting/dashboard consumers and is no longer the source for POS, stock, sales, or purchase company settings.
+
+Still deferred from the operational groups: server-generated purchase numbering, receipt size/auto-print consumers, low-stock threshold consumption, and company-specific display formatting.
 
 ---
 

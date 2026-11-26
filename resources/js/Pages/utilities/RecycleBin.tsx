@@ -108,7 +108,7 @@ export default function RecycleBinPage() {
       <div>
         <div className="flex items-center gap-2 text-muted-foreground mb-1">
           <Trash2 className="size-5" />
-          <span className="text-xs font-semibold uppercase tracking-wider">Utilities</span>
+          <span className="text-xs font-semibold uppercase tracking-wider">System</span>
         </div>
         <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Recycle Bin</h1>
         <p className="text-sm text-muted-foreground mt-1">

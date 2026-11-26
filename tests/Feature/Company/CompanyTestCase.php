@@ -123,4 +123,13 @@ abstract class CompanyTestCase extends TestCase
     {
         return $this->actingAs($user)->withSession(['active_company_id' => $company->id]);
     }
+
+    /** Assign an existing product to a company (products are company-owned). */
+    protected function adopt(Company $company, \App\Models\Product $product, bool $active = true): void
+    {
+        $product->forceFill([
+            'company_id' => $company->id,
+            'organization_id' => $company->organization_id,
+        ])->save();
+    }
 }

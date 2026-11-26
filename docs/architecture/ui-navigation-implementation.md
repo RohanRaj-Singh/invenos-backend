@@ -14,7 +14,7 @@ LOGIN
   │
   ├── WORKSPACE              /workspace
   │   ├── Company launcher
-  │   └── Organization administration
+  │   └── Business administration
   │
   ├── COMPANY ERP            /
   │   └── Operational modules only
@@ -26,6 +26,43 @@ LOGIN
 ```
 
 No separate deployment or application boundary was introduced. All three experiences reuse Laravel, Inertia, React, TypeScript, existing routes, and M1–M4 context/authorization.
+
+### One business workspace (2026-11-17)
+
+The Workspace is presented as a **single business** containing multiple companies. The organization the workspace is backed by is no longer surfaced as a switchable concept:
+
+- The header shows the business name and the label "Business"; there is no organization switcher.
+- `Workspace/Index` lists the user's companies plus "Create company"; there is no "choose a business group" branch.
+- Tabs are **Companies**, **Team**, **Activity**, with a **Shared Product Catalog** entry for catalog managers.
+- `/organization/select` and `/organization/switch` remain routed for the backend contract and existing tests, but no UI links to them.
+- Copy across Workspace and Organization pages uses "business", not "organization" or "business group".
+
+Registration remains invitation-only; no auto-provisioned workspace on signup. The tenant boundary is still `organizations`, and nothing about isolation changed.
+
+### Workspace scope integrity (2026-11-19)
+
+Every workspace entry now matches the data it actually reads. Surfaces that turned out to be installation-wide or company-scoped were removed or moved.
+
+| Entry | Data it reads | Scope | Status |
+| --- | --- | --- | --- |
+| Companies (cards, create, edit, access) | `organization->companies()` | Business | kept |
+| Team | `organization_user` for the active organization | Business | kept |
+| Business details | that one `organizations` row | Business | kept |
+| Activity | `audit_logs` where `organization_id` = active | Business | kept |
+| Products | `products` where `organization_id` = active | Business | kept |
+| Businesses (provision) | all `organizations` rows | Installation | kept, admin only |
+| System health | DB / storage / queue facts | Installation | kept, admin only |
+| Settings (`/settings`) | one global `settings` row | Installation | About System only |
+| Business / Receipt settings | same global row | Installation | unlinked |
+| Backup & Restore | whole-database dump, no company column | Installation | removed from UI |
+| Audit log (`/utilities/audit-log`) | same `audit_logs` rows as Activity | Business (duplicate) | unlinked |
+| Recycle bin | `Sale`/`PurchaseBill`/`Product` trashed rows | **Company** | moved to the company ERP sidebar |
+
+Consequences:
+
+- The workspace never presents company data as if it were business data.
+- Company-operational settings (receipt, POS, inventory, sales, purchases, invoice prefix) live only under `/company/settings`. The installation `settings` row is a fallback default source, documented in `settings-architecture-audit.md`.
+- Backup keeps working for support and the scheduler but is no longer a UI destination, because it cannot be company-scoped.
 
 ---
 
@@ -48,12 +85,14 @@ No separate deployment or application boundary was introduced. All three experie
 - Shared user menu.
 - Permanent Workspace navigation:
   - Home
+  - Shared Product Catalog (organization catalog managers only)
   - Manage Business Group (authorized current-group admins only)
 - Contextual Business Group tabs on `/organization/*`:
   - Businesses
   - People
   - Activity History
   - Group settings (the existing overview/profile page)
+- The Shared Product Catalog is an organization-scoped Workspace surface at `/workspace/catalog/products`. It does not require an active company and does not expose company inventory, stock movements, purchase costs, or Adjust Stock.
 - The Invitations page is reached contextually from People, not from the permanent navigation.
 - All admin navigation is shown only when the current organization role grants the required permission. `organizationAdmin` remains a compatibility fallback when the permission list is empty.
 - Horizontal, scrollable navigation on mobile.

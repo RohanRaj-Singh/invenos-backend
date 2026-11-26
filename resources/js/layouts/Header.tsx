@@ -22,11 +22,11 @@ const quickActions = [
 
 export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderProps) {
   const [actionsOpen, setActionsOpen] = useState(false)
-  const { user, can, canModule } = useAuth()
+  const { user, can, canModule, canManageCatalog } = useAuth()
 
   const visibleQuickActions = quickActions.filter((action) => {
     if (action.href === '/sales/pos') return can('sales', 'create')
-    if (action.href === '/inventory/add') return can('products', 'create')
+    if (action.href === '/inventory/add') return canManageCatalog
     if (action.href === '/clinic') return canModule('clinic')
     if (action.href === '/sales') return can('sales', 'view')
     return true

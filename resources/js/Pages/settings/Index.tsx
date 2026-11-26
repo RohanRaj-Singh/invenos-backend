@@ -1,16 +1,17 @@
 import { router } from '@inertiajs/react'
-import { Building2, ShoppingCart, Package, ShoppingBag, Receipt, Database, Info, Settings2 } from 'lucide-react'
+import { Info, ShieldCheck } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 
+/**
+ * Installation-level settings.
+ *
+ * Company-operational settings (receipt, POS, inventory, sales, purchases) live
+ * in the company ERP at /company/settings — they are per-company and must not be
+ * duplicated here. Backup and Restore remain available to platform staff but are
+ * not advertised in the UI because they operate on the whole installation.
+ */
 const SECTIONS = [
-  { id: 'business', label: 'Business Settings', desc: 'Business name, address, currency, and contact info', icon: Building2, href: '/settings/business', color: 'text-blue-600' },
-  { id: 'pos', label: 'POS Settings', desc: 'Default customer, payment method, receipt size, and scan options', icon: ShoppingCart, href: '/settings/pos', color: 'text-emerald-600' },
-  { id: 'inventory', label: 'Inventory Settings', desc: 'Stock thresholds, units, SKU generation, and valuation', icon: Package, href: '/settings/inventory', color: 'text-purple-600' },
-  { id: 'sales', label: 'Sales Settings', desc: 'Invoice prefix, tax, discount, and sale behaviour', icon: ShoppingBag, href: '/settings/sales', color: 'text-amber-600' },
-  { id: 'purchases', label: 'Purchase Settings', desc: 'Purchase prefix, cost price updates, supplier defaults', icon: ShoppingBag, href: '/settings/purchases', color: 'text-orange-600' },
-  { id: 'receipt', label: 'Receipt Settings', desc: 'Receipt header, footer, logo, and paper size', icon: Receipt, href: '/settings/receipt', color: 'text-rose-600' },
-  { id: 'backup', label: 'Backup & Restore', desc: 'Create and restore system backups', icon: Database, href: '/settings/backup', color: 'text-cyan-600' },
   { id: 'about', label: 'About System', desc: 'Version, tech stack, and system information', icon: Info, href: '/settings/about', color: 'text-slate-600' },
 ]
 
@@ -20,11 +21,16 @@ export default function SettingsDashboardPage() {
     <div className="p-4 sm:p-6 lg:p-8 max-w-4xl mx-auto space-y-5">
       <div className="flex items-start gap-3">
         <div className="size-10 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center shrink-0">
-          <Settings2 className="size-5 text-primary" />
+          <ShieldCheck className="size-5 text-primary" />
         </div>
         <div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Settings</h1>
-          <p className="text-sm text-muted-foreground mt-1">Configure your application preferences</p>
+          <div className="flex items-center gap-2 text-muted-foreground mb-1">
+            <span className="text-xs font-semibold uppercase tracking-wider">System</span>
+          </div>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">System</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Installation-wide information. Company settings live in each company's ERP.
+          </p>
         </div>
       </div>
 

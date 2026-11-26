@@ -1,6 +1,8 @@
 import type { StockStatus } from '@/types'
 import { usePermission } from '@/features/auth/PermissionGuard'
+import { useAuth } from '@/features/auth/AuthContext'
 import { router, usePage } from '@inertiajs/react'
+import { toast } from 'sonner'
 import { useState } from 'react'
 import {
   ArrowLeft,
@@ -54,11 +56,14 @@ interface BackendProduct {
 export default function ProductDetailsPage() {
   const { props, url } = usePage()
   const { product, movements, purchases, sales } = props as unknown as { product: BackendProduct | null; movements?: any[]; purchases?: any[]; sales?: any[] }
+  const catalogMode = (props as any).catalogMode === true
+  const catalogBasePath = (props as any).basePath || '/workspace/catalog/products'
   const id = url.split('/').pop() || ''
-  const authUser = (props as any).auth?.user ?? null
-  const isPlatformAdmin = authUser?.is_platform_admin === true
-  const canEditPermission = usePermission('products', 'edit')
-  const canDeletePermission = usePermission('products', 'delete')
+  const detailBasePath = catalogMode ? catalogBasePath : '/inventory/product'
+  const { canManageCatalog } = useAuth()
+  const canEditProducts = usePermission('products', 'edit')
+  const canManageProducts = catalogMode ? canManageCatalog : canEditProducts
+  const canAdjustStock = !catalogMode && usePermission('inventory', 'adjustStock')
   const [activeSection, setActiveSection] = useState('overview')
   const [showAdjust, setShowAdjust] = useState(false)
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -78,8 +83,8 @@ export default function ProductDetailsPage() {
   const isArchived = !!product?.archived_at
   const canArchive = lifecycle.can_archive !== false
   const canUnarchive = lifecycle.can_unarchive === true
-  const canManageProductLifecycle = isPlatformAdmin && canEditPermission
-  const canDeleteProduct = isPlatformAdmin && canDeletePermission
+  const canManageProductLifecycle = canManageProducts
+  const canDeleteProduct = canManageProducts
 
   const usageParts: string[] = []
   if (blocker?.sales) usageParts.push(`${blocker.sales} sale${blocker.sales === 1 ? '' : 's'}`)
@@ -115,7 +120,7 @@ export default function ProductDetailsPage() {
           <Package className="size-12 text-muted-foreground/30 mb-4" />
           <h2 className="text-lg font-semibold text-foreground mb-1">Product not found</h2>
           <p className="mb-4">The product you're looking for doesn't exist.</p>
-          <Button variant="outline" onClick={() => router.visit('/inventory')}>Back to Inventory</Button>
+          <Button variant="outline" onClick={() => router.visit(catalogMode ? catalogBasePath : '/inventory')}>Back to {catalogMode ? 'Catalog' : 'Inventory'}</Button>
         </div>
       </div>
     )
@@ -128,15 +133,15 @@ export default function ProductDetailsPage() {
       {/* Back + Actions */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
-          <Button variant="ghost" size="sm" onClick={() => router.visit('/inventory')} className="gap-1.5 mb-1 -ml-2">
+          <Button variant="ghost" size="sm" onClick={() => router.visit(catalogMode ? catalogBasePath : '/inventory')} className="gap-1.5 mb-1 -ml-2">
             <ArrowLeft className="size-3.5" />
-            Back to Inventory
+            {catalogMode ? 'Back to Catalog' : 'Back to Inventory'}
           </Button>
           <div className="flex flex-wrap items-center gap-2">
             <Package className="size-5 text-primary" />
             <h1 className="text-xl font-semibold tracking-tight">{product.name}</h1>
-            <StockBadge status={product.status as StockStatus} />
-            <CompletionBadge product={product as any} size="sm" />
+            {!catalogMode && <StockBadge status={product.status as StockStatus} />}
+            <CompletionBadge product={product as any} size="sm" detailBasePath={detailBasePath} />
             {isArchived && <ArchivedBadge />}
           </div>
           <p className="text-sm text-muted-foreground mt-1">
@@ -149,14 +154,18 @@ export default function ProductDetailsPage() {
 
         {/* Actions — only the ones that apply to this product's current state. */}
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setShowAdjust(true)} className="gap-1.5">
-            <Plus className="size-3.5" />
-            Adjust Stock
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => router.visit(`/inventory/product/${product.id}/edit`)} className="gap-1.5">
-            <PackagePlus className="size-3.5" />
-            Edit
-          </Button>
+          {canAdjustStock && (
+            <Button variant="outline" size="sm" onClick={() => setShowAdjust(true)} className="gap-1.5">
+              <Plus className="size-3.5" />
+              Adjust Stock
+            </Button>
+          )}
+          {canManageProducts && (
+            <Button variant="outline" size="sm" onClick={() => router.visit(`${detailBasePath}/${product.id}/edit`)} className="gap-1.5">
+              <PackagePlus className="size-3.5" />
+              Edit
+            </Button>
+          )}
           {canManageProductLifecycle && canArchive && (
             <Button variant="outline" size="sm" onClick={() => { setActionReason(''); setShowArchiveDialog(true) }} className="gap-1.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/20 border-amber-200 dark:border-amber-800">
               <Archive className="size-3.5" /> Archive
@@ -200,12 +209,12 @@ export default function ProductDetailsPage() {
 
       {/* Section tabs */}
       <div className="flex items-center gap-0.5 border-b border-border overflow-x-auto">
-        {[
+        {(catalogMode ? [{ id: 'overview', label: 'Overview', icon: Package }] : [
           { id: 'overview', label: 'Overview', icon: Package },
           { id: 'transactions', label: 'Stock Movements', icon: BarChart3 },
           { id: 'purchases', label: 'Purchase History', icon: ShoppingCart },
           { id: 'sales', label: 'Sales History', icon: ClipboardList },
-        ].map((tab) => {
+        ]).map((tab) => {
           const Icon = tab.icon
           return (
             <button
@@ -227,7 +236,7 @@ export default function ProductDetailsPage() {
 
       {/* Overview tab */}
       {activeSection === 'overview' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div className={cn('grid grid-cols-1 gap-5', catalogMode ? 'md:grid-cols-2' : 'md:grid-cols-3')}>
           {/* Basic info */}
           <Card>
             <CardHeader>
@@ -246,10 +255,12 @@ export default function ProductDetailsPage() {
                 <span className="text-muted-foreground">Track Inventory</span>
                 <span className="font-medium">{product.track_inventory ? 'Yes' : 'No'}</span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Status</span>
-                <StockBadge status={product.status as StockStatus} />
-              </div>
+              {!catalogMode && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Status</span>
+                  <StockBadge status={product.status as StockStatus} />
+                </div>
+              )}
               <div className="text-sm pt-2 border-t border-border">
                 <span className="text-muted-foreground block mb-1">Description</span>
                 <span className="font-medium">{product.description || 'No description'}</span>
@@ -258,6 +269,7 @@ export default function ProductDetailsPage() {
           </Card>
 
           {/* Stock info */}
+          {!catalogMode && (
           <Card>
             <CardHeader>
               <CardTitle className="text-sm">Stock</CardTitle>
@@ -283,6 +295,7 @@ export default function ProductDetailsPage() {
               </div>
             </CardContent>
           </Card>
+          )}
 
           {/* Pricing info */}
           <Card>
@@ -290,22 +303,26 @@ export default function ProductDetailsPage() {
               <CardTitle className="text-sm">Pricing</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Cost Price</span>
-                <span className="font-medium">{formatCurrency(costPrice || 0)}</span>
-              </div>
+              {!catalogMode && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Cost Price</span>
+                  <span className="font-medium">{formatCurrency(costPrice || 0)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Selling Price</span>
                 <span className="font-semibold text-emerald-600">{formatCurrency(sellingPrice || 0)}</span>
               </div>
-              <div className="flex justify-between text-sm pt-2 border-t border-border">
-                <span className="text-muted-foreground">Margin</span>
-                <span className="font-semibold">
-                  {costPrice > 0
-                    ? `${Math.round(((sellingPrice - costPrice) / costPrice) * 100)}%`
-                    : '—'}
-                </span>
-              </div>
+              {!catalogMode && (
+                <div className="flex justify-between text-sm pt-2 border-t border-border">
+                  <span className="text-muted-foreground">Margin</span>
+                  <span className="font-semibold">
+                    {costPrice > 0
+                      ? `${Math.round(((sellingPrice - costPrice) / costPrice) * 100)}%`
+                      : '—'}
+                  </span>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
@@ -396,14 +413,16 @@ export default function ProductDetailsPage() {
       )}
 
       {/* Adjust Stock Dialog */}
-      <AdjustStockDialog
-        open={showAdjust}
-        onOpenChange={setShowAdjust}
-        productId={product.id}
-        productName={product.name}
-        currentStock={product.stock_quantity}
-        stockUnit={unitName}
-      />
+      {!catalogMode && (
+        <AdjustStockDialog
+          open={showAdjust}
+          onOpenChange={setShowAdjust}
+          productId={product.id}
+          productName={product.name}
+          currentStock={product.stock_quantity}
+          stockUnit={unitName}
+        />
+      )}
 
       {/* ── Delete Product Dialog ── */}
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
@@ -413,10 +432,12 @@ export default function ProductDetailsPage() {
               <DialogHeader className="p-5 pb-0">
                 <DialogTitle className="text-base text-red-600 flex items-center gap-2">
                   <Trash2 className="size-4" />
-                  Delete Product
+                  {catalogMode ? 'Delete Template' : 'Delete Product'}
                 </DialogTitle>
                 <DialogDescription className="text-sm text-muted-foreground pt-1">
-                  This moves the product to the Recycle Bin, where you can restore it later. Products used in sales or purchases can't be deleted — archive those instead.
+                  {catalogMode
+                    ? 'This permanently removes the template. Products already imported from it are unaffected.'
+                    : "This moves the product to the Recycle Bin, where you can restore it later. Products used in sales or purchases can't be deleted — archive those instead."}
                 </DialogDescription>
               </DialogHeader>
               <div className="p-5 space-y-4">
@@ -444,13 +465,13 @@ export default function ProductDetailsPage() {
                   <Button variant="destructive" onClick={() => {
                     const reason = actionReason.trim() || 'No reason provided'
                     run({
-                      url: `/inventory/product/${product.id}`,
+                      url: `${detailBasePath}/${product.id}`,
                       method: 'delete',
                       data: { reason },
                       onDone: () => setShowDeleteDialog(false),
                     })
                   }} className="flex-1 gap-1.5" disabled={processing}>
-                    <Trash2 className="size-3.5" /> {processing ? 'Deleting...' : 'Delete Product'}
+                    <Trash2 className="size-3.5" /> {processing ? 'Deleting...' : catalogMode ? 'Delete Template' : 'Delete Product'}
                   </Button>
                 </div>
               </div>
@@ -498,10 +519,12 @@ export default function ProductDetailsPage() {
           <DialogHeader className="p-5 pb-0">
             <DialogTitle className="text-base text-amber-600 flex items-center gap-2">
               <Archive className="size-4" />
-              Archive Product
+              {catalogMode ? 'Retire Template' : 'Archive Product'}
             </DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground pt-1">
-              Archiving hides the product from sales, purchases and reports while keeping its history intact. It can be unarchived at any time.
+              {catalogMode
+                ? 'Retiring hides the template from the import picker. Existing imported products keep working.'
+                : 'Archiving hides the product from sales, purchases and reports while keeping its history intact. It can be unarchived at any time.'}
             </DialogDescription>
           </DialogHeader>
           <div className="p-5 space-y-4">
@@ -535,13 +558,13 @@ export default function ProductDetailsPage() {
               <Button variant="outline" onClick={() => {
                 const reason = actionReason.trim() || 'No reason provided'
                 run({
-                  url: `/inventory/product/${product.id}/archive`,
+                  url: `${detailBasePath}/${product.id}/archive`,
                   method: 'post',
                   data: { reason },
                   onDone: () => setShowArchiveDialog(false),
                 })
               }} className="flex-1 gap-1.5 border-amber-200 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:hover:bg-amber-950/20" disabled={processing}>
-                <Archive className="size-3.5" /> {processing ? 'Archiving...' : 'Archive Product'}
+                <Archive className="size-3.5" /> {processing ? 'Saving...' : catalogMode ? 'Retire Template' : 'Archive Product'}
               </Button>
             </div>
           </div>
@@ -554,10 +577,12 @@ export default function ProductDetailsPage() {
           <DialogHeader className="p-5 pb-0">
             <DialogTitle className="text-base text-emerald-600 flex items-center gap-2">
               <ArchiveRestore className="size-4" />
-              Unarchive Product
+              {catalogMode ? 'Restore Template' : 'Unarchive Product'}
             </DialogTitle>
             <DialogDescription className="text-sm text-muted-foreground pt-1">
-              This makes the product available again for sales, purchases and reports.
+              {catalogMode
+                ? 'This makes the template available in the import picker again.'
+                : 'This makes the product available again for sales, purchases and reports.'}
             </DialogDescription>
           </DialogHeader>
           <div className="p-5 space-y-4">
@@ -585,13 +610,13 @@ export default function ProductDetailsPage() {
               <Button onClick={() => {
                 const reason = actionReason.trim() || 'No reason provided'
                 run({
-                  url: `/inventory/product/${product.id}/unarchive`,
+                  url: `${detailBasePath}/${product.id}/unarchive`,
                   method: 'post',
                   data: { reason },
                   onDone: () => setShowUnarchiveDialog(false),
                 })
               }} className="flex-1 gap-1.5" disabled={processing}>
-                <ArchiveRestore className="size-3.5" /> {processing ? 'Unarchiving...' : 'Unarchive Product'}
+                <ArchiveRestore className="size-3.5" /> {processing ? 'Saving...' : catalogMode ? 'Restore Template' : 'Unarchive Product'}
               </Button>
             </div>
           </div>

@@ -125,7 +125,7 @@ export default function OrganizationMembersPage(props: MembersProps) {
           <div>
             <h2 className="text-base font-semibold">Transfer ownership</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              The new owner receives full authority for this business group. You will remain a group admin.
+              The new owner receives full authority for this business. You will remain a business admin.
             </p>
           </div>
 

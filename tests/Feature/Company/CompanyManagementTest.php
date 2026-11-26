@@ -20,7 +20,7 @@ class CompanyManagementTest extends CompanyTestCase
             ->get('/organization/companies')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->component('Organization/Companies')
+                ->component('Workspace/Index')
                 ->where('organization.id', $organization->id)
                 ->has('managedCompanies', 1)
                 ->where('managedCompanies.0.id', $company->id)

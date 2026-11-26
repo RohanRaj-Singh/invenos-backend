@@ -12,6 +12,7 @@ use App\Models\Contact;
 use App\Models\FinancialTransaction;
 use App\Models\Product;
 use App\Models\Sale;
+use App\Models\SellingUnit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -41,6 +42,15 @@ class CashLedgerTest extends TestCase
         $this->supplier = Contact::create([
             'name' => 'Supplier Co', 'phone' => '0300-0000002', 'roles' => ['supplier'],
             'type' => 'person', 'opening_balance' => 0, 'current_balance' => 0,
+        ]);
+
+        SellingUnit::create([
+            'product_id' => $this->product->id,
+            'name' => 'Capsule',
+            'unit_id' => 'capsule',
+            'quantity' => 1,
+            'sale_price' => 100,
+            'is_default' => true,
         ]);
     }
 

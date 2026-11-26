@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Products;
 
+use App\Domains\Authorization\AuthorizationService;
+use App\Domains\Company\Services\CompanyScope;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -9,7 +11,15 @@ class CreateProductRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $user = $this->user();
+
+        if ($user === null) {
+            return false;
+        }
+
+        $auth = app(AuthorizationService::class);
+
+        return $auth->catalogAllows($user) || $auth->currentCompanyAllows($user, 'products.edit');
     }
 
     public function rules(): array
@@ -19,7 +29,9 @@ class CreateProductRequest extends FormRequest
             'sku' => 'required|string|max:100',
             'barcode' => [
                 'nullable', 'string', 'max:100',
-                Rule::unique('products', 'barcode')->whereNull('deleted_at'),
+                Rule::unique('products', 'barcode')
+                    ->whereNull('deleted_at')
+                    ->where('company_id', app(CompanyScope::class)->id()),
             ],
             'category_id' => 'nullable|integer|exists:product_categories,id',
             'description' => 'nullable|string|max:2000',

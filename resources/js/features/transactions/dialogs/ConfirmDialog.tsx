@@ -26,6 +26,7 @@ interface ConfirmDialogProps {
   title?: string
   actionLabel?: string
   onConfirm: () => void
+  processing?: boolean
 }
 
 export function ConfirmTransactionDialog({
@@ -43,8 +44,9 @@ export function ConfirmTransactionDialog({
   title = 'Confirm Sale',
   actionLabel = 'Confirm Sale',
   onConfirm,
+  processing = false,
 }: ConfirmDialogProps) {
-  const paid = parseFloat(amountPaid) || grandTotal
+  const paid = amountPaid.trim() === '' ? grandTotal : Math.max(0, parseFloat(amountPaid) || 0)
   const change = paid > grandTotal ? paid - grandTotal : 0
   const outstanding = grandTotal - Math.min(paid, grandTotal)
 
@@ -123,8 +125,8 @@ export function ConfirmTransactionDialog({
             <Button variant="outline" className="flex-1 h-10" onClick={() => onOpenChange(false)}>
               Back
             </Button>
-            <Button className="flex-1 h-10 gap-1.5 shadow-sm" onClick={() => { onOpenChange(false); onConfirm() }}>
-              <CheckCircle2 className="size-4" /> {actionLabel}
+            <Button className="flex-1 h-10 gap-1.5 shadow-sm" disabled={processing} onClick={() => { onOpenChange(false); onConfirm() }}>
+              <CheckCircle2 className="size-4" /> {processing ? 'Processing...' : actionLabel}
             </Button>
           </div>
         </div>

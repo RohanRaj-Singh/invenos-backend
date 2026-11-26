@@ -1,129 +1,593 @@
-import { router, usePage } from '@inertiajs/react'
-import { ArrowRight, Building2, Plus } from 'lucide-react'
-import { clearCompanyScopedClientState } from '@/features/company/client-state'
+import { useMemo, useState } from 'react'
+import { Head, router, useForm, usePage } from '@inertiajs/react'
+import {
+    Activity,
+    ArrowRight,
+    Building2,
+    Check,
+    Package,
+    Pencil,
+    Plus,
+    Settings2,
+    ShieldCheck,
+    UserCog,
+    Users,
+    X,
+} from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { clearCompanyScopedClientState } from '@/features/company/client-state'
 import type { PageProps } from '@/types'
 
-export default function WorkspaceIndexPage() {
-    const { props } = usePage()
-    const page = props as unknown as PageProps
-    const organization = page.organization
-    const organizations = page.organizations ?? []
-    const companies = page.companies ?? []
-    const organizationPermissions = page.organizationPermissions ?? []
-    const adminOrganizations = organizations.filter((candidate) => candidate.is_admin)
-    const canCreateCompany = Boolean(
-        organization
-        && (organizationPermissions.includes('organization.companies.create')
-            || (page.organizationAdmin && organizationPermissions.length === 0)),
-    )
-    const canChooseBusinessGroup = !page.organizationAdmin && adminOrganizations.length > 0
-    const businesses = organization
-        ? companies.filter((company) => company.organization.id === organization.id)
-        : companies
-    const showBusinessGroupName = !organization && organizations.length > 1
+interface CompanyMember {
+    id: number
+    name: string
+    username: string
+    role: string
+}
 
-    const openBusiness = (companyId: number) => {
+interface ManagedCompany {
+    id: number
+    name: string
+    code: string
+    legal_name: string | null
+    status: 'active' | 'inactive'
+    is_member: boolean
+    is_current: boolean
+    members: CompanyMember[]
+}
+
+interface UserOption {
+    id: number
+    name: string
+    username: string
+    role: string
+    active: boolean
+}
+
+interface RoleOption {
+    value: string
+    label: string
+}
+
+interface HubProps {
+    organization: { id: number; name: string; code: string } | null
+    managedCompanies: ManagedCompany[]
+    users: UserOption[]
+    roles: RoleOption[]
+    currentCompanyId: number | null
+    canCreateCompany: boolean
+    canManageCompanyAccess: boolean
+    canUseSystem: boolean
+}
+
+interface MemberSelection {
+    user_id: number
+    role: string
+}
+
+const roleLabel = (value: string) => {
+    if (value === 'admin') return 'Administrator'
+    if (value === 'manager') return 'Manager'
+    if (value === 'cashier') return 'Cashier'
+
+    return value
+}
+
+export default function WorkspaceHubPage() {
+    const { props } = usePage()
+    const page = props as unknown as PageProps & HubProps
+
+    const [editing, setEditing] = useState<ManagedCompany | null>(null)
+    const [showCompanyForm, setShowCompanyForm] = useState(false)
+    const [accessCompany, setAccessCompany] = useState<ManagedCompany | null>(null)
+
+    const companyForm = useForm<{
+        name: string
+        code: string
+        legal_name: string
+        status: 'active' | 'inactive'
+    }>({ name: '', code: '', legal_name: '', status: 'active' })
+
+    const memberForm = useForm<{ members: MemberSelection[] }>({ members: [] })
+
+    const companies = page.managedCompanies ?? []
+    const currentCompany = companies.find((company) => company.id === page.currentCompanyId) ?? null
+
+    const selectedRoles = useMemo(
+        () => new Map(memberForm.data.members.map((member) => [member.user_id, member.role])),
+        [memberForm.data.members],
+    )
+
+    const isPlatformAdmin = page.canUseSystem === true
+
+    const openCompany = (companyId: number) => {
         clearCompanyScopedClientState()
         router.post('/company/switch', { company_id: companyId })
     }
 
-    const initials = (name: string) =>
-        name
-            .split(/\s+/)
-            .filter(Boolean)
-            .slice(0, 2)
-            .map((part) => part[0]?.toUpperCase())
-            .join('')
+    const startCreate = () => {
+        setEditing(null)
+        companyForm.setData({ name: '', code: '', legal_name: '', status: 'active' })
+        companyForm.clearErrors()
+        setShowCompanyForm(true)
+    }
+
+    const startEdit = (company: ManagedCompany) => {
+        setEditing(company)
+        companyForm.setData({
+            name: company.name,
+            code: company.code,
+            legal_name: company.legal_name ?? '',
+            status: company.status,
+        })
+        companyForm.clearErrors()
+        setShowCompanyForm(true)
+    }
+
+    const closeCompanyForm = () => {
+        setEditing(null)
+        setShowCompanyForm(false)
+        companyForm.clearErrors()
+    }
+
+    const submitCompany = (event: React.FormEvent) => {
+        event.preventDefault()
+
+        if (editing) {
+            companyForm.put(`/organization/companies/${editing.id}`, {
+                preserveScroll: true,
+                onSuccess: closeCompanyForm,
+            })
+            return
+        }
+
+        companyForm.post('/organization/companies', {
+            preserveScroll: true,
+            onSuccess: closeCompanyForm,
+        })
+    }
+
+    const openAccess = (company: ManagedCompany) => {
+        setAccessCompany(company)
+        memberForm.setData({
+            members: company.members.map((member) => ({ user_id: member.id, role: member.role })),
+        })
+        memberForm.clearErrors()
+    }
+
+    const toggleMember = (userId: number) => {
+        const existing = memberForm.data.members.find((member) => member.user_id === userId)
+
+        memberForm.setData(
+            'members',
+            existing
+                ? memberForm.data.members.filter((member) => member.user_id !== userId)
+                : [...memberForm.data.members, { user_id: userId, role: 'cashier' }],
+        )
+    }
+
+    const setMemberRole = (userId: number, role: string) => {
+        memberForm.setData(
+            'members',
+            memberForm.data.members.map((member) =>
+                member.user_id === userId ? { ...member, role } : member,
+            ),
+        )
+    }
+
+    const submitAccess = (event: React.FormEvent) => {
+        event.preventDefault()
+        if (!accessCompany) return
+
+        memberForm.post(`/organization/companies/${accessCompany.id}/members`, {
+            preserveScroll: true,
+            onSuccess: () => setAccessCompany(null),
+        })
+    }
 
     return (
-        <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
-            <div className="flex items-start gap-3">
-                <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10">
-                    <Building2 className="size-5 text-primary" />
-                </div>
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight">Welcome to Invenos</h1>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        Choose a business to get started.
-                    </p>
-                </div>
-            </div>
-
-            {businesses.length === 0 ? (
-                <Card>
-                    <CardContent className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-                        <div className="flex size-11 items-center justify-center rounded-xl bg-muted">
-                            <Building2 className="size-5 text-muted-foreground" />
+        <>
+            <Head title="Workspace" />
+            <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+                            <Building2 className="size-5 text-primary" />
                         </div>
+                        <div>
+                            <h1 className="text-2xl font-semibold tracking-tight">
+                                {page.organization?.name ?? 'Your business'}
+                            </h1>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                                {companies.length === 0
+                                    ? 'No companies yet.'
+                                    : `${companies.length} ${companies.length === 1 ? 'company' : 'companies'}`}
+                                {currentCompany ? ` · working in ${currentCompany.name}` : ''}
+                            </p>
+                        </div>
+                    </div>
 
-                        {canCreateCompany ? (
-                            <>
-                                <div className="space-y-1">
-                                    <h2 className="text-sm font-semibold">No businesses yet</h2>
-                                    <p className="max-w-md text-sm text-muted-foreground">
-                                        Add your first business to start using Invenos.
-                                    </p>
-                                </div>
-                                <Button className="gap-2" onClick={() => router.visit('/organization/companies')}>
-                                    <Plus className="size-4" />
-                                    Create business
-                                </Button>
-                            </>
-                        ) : canChooseBusinessGroup ? (
-                            <>
-                                <div className="space-y-1">
-                                    <h2 className="text-sm font-semibold">Choose a business group</h2>
-                                    <p className="max-w-md text-sm text-muted-foreground">
-                                        Select a business group to create or manage its businesses.
-                                    </p>
-                                </div>
-                                <Button onClick={() => router.visit('/organization/select')}>
-                                    Choose business group
-                                </Button>
-                            </>
-                        ) : (
-                            <div className="space-y-1">
-                                <h2 className="text-sm font-semibold">No business access yet</h2>
-                                <p className="max-w-md text-sm text-muted-foreground">
-                                    Ask your business administrator to give you access to a business.
-                                </p>
+                    {page.canCreateCompany && (
+                        <Button className="gap-2" onClick={startCreate}>
+                            <Plus className="size-4" />
+                            New company
+                        </Button>
+                    )}
+                </div>
+
+                {companies.length === 0 ? (
+                    <Card>
+                        <CardContent className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+                            <div className="flex size-11 items-center justify-center rounded-xl bg-muted">
+                                <Building2 className="size-5 text-muted-foreground" />
                             </div>
-                        )}
-                    </CardContent>
-                </Card>
-            ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {businesses.map((business) => (
-                        <Card key={business.id}>
-                            <CardContent className="flex flex-col gap-4 p-4">
-                                <div className="flex min-w-0 items-center gap-3">
-                                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-semibold text-primary">
-                                        {initials(business.name)}
+
+                            {page.canCreateCompany ? (
+                                <>
+                                    <div className="space-y-1">
+                                        <h2 className="text-sm font-semibold">No companies yet</h2>
+                                        <p className="max-w-md text-sm text-muted-foreground">
+                                            Add your first company to start using Invenos.
+                                        </p>
                                     </div>
+                                    <Button className="gap-2" onClick={startCreate}>
+                                        <Plus className="size-4" />
+                                        Create company
+                                    </Button>
+                                </>
+                            ) : (
+                                <div className="space-y-1">
+                                    <h2 className="text-sm font-semibold">No company access yet</h2>
+                                    <p className="max-w-md text-sm text-muted-foreground">
+                                        Ask your business administrator to give you access to a company.
+                                    </p>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                ) : (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {companies.map((company) => (
+                            <Card key={company.id} size="sm">
+                                <CardContent className="flex h-full flex-col gap-4 p-4">
                                     <div className="min-w-0">
-                                        <h2 className="truncate text-sm font-semibold">{business.name}</h2>
-                                        {showBusinessGroupName && (
-                                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                                {business.organization.name}
-                                            </p>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <h2 className="truncate text-sm font-semibold">{company.name}</h2>
+                                            {company.is_current && (
+                                                <Badge variant="outline" className="text-[10px]">
+                                                    <Check className="mr-0.5 size-3" /> Current
+                                                </Badge>
+                                            )}
+                                            {company.status === 'inactive' && (
+                                                <Badge variant="outline" className="border-amber-200 text-[10px] text-amber-700">
+                                                    Inactive
+                                                </Badge>
+                                            )}
+                                        </div>
+                                        <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                            {company.code}
+                                            {company.legal_name ? ` · ${company.legal_name}` : ''}
+                                        </p>
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            {company.members.length}{' '}
+                                            {company.members.length === 1 ? 'person' : 'people'} with access
+                                        </p>
+                                    </div>
+
+                                    <div className="mt-auto flex flex-wrap items-center gap-2">
+                                        <Button
+                                            size="sm"
+                                            className="gap-1.5"
+                                            onClick={() => openCompany(company.id)}
+                                            disabled={!company.is_member}
+                                        >
+                                            {company.is_current ? 'Continue' : 'Open'}
+                                            <ArrowRight className="size-3.5" />
+                                        </Button>
+
+                                        {page.canManageCompanyAccess && (
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                className="gap-1.5"
+                                                onClick={() => openAccess(company)}
+                                            >
+                                                <UserCog className="size-3.5" />
+                                                Access
+                                            </Button>
+                                        )}
+
+                                        {page.canCreateCompany && (
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="gap-1.5"
+                                                onClick={() => startEdit(company)}
+                                            >
+                                                <Pencil className="size-3.5" />
+                                                Edit
+                                            </Button>
                                         )}
                                     </div>
-                                </div>
 
-                                <Button
-                                    className="w-full gap-2"
-                                    onClick={() => openBusiness(business.id)}
+                                    {company.members.length > 0 && (
+                                        <div className="flex flex-wrap gap-1">
+                                            {company.members.slice(0, 4).map((member) => (
+                                                <Badge key={member.id} variant="secondary" className="text-[10px]">
+                                                    {member.name}
+                                                </Badge>
+                                            ))}
+                                            {company.members.length > 4 && (
+                                                <Badge variant="secondary" className="text-[10px]">
+                                                    +{company.members.length - 4}
+                                                </Badge>
+                                            )}
+                                        </div>
+                                    )}
+                                </CardContent>
+                            </Card>
+                        ))}
+                    </div>
+                )}
+
+                <section className="space-y-2">
+                    <h2 className="text-sm font-semibold">Manage</h2>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                        {page.organizationAdmin && (
+                            <HubLink
+                                icon={<Users className="size-4" />}
+                                label="Team"
+                                description="People and access"
+                                href="/organization/members"
+                            />
+                        )}
+                        {page.catalogManage && (
+                            <HubLink
+                                icon={<Package className="size-4" />}
+                                label="Products"
+                                description="Shared catalog"
+                                href="/workspace/catalog/products"
+                            />
+                        )}
+                        {page.organizationAdmin && (
+                            <HubLink
+                                icon={<Activity className="size-4" />}
+                                label="Activity"
+                                description="Recent changes"
+                                href="/organization/audit"
+                            />
+                        )}
+                        {page.organizationAdmin && (
+                            <HubLink
+                                icon={<Settings2 className="size-4" />}
+                                label="Business details"
+                                description="Name, currency, contact"
+                                href="/organization"
+                            />
+                        )}
+                    </div>
+                </section>
+
+                {/* Installation-level tools only. Company-scoped things like the
+                    recycle bin and receipt settings live in the company ERP. */}
+                {isPlatformAdmin && (
+                    <section className="space-y-2">
+                        <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+                            <ShieldCheck className="size-3.5 text-muted-foreground" />
+                            System
+                        </h2>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            <HubLink icon={<Building2 className="size-4" />} label="Businesses" description="Provision businesses" href="/platform/organizations" />
+                            <HubLink icon={<Activity className="size-4" />} label="System health" description="Runtime status" href="/utilities/system-health" />
+                        </div>
+                    </section>
+                )}
+            </div>
+
+            <Dialog open={showCompanyForm} onOpenChange={(open) => { if (!open) closeCompanyForm() }}>
+                <DialogContent className="sm:max-w-lg">
+                    <form onSubmit={submitCompany} className="space-y-4 p-1">
+                        <div>
+                            <h2 className="text-base font-semibold">
+                                {editing ? 'Edit company' : 'New company'}
+                            </h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                {editing
+                                    ? 'Update this company’s details.'
+                                    : 'Create a company and become its first administrator.'}
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <Field label="Name" htmlFor="company-name" error={companyForm.errors.name}>
+                                <Input
+                                    id="company-name"
+                                    value={companyForm.data.name}
+                                    onChange={(event) => companyForm.setData('name', event.target.value)}
+                                    placeholder="e.g. Lahore Retail"
+                                />
+                            </Field>
+
+                            <Field label="Short code" htmlFor="company-code" error={companyForm.errors.code}>
+                                <Input
+                                    id="company-code"
+                                    value={companyForm.data.code}
+                                    onChange={(event) => companyForm.setData('code', event.target.value.toUpperCase())}
+                                    placeholder="e.g. LHR"
+                                    className="font-mono"
+                                />
+                            </Field>
+
+                            <Field label="Legal name (optional)" htmlFor="company-legal-name" error={companyForm.errors.legal_name}>
+                                <Input
+                                    id="company-legal-name"
+                                    value={companyForm.data.legal_name}
+                                    onChange={(event) => companyForm.setData('legal_name', event.target.value)}
+                                    placeholder="Registered legal name"
+                                />
+                            </Field>
+
+                            <Field label="Status" htmlFor="company-status" error={companyForm.errors.status}>
+                                <select
+                                    id="company-status"
+                                    value={companyForm.data.status}
+                                    onChange={(event) => companyForm.setData('status', event.target.value as 'active' | 'inactive')}
+                                    className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring"
                                 >
-                                    Open business
-                                    <ArrowRight className="size-4" />
+                                    <option value="active">Active</option>
+                                    <option value="inactive">Inactive</option>
+                                </select>
+                            </Field>
+                        </div>
+
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={closeCompanyForm}>
+                                <X className="size-4" /> Cancel
+                            </Button>
+                            <Button type="submit" disabled={companyForm.processing}>
+                                {editing ? <Pencil className="size-4" /> : <Plus className="size-4" />}
+                                {editing ? 'Save changes' : 'Create company'}
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={accessCompany !== null} onOpenChange={(open) => { if (!open) setAccessCompany(null) }}>
+                <DialogContent className="sm:max-w-lg">
+                    {accessCompany && (
+                        <form onSubmit={submitAccess} className="space-y-4 p-1">
+                            <div>
+                                <h2 className="text-base font-semibold">
+                                    Who can access {accessCompany.name}
+                                </h2>
+                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                    Choose who can use this company and what they can do.
+                                </p>
+                            </div>
+
+                            <div className="max-h-[22rem] divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                                {page.users.length === 0 && (
+                                    <p className="p-4 text-xs text-muted-foreground">
+                                        Invite people to the business first, then give them company access.
+                                    </p>
+                                )}
+
+                                {page.users.map((user) => {
+                                    const selectedRole = selectedRoles.get(user.id)
+
+                                    return (
+                                        <div key={user.id} className="flex items-center gap-3 p-3">
+                                            <label className="flex min-w-0 flex-1 items-center gap-3">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selectedRole !== undefined}
+                                                    onChange={() => toggleMember(user.id)}
+                                                    className="size-4 rounded border-input accent-primary"
+                                                />
+                                                <span className="min-w-0">
+                                                    <span className="block truncate text-sm font-medium">{user.name}</span>
+                                                    <span className="block truncate text-xs text-muted-foreground">
+                                                        @{user.username}
+                                                        {!user.active && ' · inactive'}
+                                                    </span>
+                                                </span>
+                                            </label>
+
+                                            <select
+                                                value={selectedRole ?? 'cashier'}
+                                                onChange={(event) => setMemberRole(user.id, event.target.value)}
+                                                disabled={selectedRole === undefined}
+                                                aria-label={`Role for ${user.name}`}
+                                                className="h-8 w-28 shrink-0 rounded-lg border border-input bg-background px-2 text-xs outline-none focus:border-ring disabled:opacity-40"
+                                            >
+                                                {page.roles.map((role) => (
+                                                    <option key={role.value} value={role.value}>
+                                                        {roleLabel(role.value)}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+
+                            {memberForm.errors.members && (
+                                <p className="text-xs text-red-500">{memberForm.errors.members}</p>
+                            )}
+
+                            <p className="text-xs text-muted-foreground">
+                                Each company needs at least one administrator.
+                            </p>
+
+                            <div className="flex justify-end gap-2">
+                                <Button type="button" variant="outline" onClick={() => setAccessCompany(null)}>
+                                    Cancel
                                 </Button>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            )}
+                                <Button type="submit" disabled={memberForm.processing}>
+                                    Save access
+                                </Button>
+                            </div>
+                        </form>
+                    )}
+                </DialogContent>
+            </Dialog>
+        </>
+    )
+}
+
+function HubLink({
+    icon,
+    label,
+    description,
+    href,
+}: {
+    icon: React.ReactNode
+    label: string
+    description: string
+    href: string
+}) {
+    return (
+        <button
+            type="button"
+            onClick={() => router.visit(href)}
+            className="flex w-full items-center gap-3 rounded-xl border border-border bg-card p-3 text-left transition-colors hover:border-ring hover:bg-muted/40"
+        >
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                {icon}
+            </span>
+            <span className="min-w-0">
+                <span className="block truncate text-xs font-medium">{label}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{description}</span>
+            </span>
+        </button>
+    )
+}
+
+function Field({
+    label,
+    htmlFor,
+    error,
+    children,
+}: {
+    label: string
+    htmlFor: string
+    error?: string
+    children: React.ReactNode
+}) {
+    return (
+        <div>
+            <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-medium">
+                {label}
+            </label>
+            {children}
+            {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
         </div>
     )
 }

@@ -20,7 +20,7 @@ class ProductService
         private readonly ProductUnitService $productUnitService,
     ) {}
 
-    public function search(string $query = '', ?int $categoryId = null, int $perPage = 25): LengthAwarePaginator
+    public function search(string $query = '', ?int $categoryId = null, int $perPage = 25, bool $activeCompanyOnly = false): LengthAwarePaginator
     {
         $q = Product::query()->select('products.*');
         $companyStock = app(CompanyStockService::class);
@@ -96,11 +96,8 @@ class ProductService
 
                 // Derive selling units from packaging structure
                 $this->derivationEngine->derive($product->id);
-            }
-
-            // 5. Handle explicit selling units (legacy behaviour, for products
-            //    without packaging or additional custom units)
-            if (!empty($data->sellingUnits)) {
+                $this->syncPackagingSellingUnits($product->id, $data->sellingUnits);
+            } elseif (!empty($data->sellingUnits)) {
                 foreach ($data->sellingUnits as $unit) {
                     $product->sellingUnits()->create([
                         'name' => $unit['name'],
@@ -131,9 +128,9 @@ class ProductService
         });
     }
 
-    public function update(int $id, array $data): Product
+    public function update(int $id, array $data, bool $recalculateStatus = true): Product
     {
-        return DB::transaction(function () use ($id, $data) {
+        return DB::transaction(function () use ($id, $data, $recalculateStatus) {
             $product = Product::withArchived()->findOrFail($id);
 
             if (app(\App\Domains\Company\Services\CompanyScope::class)->id() !== null) {
@@ -169,20 +166,24 @@ class ProductService
             // duplicating/overwriting derived units. Custom (non-packaged)
             // products fall through and keep their explicit units in sync.
             $packagingProvided = array_key_exists('packaging', $data) && !empty($data['packaging']);
-            if (array_key_exists('selling_units', $data) && !$packagingProvided) {
+            if ($packagingProvided) {
+                $this->syncPackagingSellingUnits($product->id, $data['selling_units'] ?? []);
+            } elseif (array_key_exists('selling_units', $data)) {
                 $this->syncSellingUnits($product->id, $data['selling_units']);
             }
 
             // Recalculate product status based on stock
-            if ($product->stock_quantity <= 0) {
-                $product->status = 'out-of-stock';
-                $product->save();
-            } elseif ($product->stock_quantity <= $product->low_stock_threshold) {
-                $product->status = 'low-stock';
-                $product->save();
-            } else {
-                $product->status = 'in-stock';
-                $product->save();
+            if ($recalculateStatus) {
+                if ($product->stock_quantity <= 0) {
+                    $product->status = 'out-of-stock';
+                    $product->save();
+                } elseif ($product->stock_quantity <= $product->low_stock_threshold) {
+                    $product->status = 'low-stock';
+                    $product->save();
+                } else {
+                    $product->status = 'in-stock';
+                    $product->save();
+                }
             }
 
             return $product->load('category', 'sellingUnits', 'packaging');
@@ -260,6 +261,42 @@ class ProductService
         }
 
         ProductPackaging::insert($rows);
+    }
+
+    /**
+     * Apply submitted business values to units derived from packaging.
+     * The derivation engine owns name/quantity/packaging membership; this
+     * method only updates the user-owned price/barcode/SKU fields.
+     */
+    private function syncPackagingSellingUnits(int $productId, array $provided): void
+    {
+        if ($provided === []) {
+            return;
+        }
+
+        $derived = SellingUnit::where('product_id', $productId)
+            ->whereNotNull('product_unit_id')
+            ->get();
+
+        foreach ($provided as $unit) {
+            $productUnitId = $unit['product_unit_id'] ?? null;
+            $target = $productUnitId
+                ? $derived->first(fn (SellingUnit $candidate) => (int) $candidate->product_unit_id === (int) $productUnitId)
+                : null;
+
+            if ($target === null) {
+                $target = $derived->first(fn (SellingUnit $candidate) => $candidate->name === ($unit['name'] ?? ''));
+            }
+
+            if ($target === null) {
+                continue;
+            }
+
+            $target->sale_price = (float) ($unit['sale_price'] ?? $target->sale_price);
+            $target->barcode = $unit['barcode'] ?? $target->barcode;
+            $target->sku = $unit['sku'] ?? $target->sku;
+            $target->save();
+        }
     }
 
     /**

@@ -49,14 +49,14 @@ class WorkspaceNavigationTest extends CompanyTestCase
         ])->assertRedirect(route('workspace.index'));
     }
 
-    public function test_platform_admin_logs_into_platform_console(): void
+    public function test_platform_admin_lands_on_the_workspace_hub(): void
     {
         $user = $this->user('admin');
 
         $this->post('/login', [
             'login' => $user->email,
             'password' => 'password',
-        ])->assertRedirect(route('platform.organizations.index'));
+        ])->assertRedirect(route('workspace.index'));
     }
 
     public function test_workspace_page_renders_for_authenticated_user(): void

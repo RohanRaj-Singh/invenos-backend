@@ -1,11 +1,12 @@
 import { useState, useRef, useMemo, useEffect, useCallback } from 'react'
 import { router, usePage } from '@inertiajs/react'
-import { Plus, Package, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Plus, Package, ChevronLeft, ChevronRight, Download, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import ProductFilters from './components/ProductFilters'
 import ProductTable from './components/ProductTable'
 import ProductCardView from './components/ProductCardView'
 import { formatCurrency } from '@/lib/format'
+import { useAuth } from '@/features/auth/AuthContext'
 import { cn } from '@/lib/utils'
 
 interface Category {
@@ -82,6 +83,12 @@ function pageWindow(current: number, last: number): (number | '…')[] {
 
 export default function ProductListPage() {
   const { props } = usePage<any>()
+  const { canManageCatalog, can } = useAuth()
+  const canImport = can('products', 'edit')
+  const catalogMode = (props as any).catalogMode === true
+  const fetchUrl = catalogMode ? '/workspace/catalog/products' : '/inventory'
+  const addUrl = catalogMode ? '/workspace/catalog/products/create' : '/inventory/add'
+  const detailBasePath = catalogMode ? '/workspace/catalog/products' : '/inventory/product'
   const products: BackendProduct[] = (props as any).products || []
   const categories: Category[] = (props as any).categories || []
   const meta = (props as any).meta || {}
@@ -98,7 +105,7 @@ export default function ProductListPage() {
 
   // Server-side query against ALL products (not just the current page).
   const fetchPage = useCallback((page: number) => {
-    router.get('/inventory', {
+    router.get(fetchUrl, {
       search,
       status: stockStatus,
       category_id: category === 'all' ? '' : category,
@@ -111,7 +118,7 @@ export default function ProductListPage() {
       replace: true,
       only: ['products', 'meta', 'filters'],
     })
-  }, [search, stockStatus, category, archived, perPage])
+  }, [fetchUrl, search, stockStatus, category, archived, perPage])
 
   // Debounced fetch on filter/search/per-page change; always start at page 1.
   useEffect(() => {
@@ -146,6 +153,25 @@ export default function ProductListPage() {
   const from = meta.total === 0 ? 0 : (meta.current_page - 1) * meta.per_page + 1
   const to = Math.min(meta.current_page * meta.per_page, meta.total)
 
+  const hasFilters = search.trim() !== '' || category !== 'all' || stockStatus !== 'all'
+  const showEmptyState = !catalogMode && archived === 'active' && !hasFilters && count === 0
+
+  // The export mirrors the on-screen filters so the file matches the list.
+  const exportProducts = (selected?: number[]) => {
+    const query = new URLSearchParams({
+      search,
+      status: stockStatus === 'all' ? '' : stockStatus,
+      category_id: category === 'all' ? '' : category,
+      archived,
+    })
+
+    if (selected && selected.length > 0) {
+      selected.forEach((id) => query.append('ids[]', String(id)))
+    }
+
+    window.open(`/inventory/export.csv?${query.toString()}`, '_blank', 'noopener')
+  }
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5">
       {/* Header */}
@@ -154,62 +180,134 @@ export default function ProductListPage() {
           <div className="flex items-center gap-2 text-primary mb-1">
             <Package className="size-5" />
             <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Inventory
+              {catalogMode ? 'Catalog' : 'Inventory'}
             </span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">Products</h1>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">{catalogMode ? 'Product Templates' : 'Products'}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {archived === 'archived'
-              ? `${count} archived product${count === 1 ? '' : 's'} · Stock value: ${formatCurrency(totalStockValue)}`
-              : `${count} products · Active stock value: ${formatCurrency(totalStockValue)}`}
+              ? `${count} retired template${count === 1 ? '' : 's'}${catalogMode ? '' : ` · Stock value: ${formatCurrency(totalStockValue)}`}`
+              : catalogMode
+                ? `${count} template${count === 1 ? '' : 's'}`
+                : `${count} products · Active stock value: ${formatCurrency(totalStockValue)}`}
           </p>
           {archived === 'archived' && (
             <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-              Archived products are hidden from sales, purchases, reports and stock value.
+              {catalogMode
+                ? 'Retired templates are hidden from import but existing products are unaffected.'
+                : 'Archived products are hidden from sales, purchases, reports and stock value.'}
             </p>
           )}
         </div>
-        <Button
-          onClick={() => router.visit('/inventory/add')}
-          size="sm"
-          className="gap-1.5 shadow-sm h-9"
-        >
-          <Plus className="size-3.5" />
-          <span className="hidden sm:inline">Add Product</span>
-        </Button>
+        {catalogMode ? (
+          canManageCatalog && (
+            <Button
+              onClick={() => router.visit(addUrl)}
+              size="sm"
+              className="gap-1.5 shadow-sm h-9"
+            >
+              <Plus className="size-3.5" />
+              <span className="hidden sm:inline">Add Template</span>
+            </Button>
+          )
+        ) : (
+          canImport && (
+            <div className="flex items-center gap-2">
+              {canImport && (
+                <Button variant="outline" size="sm" onClick={() => router.visit('/inventory/import')} className="gap-1.5 h-9">
+                  <Upload className="size-3.5" />
+                  <span className="hidden sm:inline">Import from file</span>
+                </Button>
+              )}
+              {canImport && (
+                <Button variant="outline" size="sm" onClick={() => router.visit(addUrl)} className="gap-1.5 h-9">
+                  <Plus className="size-3.5" />
+                  <span className="hidden sm:inline">New Product</span>
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => exportProducts()}
+                className="gap-1.5 h-9"
+              >
+                <Download className="size-3.5" />
+                <span className="hidden sm:inline">Export</span>
+              </Button>
+              <Button size="sm" onClick={() => router.visit('/inventory/catalog')} className="gap-1.5 shadow-sm h-9">
+                <Plus className="size-3.5" />
+                <span className="hidden sm:inline">Import Product</span>
+              </Button>
+            </div>
+          )
+        )}
       </div>
 
       {/* Filters */}
-      <ProductFilters
-        search={search}
-        onSearchChange={setSearch}
-        category={category}
-        onCategoryChange={setCategory}
-        stockStatus={stockStatus}
-        onStockStatusChange={setStockStatus}
-        archived={archived}
-        onArchivedChange={setArchived}
-        completionStatus={completionStatus}
-        onCompletionStatusChange={setCompletionStatus}
-        categories={categories}
-      />
+      {!showEmptyState && (
+        <ProductFilters
+          search={search}
+          onSearchChange={setSearch}
+          category={category}
+          onCategoryChange={setCategory}
+          stockStatus={stockStatus}
+          onStockStatusChange={setStockStatus}
+          archived={archived}
+          onArchivedChange={setArchived}
+          completionStatus={completionStatus}
+          onCompletionStatusChange={setCompletionStatus}
+          categories={categories}
+          catalogMode={catalogMode}
+        />
+      )}
 
-      {/* Results count */}
-      <div className="text-xs text-muted-foreground">
-        Showing <span className="font-medium text-foreground">
-          {meta?.total === 0 ? '0' : `${from}–${to}`}
-        </span> of {count} products
-      </div>
+      {showEmptyState ? (
+        <div className="rounded-xl border border-border bg-card p-10 text-center">
+          <div className="inline-flex items-center justify-center size-12 rounded-full bg-primary/10 text-primary mb-4">
+            <Package className="size-6" />
+          </div>
+          <h2 className="text-lg font-semibold">Your inventory is empty</h2>
+          <p className="text-sm text-muted-foreground mt-1.5 max-w-md mx-auto">
+            Create a product for this company, or import a reusable template from your organization's catalog.
+          </p>
+          <div className="flex items-center justify-center gap-2 mt-5">
+            {canImport && (
+              <Button variant="outline" onClick={() => router.visit(addUrl)} className="gap-1.5">
+                <Plus className="size-4" /> Create New Product
+              </Button>
+            )}
+            {canImport && (
+              <Button variant="outline" onClick={() => router.visit('/inventory/import')} className="gap-1.5">
+                <Upload className="size-4" /> Import from file
+              </Button>
+            )}
+            {canImport && (
+              <Button onClick={() => router.visit('/inventory/catalog')} className="gap-1.5">
+                <Plus className="size-4" /> Import from catalog
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Results count */}
+          <div className="text-xs text-muted-foreground">
+            Showing <span className="font-medium text-foreground">
+              {meta?.total === 0 ? '0' : `${from}–${to}`}
+            </span> of {count} products
+          </div>
 
-      {/* Desktop table */}
-      <div className="hidden md:block">
-        <ProductTable products={filtered as any} />
-      </div>
+          {/* Desktop table */}
+          <div className="hidden md:block">
+            <ProductTable products={filtered as any} catalogMode={catalogMode} detailBasePath={detailBasePath} />
+          </div>
 
-      {/* Mobile cards */}
-      <div className="md:hidden">
-        <ProductCardView products={filtered as any} />
-      </div>
+          {/* Mobile cards */}
+          <div className="md:hidden">
+            <ProductCardView products={filtered as any} catalogMode={catalogMode} detailBasePath={detailBasePath} />
+          </div>
+        </>
+      )}
 
       {/* Pagination */}
       {meta?.last_page > 1 && (

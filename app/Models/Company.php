@@ -36,6 +36,11 @@ class Company extends Model
         return $this->hasMany(CompanyProductStock::class);
     }
 
+    public function products(): HasMany
+    {
+        return $this->hasMany(Product::class);
+    }
+
     public function contacts(): HasMany
     {
         return $this->hasMany(Contact::class);

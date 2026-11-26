@@ -3,6 +3,8 @@
 namespace Database\Seeders;
 
 use App\Models\{User, Setting, ExpenseCategory};
+use App\Models\Company;
+use App\Models\Organization;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -20,6 +22,35 @@ class DatabaseSeeder extends Seeder
             ['email' => 'saleem@invenos.com'],
             ['name' => 'Saleem', 'username' => 'saleem', 'password' => bcrypt('1234'), 'role' => 'salesman', 'active' => true]
         );
+
+        // The default organization/company migration runs before users exist, so
+        // a freshly seeded install would otherwise have no memberships at all and
+        // the seeded admin could not open any company.
+        $organization = Organization::firstOrCreate(
+            ['code' => 'DEFAULT'],
+            ['name' => 'Invenos', 'status' => 'active'],
+        );
+        $company = Company::firstOrCreate(
+            ['organization_id' => $organization->id, 'code' => 'MAIN'],
+            ['name' => $organization->name, 'status' => 'active'],
+        );
+
+        foreach (User::all() as $user) {
+            $user->organizations()->syncWithoutDetaching([
+                $organization->id => [
+                    'role' => \App\Domains\Organization\Enums\OrganizationRole::Admin->value,
+                    'status' => 'active',
+                    'joined_at' => now(),
+                ],
+            ]);
+            $user->companies()->syncWithoutDetaching([
+                $company->id => [
+                    'role' => $user->isAdmin()
+                        ? \App\Domains\Company\Enums\CompanyRole::Admin->value
+                        : \App\Domains\Company\Enums\CompanyRole::Cashier->value,
+                ],
+            ]);
+        }
 
         // ─── 2. Permissions ───────────────────────────────────
         $permissions = [

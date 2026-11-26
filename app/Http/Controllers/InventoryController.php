@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domains\Inventory\Services\InventoryService;
+use App\Domains\Company\CompanyContext;
 use App\Domains\Products\Services\ProductService;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -21,12 +22,20 @@ class InventoryController extends Controller
     public function index(): Response
     {
         $search = request('search', '');
-        $status = request('status', '');
+        $status = (string) request('status', '');
+        if (! in_array($status, ['', 'all', 'in-stock', 'low-stock', 'out-of-stock', 'not-tracked'], true)) {
+            $status = '';
+        }
         $categoryId = request('category_id') ? (int) request('category_id') : null;
 
         $archived = request('archived', 'active');
         if (!in_array($archived, ['active', 'archived', 'all'], true)) {
             $archived = 'active';
+        }
+
+        $availability = request('availability', 'active');
+        if (!in_array($availability, ['active', 'inactive', 'all'], true)) {
+            $availability = 'active';
         }
 
         $perPage = (int) request('per_page', 25);
@@ -40,6 +49,7 @@ class InventoryController extends Controller
             categoryId: $categoryId,
             perPage: $perPage,
             archived: $archived,
+            availability: $availability,
         );
 
         return Inertia::render('inventory/ProductList', [
@@ -56,6 +66,7 @@ class InventoryController extends Controller
                 'status' => $status,
                 'category_id' => $categoryId,
                 'archived' => $archived,
+                'availability' => $availability,
                 'per_page' => $perPage,
             ],
         ]);

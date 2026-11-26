@@ -6,6 +6,7 @@ interface AuthContextType {
     user: User | null
     can: (module: string, action: string) => boolean
     canModule: (module: string) => boolean
+    canManageCatalog: boolean
     login: (username: string, password: string) => User | null
     loginAs: (userId: number | string) => boolean
     logout: () => void
@@ -45,6 +46,7 @@ export function useAuth(): AuthContextType {
         user,
         can,
         canModule,
+        canManageCatalog: pageProps.catalogManage === true,
         login: () => null,
         loginAs: () => false,
         logout: () => router.post('/logout'),

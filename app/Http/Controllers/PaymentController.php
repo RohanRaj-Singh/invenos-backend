@@ -141,24 +141,31 @@ class PaymentController extends Controller
                 'Only cash movements can be reversed.'
             );
 
+            // Reversals are compensating rows; the same payment must not be
+            // reversed twice or the sale/customer balance is adjusted again.
+            if ($transaction->reversed_at !== null) {
+                abort(422, 'This payment has already been reversed.');
+            }
+
             // Restore the linked document's paid amount.
             if ($transaction->linked_sale_id && ($sale = \App\Models\Sale::lockForUpdate()->find($transaction->linked_sale_id))) {
-                $paid = max(0.0, (float) $sale->amount_paid - (float) $transaction->amount);
-                $outstanding = max(0.0, (float) $sale->grand_total - $paid);
+                $applied = (float) $transaction->amount;
+                $saleAmountPaid = max(0.0, (float) $sale->amount_paid - $applied);
+                $outstanding = max(0.0, (float) $sale->grand_total - $saleAmountPaid);
                 $sale->update([
-                    'amount_paid' => $paid,
+                    'amount_paid' => $saleAmountPaid,
                     'outstanding_balance' => $outstanding,
-                    'payment_status' => $outstanding <= 0 ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid'),
+                    'payment_status' => $outstanding <= 0 ? 'paid' : ($saleAmountPaid > 0 ? 'partial' : 'unpaid'),
                 ]);
             }
 
             if ($transaction->linked_purchase_id && ($bill = \App\Models\PurchaseBill::lockForUpdate()->find($transaction->linked_purchase_id))) {
-                $paid = max(0.0, (float) $bill->amount_paid - (float) $transaction->amount);
-                $outstanding = max(0.0, (float) $bill->total_amount - $paid);
+                $billAmountPaid = max(0.0, (float) $bill->amount_paid - (float) $transaction->amount);
+                $outstanding = max(0.0, (float) $bill->total_amount - $billAmountPaid);
                 $bill->update([
-                    'amount_paid' => $paid,
+                    'amount_paid' => $billAmountPaid,
                     'outstanding_balance' => $outstanding,
-                    'payment_status' => $outstanding <= 0 ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid'),
+                    'payment_status' => $outstanding <= 0 ? 'paid' : ($billAmountPaid > 0 ? 'partial' : 'unpaid'),
                 ]);
             }
 

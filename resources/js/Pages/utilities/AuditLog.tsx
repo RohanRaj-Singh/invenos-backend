@@ -94,7 +94,7 @@ export default function AuditLogPage() {
       <div>
         <div className="flex items-center gap-2 text-muted-foreground mb-1">
           <ListOrdered className="size-5" />
-          <span className="text-xs font-semibold uppercase tracking-wider">Utilities</span>
+          <span className="text-xs font-semibold uppercase tracking-wider">System</span>
         </div>
         <div className="flex items-center justify-between">
           <div>

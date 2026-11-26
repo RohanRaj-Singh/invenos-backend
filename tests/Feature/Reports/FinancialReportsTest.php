@@ -7,6 +7,7 @@ use App\Domains\Sales\DTOs\SaleItemData;
 use App\Domains\Sales\Services\SaleService;
 use App\Models\Contact;
 use App\Models\Product;
+use App\Models\SellingUnit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -44,6 +45,10 @@ class FinancialReportsTest extends TestCase
             'name' => 'Capsule', 'sku' => 'CF-1', 'base_unit_id' => 'capsule',
             'track_inventory' => true, 'stock_quantity' => 10, 'average_cost' => 100,
             'status' => 'in-stock', 'created_by' => 'test',
+        ]);
+        SellingUnit::create([
+            'product_id' => $product->id, 'name' => 'Capsule', 'unit_id' => 'capsule',
+            'quantity' => 1, 'sale_price' => 100, 'is_default' => true,
         ]);
         $customer = Contact::create([
             'name' => 'Ali', 'phone' => '0300-1', 'roles' => ['customer'], 'type' => 'person',
@@ -88,6 +93,10 @@ class FinancialReportsTest extends TestCase
             'name' => 'Capsule', 'sku' => 'BS-1', 'base_unit_id' => 'capsule',
             'track_inventory' => true, 'stock_quantity' => 10, 'average_cost' => 100,
             'status' => 'in-stock', 'created_by' => 'test',
+        ]);
+        SellingUnit::create([
+            'product_id' => $product->id, 'name' => 'Capsule', 'unit_id' => 'capsule',
+            'quantity' => 1, 'sale_price' => 100, 'is_default' => true,
         ]);
         $customer = Contact::create([
             'name' => 'Ali', 'phone' => '0300-2', 'roles' => ['customer'], 'type' => 'person',

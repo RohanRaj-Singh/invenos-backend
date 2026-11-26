@@ -153,6 +153,7 @@ class AuthorizationServiceTest extends CompanyTestCase
             'organization.companies.create',
             'organization.companies.update',
             'organization.companies.members.manage',
+            'organization.catalog.manage',
             'organization.audit.view',
         ] as $permission) {
             $this->assertTrue($this->service()->organizationAllows($admin, $organization, $permission), $permission);
