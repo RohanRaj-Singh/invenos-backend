@@ -108,7 +108,9 @@ class AuthorizationServiceTest extends CompanyTestCase
 
         $this->assertTrue($this->service()->companyAllows($manager, $company, 'inventory.adjust_stock'));
         $this->assertTrue($this->service()->companyAllows($manager, $company, 'returns.manage'));
-        $this->assertFalse($this->service()->companyAllows($manager, $company, 'products.delete'));
+        // Manager now maps to the Admin profile, so destructive capabilities are
+        // granted (the explicit migration decision in this milestone).
+        $this->assertTrue($this->service()->companyAllows($manager, $company, 'products.delete'));
     }
 
     public function test_inactive_organization_and_company_are_denied(): void

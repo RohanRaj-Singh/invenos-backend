@@ -16,7 +16,7 @@ class CreateContactRequest extends FormRequest
         return [
             'type' => 'required|in:person,organization',
             'roles' => 'required|array|min:1',
-            'roles.*' => 'string|in:customer,supplier,patient,doctor,employee',
+            'roles.*' => 'string|in:customer,supplier,employee,vendor,referrer,insurance',
             'name' => 'required|string|max:255',
             'company_name' => 'nullable|string|max:255',
             'contact_person' => 'nullable|string|max:255',

@@ -88,7 +88,7 @@ export interface QuickAction {
 
 export interface ActivityEvent {
   id: string
-  type: 'sale' | 'payment' | 'patient' | 'purchase' | 'return' | 'refund' | 'expense'
+  type: 'sale' | 'payment' | 'purchase' | 'return' | 'refund' | 'expense'
   title: string
   description: string
   timeAgo: string
@@ -104,16 +104,9 @@ export interface NavItem {
   children?: { label: string; href: string }[]
 }
 
-export interface ModuleItem {
-  label: string
-  href: string
-  icon: string
-  description: string
-}
-
 // ── Contact / Unified CRM ──
 export type ContactType = 'person' | 'organization'
-export type ContactRole = 'customer' | 'supplier' | 'patient' | 'doctor' | 'employee' | 'vendor' | 'referrer' | 'insurance'
+export type ContactRole = 'customer' | 'supplier' | 'employee' | 'vendor' | 'referrer' | 'insurance'
 
 export interface Contact {
   id: string
@@ -154,31 +147,6 @@ export interface ContactPayment {
   method: PaymentMethod
   reference: string
   notes?: string
-}
-
-// ── Patient / Clinic ──
-export interface Patient {
-  id: string; contactId?: string; name: string; phone: string; address: string
-  gender: 'male' | 'female'; age: number; registrationDate: string
-  bloodGroup?: string; avatar?: string; lastVisit?: string
-}
-
-export interface Visit {
-  id: string; patientId: string; visitDate: string; type: string; doctor: string
-  diagnosis: string; notes: string; consultationFee: number
-  status: 'completed' | 'follow-up' | 'scheduled'; saleId: string | null
-}
-
-export interface Treatment {
-  id: string; patientId: string; name: string; description: string
-  startDate: string; endDate?: string; doctor: string
-  status: 'ongoing' | 'completed' | 'planned'; progress: number
-}
-
-export interface Prescription {
-  id: string; patientId: string; medicine: string; dosage: string
-  frequency: string; duration: string; prescribedBy: string; date: string
-  notes?: string; refillable: boolean
 }
 
 // ── Product Types (scalable, extensible) ──
@@ -416,12 +384,12 @@ export interface HeldSale {
 }
 
 // ── Sale ──
-export type SaleSource = 'pos' | 'clinic' | 'manual'
+export type SaleSource = 'pos' | 'manual'
 export type PaymentStatus = 'paid' | 'partial' | 'unpaid'
 
 export interface Sale {
   id: string; invoiceNumber: string; source: SaleSource; date: string
-  customerId?: string; customerName?: string; patientId?: string
+  customerId?: string; customerName?: string
   items: CartItem[]
   subtotal: number; discount: number; grandTotal: number
   amountPaid: number; outstandingBalance: number; paymentStatus: PaymentStatus
@@ -435,12 +403,10 @@ export interface Payment {
 
 export interface SaleSummary {
   id: string; invoiceNumber: string; source: SaleSource; date: string
-  customerId?: string; customerName?: string; patientName?: string
+  customerId?: string; customerName?: string
   itemCount: number; grandTotal: number
   amountPaid: number; outstandingBalance: number; paymentStatus: PaymentStatus
 }
-
-export interface VisitWithSale extends Visit { sale?: Sale }
 
 // ── Purchase Module ──
 

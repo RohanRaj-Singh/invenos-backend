@@ -71,7 +71,7 @@ export default function ImageViewer({ images, initialIndex = 0, open, onClose }:
         )}
         <img
           src={current.url}
-          alt={current.name || 'Prescription image'}
+            alt={current.name || 'Image'}
           className="max-w-full max-h-full object-contain transition-transform duration-200"
           style={{ transform: `scale(${zoom})` }}
         />

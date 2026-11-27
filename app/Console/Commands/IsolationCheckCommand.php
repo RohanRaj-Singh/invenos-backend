@@ -25,8 +25,6 @@ class IsolationCheckCommand extends Command
             'returns',
             'financial_transactions',
             'inventory_transactions',
-            'consultations',
-            'prescriptions',
         ];
 
         foreach ($operationalTables as $table) {
@@ -64,16 +62,6 @@ class IsolationCheckCommand extends Command
                 ->join('contacts', 'contacts.id', '=', 'returns.contact_id')
                 ->when($companyId, fn ($query) => $query->where('returns.company_id', $companyId))
                 ->whereColumn('returns.company_id', '!=', 'contacts.company_id')
-                ->count(),
-            'consultation patient company' => DB::table('consultations')
-                ->join('contacts', 'contacts.id', '=', 'consultations.patient_id')
-                ->when($companyId, fn ($query) => $query->where('consultations.company_id', $companyId))
-                ->whereColumn('consultations.company_id', '!=', 'contacts.company_id')
-                ->count(),
-            'prescription patient company' => DB::table('prescriptions')
-                ->join('contacts', 'contacts.id', '=', 'prescriptions.patient_id')
-                ->when($companyId, fn ($query) => $query->where('prescriptions.company_id', $companyId))
-                ->whereColumn('prescriptions.company_id', '!=', 'contacts.company_id')
                 ->count(),
         ];
 

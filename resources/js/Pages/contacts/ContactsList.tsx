@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { router, usePage } from '@inertiajs/react'
 import { Search, Plus, Users, ArrowRight, Phone, Building2, User } from 'lucide-react'
+import { usePermission } from '@/features/auth/PermissionGuard'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { formatCurrency } from '@/lib/format'
@@ -37,10 +38,10 @@ const roleFilters: { label: string; value: ContactRole | 'all' }[] = [
   { label: 'All Contacts', value: 'all' },
   { label: 'Customers', value: 'customer' },
   { label: 'Suppliers', value: 'supplier' },
-  { label: 'Patients', value: 'patient' },
 ]
 
 export default function ContactsListPage() {
+  const canViewBalance = usePermission('contacts', 'viewBalance')
   const { props } = usePage()
   const { contacts, meta, filters } = props as unknown as ContactsPageProps
   const [search, setSearch] = useState(filters?.search || '')
@@ -101,13 +102,13 @@ export default function ContactsListPage() {
               <Th>Type</Th>
               <Th>Roles</Th>
               <Th>Phone</Th>
-              <Th>Balance</Th>
+              {canViewBalance && <Th>Balance</Th>}
               <Th />
             </tr>
           </thead>
           <tbody>
             {displayContacts.length === 0 ? (
-              <tr><td colSpan={6} className="text-center py-16 text-sm text-muted-foreground"><Users className="size-8 mx-auto mb-2 text-muted-foreground/30" /><span>No contacts found.</span></td></tr>
+              <tr><td colSpan={canViewBalance ? 6 : 5} className="text-center py-16 text-sm text-muted-foreground"><Users className="size-8 mx-auto mb-2 text-muted-foreground/30" /><span>No contacts found.</span></td></tr>
             ) : (
               displayContacts.map((contact: BackendContact) => {
                 const balance = contact.current_balance || 0
@@ -129,11 +130,13 @@ export default function ContactsListPage() {
                     <td className="px-4 py-3.5 text-sm capitalize text-muted-foreground">{contact.type}</td>
                     <td className="px-4 py-3.5"><RoleBadgeList roles={contact.roles as ContactRole[]} size="xs" /></td>
                     <td className="px-4 py-3.5"><div className="flex items-center gap-1.5 text-sm text-muted-foreground"><Phone className="size-3" />{contact.phone}</div></td>
-                    <td className="px-4 py-3.5">
-                      <span className={cn('text-sm font-semibold', balance > 0 ? (contact.balance_type === 'receivable' ? 'text-amber-600' : 'text-blue-600') : 'text-muted-foreground')}>
-                        {balance > 0 ? (contact.balance_type === 'receivable' ? 'Owes ' : 'Owe ') : ''}{formatCurrency(Math.abs(balance))}
-                      </span>
-                    </td>
+                    {canViewBalance && (
+                      <td className="px-4 py-3.5">
+                        <span className={cn('text-sm font-semibold', balance > 0 ? (contact.balance_type === 'receivable' ? 'text-amber-600' : 'text-blue-600') : 'text-muted-foreground')}>
+                          {balance > 0 ? (contact.balance_type === 'receivable' ? 'Owes ' : 'Owe ') : ''}{formatCurrency(Math.abs(balance))}
+                        </span>
+                      </td>
+                    )}
                     <td className="px-4 py-3.5"><ArrowRight className="size-4 text-muted-foreground/0 group-hover:text-muted-foreground transition-colors" /></td>
                   </tr>
                 )
@@ -170,9 +173,11 @@ export default function ContactsListPage() {
                     <div className="flex items-center gap-2 mb-2"><RoleBadgeList roles={contact.roles as ContactRole[]} size="xs" /></div>
                     <div className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-1.5 text-muted-foreground"><Phone className="size-3" />{contact.phone}</div>
-                      <span className={cn('text-xs font-semibold', balance > 0 ? (contact.balance_type === 'receivable' ? 'text-amber-600' : 'text-blue-600') : 'text-muted-foreground')}>
-                        {balance > 0 ? (contact.balance_type === 'receivable' ? 'Owes ' : 'Owe ') : ''}{formatCurrency(Math.abs(balance))}
-                      </span>
+                      {canViewBalance && (
+                        <span className={cn('text-xs font-semibold', balance > 0 ? (contact.balance_type === 'receivable' ? 'text-amber-600' : 'text-blue-600') : 'text-muted-foreground')}>
+                          {balance > 0 ? (contact.balance_type === 'receivable' ? 'Owes ' : 'Owe ') : ''}{formatCurrency(Math.abs(balance))}
+                        </span>
+                      )}
                     </div>
                   </CardContent>
                 </Card>

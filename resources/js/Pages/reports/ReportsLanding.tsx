@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react'
 import { BarChart3, ShoppingCart, ShoppingBag, Package, Users, TrendingUp, BookOpen, Banknote, ClipboardList } from 'lucide-react'
 import { Card, CardContent, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
+import { useAuth } from '@/features/auth/AuthContext'
 
 interface ReportCard {
   id: string
@@ -10,16 +11,17 @@ interface ReportCard {
   icon: React.ReactNode
   href: string
   color: string
+  financial?: boolean
 }
 
 const CATEGORIES: { name: string; color: string; reports: ReportCard[] }[] = [
   {
     name: 'Financial Reports', color: 'text-emerald-600 dark:text-emerald-400',
     reports: [
-      { id: 'daybook', title: 'Day Book', description: 'Complete daily transaction log with sales, purchases, returns and expenses', icon: <BookOpen className="size-5" />, href: '/reports/day-book', color: 'text-emerald-600' },
-      { id: 'cashflow', title: 'Cash Flow', description: 'Cash inflows, outflows, opening and closing balances', icon: <Banknote className="size-5" />, href: '/reports/cash-flow', color: 'text-blue-600' },
-      { id: 'pnl', title: 'Profit & Loss', description: 'Revenue, COGS, expenses and net profit calculation', icon: <TrendingUp className="size-5" />, href: '/reports/pnl', color: 'text-purple-600' },
-      { id: 'balance-sheet', title: 'Balance Sheet', description: 'Assets, liabilities, capital and equity overview', icon: <ClipboardList className="size-5" />, href: '/reports/balance-sheet', color: 'text-indigo-600' },
+      { id: 'daybook', title: 'Day Book', description: 'Complete daily transaction log with sales, purchases, returns and expenses', icon: <BookOpen className="size-5" />, href: '/reports/day-book', color: 'text-emerald-600', financial: true },
+      { id: 'cashflow', title: 'Cash Flow', description: 'Cash inflows, outflows, opening and closing balances', icon: <Banknote className="size-5" />, href: '/reports/cash-flow', color: 'text-blue-600', financial: true },
+      { id: 'pnl', title: 'Profit & Loss', description: 'Revenue, COGS, expenses and net profit calculation', icon: <TrendingUp className="size-5" />, href: '/reports/pnl', color: 'text-purple-600', financial: true },
+      { id: 'balance-sheet', title: 'Balance Sheet', description: 'Assets, liabilities, capital and equity overview', icon: <ClipboardList className="size-5" />, href: '/reports/balance-sheet', color: 'text-indigo-600', financial: true },
     ],
   },
   {
@@ -37,18 +39,20 @@ const CATEGORIES: { name: string; color: string; reports: ReportCard[] }[] = [
   {
     name: 'Inventory Reports', color: 'text-sky-600 dark:text-sky-400',
     reports: [
-      { id: 'stock', title: 'Stock Report', description: 'Current inventory levels, values and stock status', icon: <Package className="size-5" />, href: '/reports/stock', color: 'text-sky-600' },
+      { id: 'stock', title: 'Stock Report', description: 'Current inventory levels, values and stock status', icon: <Package className="size-5" />, href: '/reports/stock', color: 'text-sky-600', financial: true },
     ],
   },
   {
     name: 'Party Reports', color: 'text-rose-600 dark:text-rose-400',
     reports: [
-      { id: 'party', title: 'Party Statement', description: 'Customer and supplier statements with balances', icon: <Users className="size-5" />, href: '/reports/party', color: 'text-rose-600' },
+      { id: 'party', title: 'Party Statement', description: 'Customer and supplier statements with balances', icon: <Users className="size-5" />, href: '/reports/party', color: 'text-rose-600', financial: true },
     ],
   },
 ]
 
 export default function ReportsLanding() {
+  const { can } = useAuth()
+  const canViewFinancial = can('reports', 'viewFinancial')
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-8">
@@ -64,14 +68,18 @@ export default function ReportsLanding() {
       </div>
 
       {/* Category sections */}
-      {CATEGORIES.map((cat) => (
+      {CATEGORIES.map((cat) => {
+        const reports = cat.reports.filter((report) => canViewFinancial || !report.financial)
+        if (reports.length === 0) return null
+
+        return (
         <div key={cat.name}>
           <div className="flex items-center gap-2 mb-4">
             <div className={cn('text-xs font-semibold uppercase tracking-wider', cat.color)}>{cat.name}</div>
             <div className="h-px flex-1 bg-border" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {cat.reports.map((report) => (
+            {reports.map((report) => (
               <button
                 key={report.id}
                 onClick={() => router.visit(report.href)}
@@ -94,7 +102,8 @@ export default function ReportsLanding() {
             ))}
           </div>
         </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

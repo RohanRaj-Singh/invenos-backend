@@ -2,7 +2,6 @@ import type { FinancialTransaction, Contact, FinancialTxnType, PaymentMethod } f
 import { allSales } from './sales'
 import { allPayments } from './sales'
 import { mockContacts } from './contacts'
-import { mockPatients } from './clinic'
 
 // ─── CENTRAL FINANCIAL TRANSACTION STORE ───
 // This is the SINGLE source of truth for all money movement.
@@ -83,13 +82,7 @@ export function initFinancialTransactions() {
 }
 
 // ─── Find contact for a sale ───
-function findContactForSale(sale: { customerName?: string; patientId?: string }): Contact | undefined {
-  if (sale.patientId) {
-    const byContactId = mockContacts.find((c) => c.id === sale.patientId)
-    if (byContactId) return byContactId
-    const byPatientContactId = mockPatients.find((p) => p.id === sale.patientId)
-    if (byPatientContactId?.contactId) return mockContacts.find((c) => c.id === byPatientContactId.contactId)
-  }
+function findContactForSale(sale: { customerName?: string }): Contact | undefined {
   if (sale.customerName) {
     const name = sale.customerName.toLowerCase()
     return mockContacts.find(

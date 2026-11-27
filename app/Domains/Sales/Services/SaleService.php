@@ -12,6 +12,7 @@ use App\Models\FinancialTransaction;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +29,17 @@ class SaleService
     public function search(string $query = '', ?int $customerId = null, ?string $paymentStatus = null, string $dateFrom = '', string $dateTo = '', int $perPage = 25): LengthAwarePaginator
     {
         $q = Sale::with('customer')->withCount('items')->where('invoice_number', 'not like', 'RET-%');
+
+        // Own-records vs company-wide access. Server-side, never a UI filter.
+        $viewer = auth()->user();
+        $viewerCompany = app(CompanyContext::class)->company();
+
+        if ($viewer !== null && $viewerCompany !== null
+            && ! app(\App\Domains\Authorization\AuthorizationService::class)->companyAllows($viewer, $viewerCompany, 'sales.view_all')) {
+            $q->where(function ($scoped) use ($viewer) {
+                $scoped->where('salesman_id', $viewer->id)->orWhere('cashier_id', $viewer->id);
+            });
+        }
 
         if ($query) {
             $raw = trim($query);
@@ -75,10 +87,52 @@ class SaleService
         return $q->orderBy('created_at', 'desc')->paginate($perPage);
     }
 
+    /**
+     * Resolve and validate who should be credited as the sale's salesman.
+     * A normal salesman can only sell as themselves; an administrator may
+     * attribute a sale to another active company employee.
+     */
+    private function resolveSalesmanForSale(\App\Models\Company $company, ?int $salesmanId, ?User $actor): ?User
+    {
+        $targetId = $salesmanId ?? $actor?->id;
+
+        if ($targetId === null) {
+            return null;
+        }
+
+        $isActiveMember = \Illuminate\Support\Facades\DB::table('company_user')
+            ->where('company_id', $company->id)
+            ->where('user_id', $targetId)
+            ->where('status', 'active')
+            ->exists();
+
+        if (! $isActiveMember) {
+            throw ValidationException::withMessages([
+                'salesman_id' => 'The selected salesman is not an active employee of this company.',
+            ]);
+        }
+
+        if ($actor !== null && $actor->id !== $targetId) {
+            $auth = app(\App\Domains\Authorization\AuthorizationService::class);
+            $mayAssign = $auth->companyAllows($actor, $company, 'sales.view_all')
+                || $auth->companyAllows($actor, $company, 'employees.manage');
+
+            if (! $mayAssign) {
+                throw ValidationException::withMessages([
+                    'salesman_id' => 'You are not allowed to attribute a sale to another employee.',
+                ]);
+            }
+        }
+
+        return User::query()->find($targetId);
+    }
+
     public function create(
         CreateSaleData $data,
         bool $bypassStockCheck = false,
         ?string $checkoutKey = null,
+        ?int $salesmanId = null,
+        ?User $actor = null,
     ): Sale {
         if (empty($data->items)) {
             throw new \InvalidArgumentException('Sale must have at least one item.');
@@ -88,6 +142,11 @@ class SaleService
         $checkoutFingerprint = $checkoutKey !== null
             ? $this->checkoutFingerprint->fromData($data, $bypassStockCheck)
             : null;
+
+        $actor = $actor ?? auth()->user();
+        $salesman = $this->resolveSalesmanForSale($company, $salesmanId, $actor);
+        $cashierId = $actor?->id;
+        $createdBy = $actor?->username ?? $data->createdBy;
 
         if ($checkoutKey !== null) {
             $existing = Sale::forCompany($company->id)
@@ -101,7 +160,7 @@ class SaleService
         }
 
         try {
-            return DB::transaction(function () use ($data, $bypassStockCheck, $company, $checkoutKey, $checkoutFingerprint) {
+            return DB::transaction(function () use ($data, $bypassStockCheck, $company, $checkoutKey, $checkoutFingerprint, $salesman, $cashierId, $createdBy, $actor) {
                 // Resolve customer — 0 means walk-in
                 $customer = null;
                 if ($data->customerId > 0) {
@@ -195,7 +254,11 @@ class SaleService
                 }
 
                 if ($itemData->manualPriceOverride) {
-                    if (! app(CompanyContext::class)->can('products', 'edit')) {
+                    $mayOverride = $actor !== null
+                        && app(\App\Domains\Authorization\AuthorizationService::class)
+                            ->companyAllows($actor, $company, 'products.edit');
+
+                    if (! $mayOverride) {
                         throw ValidationException::withMessages([
                             'items' => "You are not authorized to override the price for '{$product->name}'.",
                         ]);
@@ -253,6 +316,30 @@ class SaleService
 
             $subtotal = round(array_sum(array_column($resolvedItems, 'total')), 2);
 
+            // Enforce the employee's discount limit server-side. The browser is
+            // never the authority for the cap.
+            $discountLimit = $actor !== null
+                ? app(\App\Domains\Authorization\AuthorizationService::class)->companyDiscountLimit($actor, $company)
+                : null;
+
+            if ($discountLimit !== null) {
+                foreach ($resolvedItems as $resolvedItem) {
+                    if ((float) $resolvedItem['discountPct'] > $discountLimit + 0.001) {
+                        throw ValidationException::withMessages([
+                            'items' => "A line discount exceeds your {$discountLimit}% limit.",
+                        ]);
+                    }
+                }
+
+                $overallPct = $subtotal > 0 ? ($data->discount / $subtotal) * 100 : 0;
+
+                if ($overallPct > $discountLimit + 0.001) {
+                    throw ValidationException::withMessages([
+                        'discount' => "The discount exceeds your {$discountLimit}% limit.",
+                    ]);
+                }
+            }
+
             if ($data->discount < 0 || $data->discount > $subtotal) {
                 throw ValidationException::withMessages([
                     'discount' => 'The sale discount cannot be greater than the subtotal.',
@@ -277,6 +364,8 @@ class SaleService
 
             $sale = Sale::create([
                 'invoice_number' => $data->invoiceNumber,
+                'salesman_id' => $salesman?->id,
+                'cashier_id' => $cashierId,
                 'checkout_key' => $checkoutKey,
                 'checkout_fingerprint' => $checkoutFingerprint,
                 'source' => $data->source,
@@ -292,7 +381,7 @@ class SaleService
                 'outstanding_balance' => $outstanding,
                 'payment_status' => $paymentStatus,
                 'notes' => $data->notes,
-                'created_by' => $data->createdBy,
+                'created_by' => $createdBy,
             ]);
 
             foreach ($resolvedItems as $item) {
@@ -353,7 +442,8 @@ class SaleService
                     'source_type' => 'sale',
                     'source_id' => $sale->id,
                     'event_key' => 'sale-initial:' . $sale->id,
-                    'created_by' => $data->createdBy,
+                    'created_by' => $createdBy,
+                    'collected_by_id' => $cashierId,
                 ]);
 
                 if ($customer) {
@@ -425,7 +515,19 @@ class SaleService
 
     public function get(int $id): Sale
     {
-        return Sale::with('items', 'customer')->findOrFail($id);
+        $sale = Sale::with('items', 'customer')->findOrFail($id);
+
+        $viewer = auth()->user();
+        $company = app(CompanyContext::class)->company();
+
+        if ($viewer !== null && $company !== null
+            && ! app(\App\Domains\Authorization\AuthorizationService::class)->companyAllows($viewer, $company, 'sales.view_all')) {
+            $owns = (int) $sale->salesman_id === $viewer->id || (int) $sale->cashier_id === $viewer->id;
+
+            abort_unless($owns, 404);
+        }
+
+        return $sale;
     }
 
     /**

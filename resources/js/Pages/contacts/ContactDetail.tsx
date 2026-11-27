@@ -4,9 +4,10 @@ import { ArrowLeft, User, Building2, Phone, Mail, CreditCard, MapPin, ShoppingCa
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { formatCurrency } from '@/lib/format'
+import { usePermission } from '@/features/auth/PermissionGuard'
 import { RoleBadgeList } from './components/RoleBadge'
 import { cn } from '@/lib/utils'
+import { formatCurrency } from '@/lib/format'
 
 interface BackendContact {
   id: number
@@ -32,10 +33,12 @@ const tabs = [
 ] as const
 
 export default function ContactDetailPage() {
+  const canViewBalance = usePermission('contacts', 'viewBalance')
   const { props } = usePage()
   const { contact, transactions } = props as unknown as { contact: BackendContact; transactions?: any[] }
   const txnList = transactions || []
   const [activeTab, setActiveTab] = useState('overview')
+  const visibleTabs = tabs.filter((tab) => tab.id !== 'transactions' || canViewBalance)
 
   if (!contact) {
     return (
@@ -83,13 +86,15 @@ export default function ContactDetailPage() {
               <CompactInfo icon={Phone} label="Phone" value={contact.phone} />
               <CompactInfo icon={Mail} label="Email" value={contact.email || '—'} />
               <CompactInfo icon={MapPin} label="Address" value={contact.address || '—'} />
-              <div className="flex items-center gap-1.5 sm:gap-2.5 text-xs sm:text-sm">
-                <div className="flex items-center justify-center size-6 sm:size-8 rounded-lg bg-muted shrink-0"><Banknote className="size-3 sm:size-3.5 text-muted-foreground" /></div>
-                <div className="min-w-0">
-                  <div className="text-[10px] sm:text-xs text-muted-foreground truncate">{isPayable ? 'Payable' : 'Receivable'}</div>
-                  <div className={cn('text-xs sm:text-sm font-semibold truncate', balance > 0 ? (isPayable ? 'text-blue-600' : 'text-amber-600') : 'text-muted-foreground')}>{formatCurrency(Math.abs(balance))}</div>
+              {canViewBalance && (
+                <div className="flex items-center gap-1.5 sm:gap-2.5 text-xs sm:text-sm">
+                  <div className="flex items-center justify-center size-6 sm:size-8 rounded-lg bg-muted shrink-0"><Banknote className="size-3 sm:size-3.5 text-muted-foreground" /></div>
+                  <div className="min-w-0">
+                    <div className="text-[10px] sm:text-xs text-muted-foreground truncate">{isPayable ? 'Payable' : 'Receivable'}</div>
+                    <div className={cn('text-xs sm:text-sm font-semibold truncate', balance > 0 ? (isPayable ? 'text-blue-600' : 'text-amber-600') : 'text-muted-foreground')}>{formatCurrency(Math.abs(balance))}</div>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
             {contact.cnic && <div className="mt-2 text-xs text-muted-foreground">CNIC: {contact.cnic}</div>}
           </div>
@@ -99,7 +104,7 @@ export default function ContactDetailPage() {
       {/* Tabs */}
       <div className="border-b border-border">
         <div className="flex -mb-px overflow-x-auto scrollbar-none">
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon; const isActive = activeTab === tab.id
             return (
               <button key={tab.id} onClick={() => setActiveTab(tab.id)}
@@ -120,12 +125,12 @@ export default function ContactDetailPage() {
               <User className="size-8 mx-auto mb-2 text-muted-foreground/30" />
               {contact.notes && <p className="text-xs max-w-md mx-auto">{contact.notes}</p>}
               {!contact.notes && <p>No additional details.</p>}
-              {contact.opening_balance > 0 && <p className="text-xs mt-2">Opening balance: {formatCurrency(contact.opening_balance)}</p>}
+              {canViewBalance && contact.opening_balance > 0 && <p className="text-xs mt-2">Opening balance: {formatCurrency(contact.opening_balance)}</p>}
             </CardContent>
           </Card>
         )}
 
-        {activeTab === 'transactions' && (
+        {activeTab === 'transactions' && canViewBalance && (
           <Card>
             <CardHeader><CardTitle>Transaction History</CardTitle></CardHeader>
             <CardContent>

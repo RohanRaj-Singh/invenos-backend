@@ -40,6 +40,11 @@ class AuthenticatedSessionController extends Controller
 
     private function defaultDestination(\App\Models\User $user): string
     {
+        // Platform administrators land in the global workspace, not a company.
+        if ($user->isAdmin()) {
+            return route('workspace.index', absolute: false);
+        }
+
         $companies = app(CompanyResolver::class)->accessibleCompanies($user);
 
         if ($companies->count() > 1) {

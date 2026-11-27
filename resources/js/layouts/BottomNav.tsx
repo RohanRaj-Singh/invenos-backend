@@ -6,12 +6,13 @@ import {
   ShoppingCart,
   BarChart3,
   MoreHorizontal,
-  Stethoscope,
   CreditCard,
   Users,
   Receipt,
   Wallet,
   Settings2,
+  Building2,
+  Calculator,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -36,16 +37,18 @@ const iconMap: Record<string, LucideIcon> = {
 }
 
 const moreItems = [
+  { label: 'Workspace', href: '/workspace', icon: Building2 },
   { label: 'Payments', href: '/payments', icon: CreditCard },
   { label: 'Expenses', href: '/expenses', icon: Wallet },
   { label: 'Contacts', href: '/contacts', icon: Users },
   { label: 'Reports', href: '/reports', icon: BarChart3 },
-  { label: 'Clinic', href: '/clinic', icon: Stethoscope },
   { label: 'Settings', href: '/company/settings', icon: Settings2 },
+  { label: 'Utilities', href: '/company/utilities', icon: Calculator },
 ]
 
 export default function BottomNav() {
-  const { url } = usePage()
+  const { url, props } = usePage()
+  const page = props as any
   const { company } = useCompanyContext()
   const { can, canModule } = useAuth()
   const [moreOpen, setMoreOpen] = useState(false)
@@ -58,21 +61,37 @@ export default function BottomNav() {
     return url.startsWith(href)
   }
 
-  const visibleMobileNav = mobileNav.filter((item) => {
-    if (item.href === '/' && !company) return false
-    if (item.href === '/inventory') return canModule('inventory')
-    if (item.href === '/sales/pos') return can('sales', 'create')
-    if (item.href === '/sales') return can('sales', 'view')
-    return true
-  })
-
   const visibleMoreItems = moreItems.filter((item) => {
+    if (item.href === '/workspace') {
+      return page.organizationAdmin === true
+        || (page.companies ?? []).length > 1
+        || page.auth?.user?.is_platform_admin === true
+    }
     if (item.href === '/reports') return canModule('reports')
     if (item.href === '/payments') return canModule('payments')
     if (item.href === '/expenses') return canModule('expenses')
     if (item.href === '/contacts') return canModule('contacts')
-    if (item.href === '/clinic') return canModule('clinic')
-    if (item.href === '/company/settings') return !!company && can('settings', 'view')
+    if (item.href === '/company/settings') {
+      return !!company && (
+        can('settings', 'view')
+        || can('employees', 'manage')
+        || can('commissions', 'manage')
+      )
+    }
+    if (item.href === '/company/utilities') {
+      return can('commissions', 'view')
+        || can('commissions', 'manage')
+        || page.auth?.user?.is_platform_admin === true
+    }
+    return true
+  })
+
+  const visibleMobileNav = mobileNav.filter((item) => {
+    if (item.href === '/') return !!company
+    if (item.href === '/inventory') return canModule('inventory')
+    if (item.href === '/sales/pos') return can('sales', 'create')
+    if (item.href === '/sales') return can('sales', 'view')
+    if (item.href === '#more') return visibleMoreItems.length > 0
     return true
   })
 

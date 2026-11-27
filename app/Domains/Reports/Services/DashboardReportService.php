@@ -12,19 +12,31 @@ class DashboardReportService
 {
     /**
      * Today's summary metrics.
+     *
+     * When a user id is supplied, sales/receivable figures are limited to that
+     * user's own sales and company-wide purchase/expense figures are omitted.
+     * Used for roles without financial-report permission.
      */
-    public function today(): array
+    public function today(?int $userId = null): array
     {
         $today = now()->format('Y-m-d');
         $month = now()->format('Y-m');
 
-        $todaySales = Sale::whereDate('date', $today)->sum('grand_total');
-        $todayReturns = ReturnModel::where('type', 'SALE')
-            ->where('status', 'completed')
-            ->whereDate('return_date', $today)
-            ->sum('grand_total');
-        $todayPurchases = PurchaseBill::whereDate('date', $today)->sum('total_amount');
-        $todayExpenses = Expense::whereDate('date', $today)->sum('amount');
+        $ownSales = fn () => Sale::query()->when($userId !== null, function ($query) use ($userId) {
+            $query->where(function ($scoped) use ($userId) {
+                $scoped->where('salesman_id', $userId)->orWhere('cashier_id', $userId);
+            });
+        });
+
+        $todaySales = $ownSales()->whereDate('date', $today)->sum('grand_total');
+        $todayReturns = $userId === null
+            ? ReturnModel::where('type', 'SALE')
+                ->where('status', 'completed')
+                ->whereDate('return_date', $today)
+                ->sum('grand_total')
+            : 0;
+        $todayPurchases = $userId === null ? PurchaseBill::whereDate('date', $today)->sum('total_amount') : 0;
+        $todayExpenses = $userId === null ? Expense::whereDate('date', $today)->sum('amount') : 0;
 
         return [
             'today_sales' => round($todaySales),
@@ -32,13 +44,14 @@ class DashboardReportService
             'today_net_sales' => round($todaySales - $todayReturns),
             'today_purchases' => round($todayPurchases),
             'today_expenses' => round($todayExpenses),
-            'month_sales' => round(Sale::where('date', 'like', "{$month}%")->sum('grand_total')),
-            'month_expenses' => round(Expense::where('date', 'like', "{$month}%")->sum('amount')),
+            'month_sales' => round($ownSales()->where('date', 'like', "{$month}%")->sum('grand_total')),
+            'month_expenses' => $userId === null ? round(Expense::where('date', 'like', "{$month}%")->sum('amount')) : 0,
             'low_stock_items' => CompanyProductStock::query()
                 ->whereIn('status', ['low-stock', 'out-of-stock'])
                 ->count(),
-            'outstanding_receivables' => round(Sale::where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
-            'recent_sales' => Sale::with('customer')
+            'outstanding_receivables' => round($ownSales()->where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
+            'recent_sales' => $ownSales()
+                ->with('customer')
                 ->orderBy('created_at', 'desc')
                 ->limit(5)
                 ->get(),

@@ -2,14 +2,10 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Consultation;
 use App\Models\Contact;
 use App\Models\Expense;
 use App\Models\FinancialTransaction;
 use App\Models\InventoryTransaction;
-use App\Models\Prescription;
-use App\Models\PrescriptionImage;
-use App\Models\PrescriptionItem;
 use App\Models\Product;
 use App\Models\PurchaseBill;
 use App\Models\PurchaseBillItem;
@@ -31,7 +27,13 @@ class ResetBusinessData extends Command
 
     public function handle(): int
     {
-        if (!$this->option('force') && !$this->confirm('This will DELETE all sales, purchases, returns, expenses, payments, inventory transactions, clinic data, and contacts. Continue?')) {
+        if ($this->clinicHistoryExists()) {
+            $this->error('Clinic history exists in dormant tables. Reset aborted to preserve it.');
+
+            return Command::FAILURE;
+        }
+
+        if (!$this->option('force') && !$this->confirm('This will DELETE all sales, purchases, returns, expenses, payments, inventory transactions, and contacts. Continue?')) {
             $this->info('Cancelled.');
             return Command::SUCCESS;
         }
@@ -40,18 +42,6 @@ class ResetBusinessData extends Command
         $this->newLine();
 
         // ─── Order matters — delete children before parents ───
-
-        $this->warn('  ▸ Deleting prescription images...');
-        PrescriptionImage::query()->forceDelete();
-
-        $this->warn('  ▸ Deleting prescription items...');
-        PrescriptionItem::query()->forceDelete();
-
-        $this->warn('  ▸ Deleting prescriptions...');
-        Prescription::query()->forceDelete();
-
-        $this->warn('  ▸ Deleting consultations...');
-        Consultation::query()->forceDelete();
 
         $this->warn('  ▸ Deleting return items...');
         ReturnItem::query()->forceDelete();
@@ -123,7 +113,6 @@ class ResetBusinessData extends Command
             'returns', 'return_items',
             'inventory_transactions', 'financial_transactions',
             'expenses',
-            'consultations', 'prescriptions', 'prescription_items', 'prescription_images',
         ];
 
         foreach ($tables as $table) {
@@ -135,6 +124,14 @@ class ResetBusinessData extends Command
         $this->line('   Settings, users, roles, permissions, categories, and product units preserved.');
 
         return Command::SUCCESS;
+    }
+
+    private function clinicHistoryExists(): bool
+    {
+        return DB::table('consultations')->exists()
+            || DB::table('prescriptions')->exists()
+            || DB::table('prescription_items')->exists()
+            || DB::table('prescription_images')->exists();
     }
 
     private function resetAutoIncrement(string $table): void

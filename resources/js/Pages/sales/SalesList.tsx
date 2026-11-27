@@ -10,7 +10,6 @@ import DateFilter, { type DateFilterValue } from '@/features/shared/DateFilter'
 
 const sourceBadge: Record<string, string> = {
   pos: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',
-  clinic: 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-400',
   manual: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400',
 }
 
@@ -99,7 +98,7 @@ export default function SalesListPage() {
           />
         </div>
         <div className={cn('items-center gap-1.5 overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0 no-scrollbar', filtersOpen ? 'flex' : 'hidden')}>
-          {(['all', 'pos', 'clinic', 'manual'] as const).map((src) => (
+          {(['all', 'pos', 'manual'] as const).map((src) => (
             <button
               key={src}
               onClick={() => setFilterSource(src)}

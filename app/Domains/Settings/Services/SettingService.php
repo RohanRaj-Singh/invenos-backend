@@ -99,6 +99,10 @@ class SettingService
                 'allow_backdated_purchases' => false,
                 'require_supplier' => true,
             ],
+            'commission' => [
+                'enabled' => true,
+                'approval_required' => true,
+            ],
             'backup' => [
                 'enabled' => false,
                 'frequency' => 'daily',

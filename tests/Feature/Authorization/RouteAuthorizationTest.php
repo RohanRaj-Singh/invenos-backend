@@ -30,7 +30,7 @@ class RouteAuthorizationTest extends CompanyTestCase
             ->assertForbidden();
     }
 
-    public function test_cashier_cannot_create_contacts_or_access_clinic(): void
+    public function test_cashier_cannot_create_contacts_and_clinic_is_not_registered(): void
     {
         $user = $this->user('salesman');
         $company = $this->company($this->organization('ORG-A'), 'LHR');
@@ -46,25 +46,26 @@ class RouteAuthorizationTest extends CompanyTestCase
 
         $this->actingInCompany($user, $company)
             ->get('/clinic')
-            ->assertForbidden();
+            ->assertNotFound();
     }
 
-    public function test_cashier_can_view_payments_but_cannot_delete_them(): void
+    public function test_salesman_cannot_access_payments_or_delete_them(): void
     {
         $user = $this->user('salesman');
         $company = $this->company($this->organization('ORG-A'), 'LHR');
         $this->member($user, $company, CompanyRole::Cashier);
 
+        // Salesman profile has no payments capability.
         $this->actingInCompany($user, $company)
             ->get('/payments')
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingInCompany($user, $company)
             ->delete('/payments/1')
             ->assertForbidden();
     }
 
-    public function test_manager_can_access_returns_contacts_and_clinic(): void
+    public function test_manager_can_access_returns_and_contacts(): void
     {
         $user = $this->user('salesman');
         $company = $this->company($this->organization('ORG-A'), 'LHR');
@@ -77,13 +78,9 @@ class RouteAuthorizationTest extends CompanyTestCase
         $this->actingInCompany($user, $company)
             ->get('/contacts/create')
             ->assertOk();
-
-        $this->actingInCompany($user, $company)
-            ->get('/clinic')
-            ->assertOk();
     }
 
-    public function test_cashier_can_view_a_report_but_cannot_print_it(): void
+    public function test_salesman_cannot_access_reports(): void
     {
         $user = $this->user('salesman');
         $company = $this->company($this->organization('ORG-A'), 'LHR');
@@ -91,7 +88,7 @@ class RouteAuthorizationTest extends CompanyTestCase
 
         $this->actingInCompany($user, $company)
             ->get('/reports/stock')
-            ->assertOk();
+            ->assertForbidden();
 
         $this->actingInCompany($user, $company)
             ->get('/reports/stock/print')
@@ -118,12 +115,13 @@ class RouteAuthorizationTest extends CompanyTestCase
     {
         $company = $this->company($this->organization('ORG-A'), 'LHR');
 
-        // A manager can edit products but not delete them.
+        // A manager now maps to the Admin profile and may delete; the missing
+        // product is therefore a 404, not a permission failure.
         $manager = $this->user('salesman');
         $this->member($manager, $company, CompanyRole::Manager);
         $this->actingInCompany($manager, $company)
             ->delete('/inventory/product/1')
-            ->assertForbidden();
+            ->assertNotFound();
 
         // A cashier cannot delete products at all.
         $cashier = $this->user('salesman');

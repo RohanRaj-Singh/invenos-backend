@@ -29,8 +29,6 @@ class OperationalOwnershipSchemaTest extends TestCase
             'returns',
             'financial_transactions',
             'inventory_transactions',
-            'consultations',
-            'prescriptions',
         ] as $table) {
             $this->assertTrue(Schema::hasColumn($table, 'company_id'), "{$table} missing company_id");
         }

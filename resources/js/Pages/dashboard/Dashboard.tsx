@@ -64,12 +64,18 @@ function getDateRange(mode: DateMode): { from: string; to: string } {
 export default function DashboardPage() {
   const { props } = usePage()
   const { metrics, financial, inventory, profit } = props as any
+  const canViewFinancial = (props as any).canViewFinancial === true
   const auth = useAuth()
   const business = getBusinessSettings()
-  const quickActions = useMemo(
-    () => QUICK_ACTIONS.filter((action) => action.href !== '/inventory/add' || auth.canManageCatalog),
-    [auth.canManageCatalog],
-  )
+  const quickActions = QUICK_ACTIONS.filter((action) => {
+    if (action.href === '/inventory/add') return auth.canManageCatalog
+    if (action.href === '/purchases/new') return auth.can('purchases', 'create')
+    if (action.href === '/payments') return auth.can('payments', 'create')
+    if (action.href === '/expenses/new') return auth.can('expenses', 'create')
+    if (action.href === '/sales/returns') return auth.can('returns', 'manage')
+    if (action.href === '/sales/pos') return auth.can('sales', 'create')
+    return true
+  })
   const [dateMode, setDateMode] = useState<DateMode>('today')
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
@@ -177,13 +183,14 @@ export default function DashboardPage() {
           </h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <StatsCard label="Sales" value={formatCurrency(todayMetrics.salesTotal)} icon={<DollarSign className="size-4" />} trendLabel="Today" accentClass="text-blue-600" />
-            <StatsCard label="Purchases" value={formatCurrency(todayMetrics.purchasesTotal)} icon={<ShoppingBag className="size-4" />} trendLabel="Today" accentClass="text-amber-600" />
-            <StatsCard label="Returns" value={formatCurrency(todayMetrics.returnsTotal)} icon={<RotateCcw className="size-4" />} trendLabel="Today" accentClass="text-orange-600" />
-            <StatsCard label="Expenses" value={formatCurrency(todayMetrics.expensesTotal)} icon={<Wallet className="size-4" />} trendLabel="Today" accentClass="text-red-600" />
+            {canViewFinancial && <StatsCard label="Purchases" value={formatCurrency(todayMetrics.purchasesTotal)} icon={<ShoppingBag className="size-4" />} trendLabel="Today" accentClass="text-amber-600" />}
+            {canViewFinancial && <StatsCard label="Returns" value={formatCurrency(todayMetrics.returnsTotal)} icon={<RotateCcw className="size-4" />} trendLabel="Today" accentClass="text-orange-600" />}
+            {canViewFinancial && <StatsCard label="Expenses" value={formatCurrency(todayMetrics.expensesTotal)} icon={<Wallet className="size-4" />} trendLabel="Today" accentClass="text-red-600" />}
           </div>
         </div>
 
         {/* Business Overview */}
+        {canViewFinancial && (
         <div>
           <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Business Overview</h2>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -217,6 +224,7 @@ export default function DashboardPage() {
             </Card>
           </div>
         </div>
+        )}
 
         {/* Low Stock + Recent Activity (side by side on desktop) */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domains\Inventory\Services\InventoryService;
+use App\Domains\Authorization\SensitiveData;
 use App\Domains\Reports\Services\DashboardReportService;
 use App\Domains\Reports\Services\InventoryReportService;
 use App\Domains\Reports\Services\SalesReportService;
@@ -19,16 +20,26 @@ class DashboardController extends Controller
         private readonly SalesReportService $salesReport,
     ) {}
 
-    public function index(): Response
+    public function index(\Illuminate\Http\Request $request): Response
     {
         $filters = new ReportFilters(
             dateFrom: now()->startOfMonth()->format('Y-m-d'),
             dateTo: now()->format('Y-m-d'),
         );
 
+        $sensitive = app(SensitiveData::class);
+        $canViewFinancial = $sensitive->canViewFinancial();
+        $viewerId = $canViewFinancial ? null : (int) $request->user()->id;
+        $metrics = $this->dashboardReport->today($viewerId);
+        $metrics['recent_sales'] = collect($metrics['recent_sales'])
+            ->map(fn ($sale) => $sensitive->stripSale($sale->toArray()))
+            ->values()
+            ->all();
+
         return Inertia::render('dashboard/Dashboard', [
-            'metrics' => $this->dashboardReport->today(),
-            'financial' => [
+            'metrics' => $metrics,
+            'canViewFinancial' => $canViewFinancial,
+            'financial' => $canViewFinancial ? [
                 'outstanding_receivables' => round(\App\Models\Sale::where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
                 'outstanding_payables' => round(\App\Models\PurchaseBill::where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
                 'payment_breakdown' => [
@@ -36,15 +47,26 @@ class DashboardController extends Controller
                     'partial' => \App\Models\Sale::where('payment_status', 'partial')->count(),
                     'unpaid' => \App\Models\Sale::where('payment_status', 'unpaid')->count(),
                 ],
-            ],
-            'inventory' => $this->inventoryReport->stockSummary(new ReportFilters(perPage: 0)),
-            'lowStock' => $this->inventoryService->getLowStock(),
-            'profit' => $this->salesReport->profit($filters),
+            ] : null,
+            'inventory' => $canViewFinancial ? $this->inventoryReport->stockSummary(new ReportFilters(perPage: 0)) : null,
+            'lowStock' => array_map(
+                fn ($product) => $sensitive->stripProduct($product),
+                $this->inventoryService->getLowStock(),
+            ),
+            'profit' => $canViewFinancial ? $this->salesReport->profit($filters) : null,
         ]);
     }
 
-    public function metrics(): \Illuminate\Http\JsonResponse
+    public function metrics(\Illuminate\Http\Request $request): \Illuminate\Http\JsonResponse
     {
-        return response()->json($this->dashboardReport->today());
+        $sensitive = app(SensitiveData::class);
+        $viewerId = $sensitive->canViewFinancial() ? null : (int) $request->user()->id;
+        $metrics = $this->dashboardReport->today($viewerId);
+        $metrics['recent_sales'] = collect($metrics['recent_sales'])
+            ->map(fn ($sale) => $sensitive->stripSale($sale->toArray()))
+            ->values()
+            ->all();
+
+        return response()->json($metrics);
     }
 }

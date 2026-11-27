@@ -3,11 +3,19 @@
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BackupController;
 use App\Http\Controllers\CategoryController;
-use App\Http\Controllers\ClinicController;
 use App\Http\Controllers\CompanyManagementController;
 use App\Http\Controllers\CompanyProductImportController;
 use App\Http\Controllers\CompanySettingsController;
 use App\Http\Controllers\CompanySwitchController;
+use App\Http\Controllers\CompanyEmployeeController;
+use App\Http\Controllers\EmployeeCapabilityController;
+use App\Http\Controllers\CommissionController;
+use App\Http\Controllers\CommissionRuleController;
+use App\Http\Controllers\CommissionSettingsController;
+use App\Http\Controllers\GlobalCompanyController;
+use App\Http\Controllers\GlobalUserController;
+use App\Http\Controllers\PlatformAdminController;
+use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\OrganizationAuditController;
 use App\Http\Controllers\OrganizationCatalogController;
 use App\Http\Controllers\OrganizationController;
@@ -22,7 +30,6 @@ use App\Http\Controllers\OrganizationInvitationController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentController;
-use App\Http\Controllers\PrescriptionImageController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductExportController;
 use App\Http\Controllers\ProductImportController;
@@ -49,6 +56,9 @@ Route::post('/invitations/{token}', [InvitationAcceptanceController::class, 'sto
 
 Route::middleware('auth')->group(function () {
     Route::get('/workspace', [WorkspaceController::class, 'index'])->name('workspace.index');
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     Route::get('/no-company', fn () => Inertia::render('Company/NoCompany'))->name('company.no-company');
     Route::post('/company/switch', [CompanySwitchController::class, 'store'])->name('company.switch');
 
@@ -149,9 +159,25 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         ->middleware('company.permission:dashboard,view')
         ->name('api.dashboard.metrics');
 
-    Route::get('/company/settings', [CompanySettingsController::class, 'edit'])
-        ->middleware('company.permission:settings,view')
+    Route::get('/company/utilities', fn () => Inertia::render('Company/Utilities'))
+        ->name('company.utilities');
+
+    Route::get('/company/settings', [CompanySettingsController::class, 'index'])
         ->name('company.settings');
+
+    Route::get('/company/settings/employees', [CompanySettingsController::class, 'employees'])
+        ->middleware('company.permission:employees,manage')
+        ->name('company.settings.employees');
+
+    Route::get('/company/settings/commissions', [CompanySettingsController::class, 'commissions'])
+        ->middleware('company.permission:commissions,manage')
+        ->name('company.settings.commissions');
+
+    Route::get('/company/settings/{category}', [CompanySettingsController::class, 'category'])
+        ->middleware('company.permission:settings,view')
+        ->whereIn('category', ['general', 'sales', 'purchases', 'inventory'])
+        ->name('company.settings.category');
+
     Route::put('/company/settings', [CompanySettingsController::class, 'update'])
         ->middleware('company.permission:settings,manage')
         ->name('company.settings.update');
@@ -177,7 +203,7 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         });
 
         Route::get('/export.csv', [ProductExportController::class, 'csv'])
-            ->middleware('company.permission:products,edit')
+            ->middleware(['company.permission:products,edit', 'company.permission:products,view_cost'])
             ->name('inventory.export');
         Route::get('/import-template.csv', [ProductExportController::class, 'template'])
             ->middleware('company.permission:products,edit')
@@ -292,26 +318,6 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::post('/{id}/reverse', [ReturnWorkflowController::class, 'reverse'])->middleware('company.permission:returns,manage')->name('returns.reverse');
     });
 
-    Route::prefix('clinic')->middleware('company.permission:clinic,view')->group(function () {
-        Route::get('/', [ClinicController::class, 'index'])->name('clinic.index');
-        Route::get('/patient/{id}', [ClinicController::class, 'show'])->name('clinic.patient');
-        Route::get('/patient/{id}/visit', [ClinicController::class, 'createVisit'])->middleware('company.permission:clinic,manage')->name('clinic.visit');
-        Route::post('/visits', [ClinicController::class, 'storeVisit'])->middleware('company.permission:clinic,manage')->name('clinic.visits.store');
-        Route::get('/visit/{id}', [ClinicController::class, 'showVisit'])->name('clinic.visit.show');
-        Route::delete('/consultations/{id}', [ClinicController::class, 'destroyConsultation'])->middleware('company.permission:clinic,manage')->name('clinic.consultations.destroy');
-        Route::post('/consultations/{id}/restore', [ClinicController::class, 'restoreConsultation'])->middleware('company.permission:clinic,manage')->name('clinic.consultations.restore');
-        Route::delete('/prescriptions/{id}', [ClinicController::class, 'destroyPrescription'])->middleware('company.permission:clinic,manage')->name('clinic.prescriptions.destroy');
-        Route::post('/prescriptions/{id}/restore', [ClinicController::class, 'restorePrescription'])->middleware('company.permission:clinic,manage')->name('clinic.prescriptions.restore');
-    });
-
-    // Prescription Image API
-    Route::middleware('auth')->prefix('api')->group(function () {
-        Route::post('/prescriptions/{prescription}/images', [PrescriptionImageController::class, 'store'])->middleware('company.permission:clinic,manage');
-        Route::get('/prescriptions/{prescription}/images', [PrescriptionImageController::class, 'index'])->middleware('company.permission:clinic,view');
-        Route::delete('/prescription-images/{id}', [PrescriptionImageController::class, 'destroy'])->middleware('company.permission:clinic,manage');
-        Route::get('/prescription-images/{id}/download', [PrescriptionImageController::class, 'download'])->middleware('company.permission:clinic,view');
-    });
-
     // Reports
     Route::prefix('reports')->middleware('company.permission:reports,view')->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('reports.index');
@@ -319,41 +325,116 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/sales/by-customer', [ReportController::class, 'salesByCustomer'])->name('reports.sales.by-customer');
         Route::get('/sales/top-products', [ReportController::class, 'topProducts'])->name('reports.sales.top-products');
         Route::get('/purchases', [ReportController::class, 'purchaseRegister'])->name('reports.purchases');
-        Route::get('/stock', [ReportController::class, 'stockSummary'])->name('reports.stock');
-        Route::get('/stock/print', [ReportController::class, 'printStock'])->middleware('company.permission:reports,print')->name('reports.stock.print');
+        Route::get('/stock', [ReportController::class, 'stockSummary'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.stock');
+        Route::get('/stock/print', [ReportController::class, 'printStock'])
+            ->middleware(['company.permission:reports,print', 'company.permission:reports,view_financial'])
+            ->name('reports.stock.print');
         Route::get('/stock/ledger', [ReportController::class, 'stockLedger'])->name('reports.stock.ledger');
         Route::get('/stock/low-stock', [ReportController::class, 'lowStock'])->name('reports.stock.low-stock');
-        Route::get('/customers/ledger', [ReportController::class, 'customerLedger'])->name('reports.customers.ledger');
-        Route::get('/suppliers/ledger', [ReportController::class, 'supplierLedger'])->name('reports.suppliers.ledger');
-        Route::get('/day-book', [ReportController::class, 'dayBook'])->name('reports.day-book');
-        Route::get('/financial-overview', [ReportController::class, 'financialOverview'])->name('reports.financial-overview');
-        Route::get('/product-ledger', [ReportController::class, 'productTimeline'])->name('reports.product-ledger');
+        Route::get('/customers/ledger', [ReportController::class, 'customerLedger'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.customers.ledger');
+        Route::get('/suppliers/ledger', [ReportController::class, 'supplierLedger'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.suppliers.ledger');
+        Route::get('/day-book', [ReportController::class, 'dayBook'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.day-book');
+        Route::get('/financial-overview', [ReportController::class, 'financialOverview'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.financial-overview');
+        Route::get('/product-ledger', [ReportController::class, 'productTimeline'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.product-ledger');
         Route::get('/sales/export/csv', [ReportController::class, 'exportSalesCsv'])->middleware('company.permission:reports,export')->name('reports.sales.export.csv');
         Route::get('/purchases/export/csv', [ReportController::class, 'exportPurchasesCsv'])->middleware('company.permission:reports,export')->name('reports.purchases.export.csv');
-        Route::get('/stock/export/csv', [ReportController::class, 'exportStockCsv'])->middleware('company.permission:reports,export')->name('reports.stock.export.csv');
-        Route::get('/stock/export/excel', [ReportController::class, 'exportStockExcel'])->middleware('company.permission:reports,export')->name('reports.stock.export.excel');
+        Route::get('/stock/export/csv', [ReportController::class, 'exportStockCsv'])->middleware(['company.permission:reports,export', 'company.permission:reports,view_financial'])->name('reports.stock.export.csv');
+        Route::get('/stock/export/excel', [ReportController::class, 'exportStockExcel'])->middleware(['company.permission:reports,export', 'company.permission:reports,view_financial'])->name('reports.stock.export.excel');
         Route::get('/stock/ledger/export/csv', [ReportController::class, 'exportStockLedgerCsv'])->middleware('company.permission:reports,export')->name('reports.stock.ledger.export.csv');
         Route::get('/stock/low-stock/export/csv', [ReportController::class, 'exportLowStockCsv'])->middleware('company.permission:reports,export')->name('reports.stock.low-stock.export.csv');
-        Route::get('/day-book/export/csv', [ReportController::class, 'exportDayBookCsv'])->middleware('company.permission:reports,export')->name('reports.day-book.export.csv');
+        Route::get('/day-book/export/csv', [ReportController::class, 'exportDayBookCsv'])->middleware(['company.permission:reports,export', 'company.permission:reports,view_financial'])->name('reports.day-book.export.csv');
         // Share & export endpoints
         Route::get('/share/{report}', [ReportShareController::class, 'share'])->middleware('company.permission:reports,export')->name('reports.share');
         Route::get('/share/download/{path}', [ReportShareController::class, 'download'])->middleware('company.permission:reports,export')->name('reports.share.download');
         // Legacy / backup pages
-        Route::get('/cash-flow', [ReportController::class, 'cashFlow'])->name('reports.cash-flow');
-        Route::get('/pnl', [ReportController::class, 'profit'])->name('reports.pnl');
-        Route::get('/balance-sheet', [ReportController::class, 'balanceSheet'])->name('reports.balance-sheet');
-        Route::get('/party', [ReportController::class, 'party'])->name('reports.party');
+        Route::get('/cash-flow', [ReportController::class, 'cashFlow'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.cash-flow');
+        Route::get('/pnl', [ReportController::class, 'profit'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.pnl');
+        Route::get('/balance-sheet', [ReportController::class, 'balanceSheet'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.balance-sheet');
+        Route::get('/party', [ReportController::class, 'party'])
+            ->middleware('company.permission:reports,view_financial')
+            ->name('reports.party');
+    });
+
+    // Company employee management (company-scoped, no organization admin needed).
+    Route::middleware('company.permission:employees,manage')->group(function () {
+        Route::get('/company/employees', [CompanyEmployeeController::class, 'index'])->name('company.employees.index');
+        Route::post('/company/employees', [CompanyEmployeeController::class, 'store'])->name('company.employees.store');
+        Route::put('/company/employees/{user}', [CompanyEmployeeController::class, 'update'])->name('company.employees.update');
+        Route::delete('/company/employees/{user}', [CompanyEmployeeController::class, 'destroy'])->name('company.employees.destroy');
+        Route::post('/company/employees/{user}/password', [CompanyEmployeeController::class, 'resetPassword'])->name('company.employees.password');
+        Route::post('/company/invitations/{invitation}/resend', [CompanyEmployeeController::class, 'resendInvitation'])->name('company.invitations.resend');
+        Route::post('/company/invitations/{invitation}/revoke', [CompanyEmployeeController::class, 'revokeInvitation'])->name('company.invitations.revoke');
+        Route::get('/company/employees/{user}/capabilities', [EmployeeCapabilityController::class, 'show'])->name('company.employees.capabilities');
+        Route::put('/company/employees/{user}/capabilities', [EmployeeCapabilityController::class, 'update'])->name('company.employees.capabilities.update');
+    });
+
+    // Salesmen can view their own commission.
+    Route::middleware('company.permission:commissions,view')
+        ->get('/company/commissions/mine', [CommissionController::class, 'mine'])
+        ->name('company.commissions.mine');
+
+    // Sales commission administration and calculator (company-scoped).
+    Route::middleware('company.permission:commissions,manage')->group(function () {
+        Route::get('/company/commissions', [CommissionController::class, 'index'])->name('company.commissions.index');
+        Route::get('/company/commissions/calculator', [CommissionController::class, 'calculator'])->name('company.commissions.calculator');
+        Route::post('/company/commissions/preview', [CommissionController::class, 'preview'])->name('company.commissions.preview');
+        Route::post('/company/commissions', [CommissionController::class, 'store'])->name('company.commissions.store');
+        Route::get('/company/commissions/{calculation}', [CommissionController::class, 'show'])->name('company.commissions.show');
+        Route::post('/company/commissions/{calculation}/approve', [CommissionController::class, 'approve'])->name('company.commissions.approve');
+        Route::post('/company/commissions/{calculation}/void', [CommissionController::class, 'void'])->name('company.commissions.void');
+        Route::post('/company/commissions/{calculation}/adjust', [CommissionController::class, 'adjust'])->name('company.commissions.adjust');
+        Route::post('/company/commissions/{calculation}/pay', [CommissionController::class, 'pay'])
+            ->middleware('company.permission:commissions,payout')
+            ->name('company.commissions.pay');
+
+        Route::get('/company/commission-rules', [CommissionRuleController::class, 'index'])->name('company.commission-rules.index');
+        Route::post('/company/commission-rules', [CommissionRuleController::class, 'store'])->name('company.commission-rules.store');
+        Route::post('/company/commission-rules/{rule}/end', [CommissionRuleController::class, 'end'])->name('company.commission-rules.end');
+
+        Route::get('/company/commission-settings', fn () => redirect()->route('company.settings.commissions'))
+            ->name('company.commission-settings.edit');
+        Route::put('/company/commission-settings', [CommissionSettingsController::class, 'update'])->name('company.commission-settings.update');
     });
 
 }); // ← end auth + company middleware
 
-// Platform Console: global/platform administration, intentionally outside company context.
+Route::middleware(['auth', 'can:platform.admin'])
+    ->prefix('platform')
+    ->group(function () {
+        Route::get('/companies', [GlobalCompanyController::class, 'index'])->name('platform.companies.index');
+        Route::get('/users', [GlobalUserController::class, 'index'])->name('platform.users.index');
+        Route::get('/admins', [PlatformAdminController::class, 'index'])->name('platform.admins.index');
+        Route::post('/admins', [PlatformAdminController::class, 'store'])->name('platform.admins.store');
+        Route::delete('/admins/{admin}', [PlatformAdminController::class, 'destroy'])->name('platform.admins.destroy');
+    });
+
+    // Platform Console: global/platform administration, intentionally outside company context.
 Route::middleware(['auth', 'can:settings.access'])->prefix('settings')->group(function () {
     Route::get('/', [SettingsController::class, 'index'])->name('settings.index');
     Route::put('/', [SettingsController::class, 'update'])->name('settings.update');
-    Route::get('/business', [SettingsController::class, 'edit'])->name('settings.business')->defaults('group', 'business');
+    // Legacy global business/receipt pages duplicated company configuration
+    // and had no navigation entry. Company settings are the single source.
+    Route::get('/business', fn () => redirect()->route('settings.index'))->name('settings.business');
     Route::put('/business', [SettingsController::class, 'update'])->name('settings.business.update');
-    Route::get('/receipt', fn () => Inertia::render('settings/Receipt'))->name('settings.receipt');
+    Route::get('/receipt', fn () => redirect()->route('settings.index'))->name('settings.receipt');
     Route::get('/users', [UserAdministrationController::class, 'index'])->name('settings.users');
     Route::post('/users', [UserAdministrationController::class, 'unavailable'])->name('settings.users.store');
     Route::put('/users/{id}', [UserAdministrationController::class, 'unavailable'])->name('settings.users.update');

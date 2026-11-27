@@ -269,6 +269,8 @@ export default function SaleBillPage() {
     } : undefined,
   }))
   const posCustomers = (inertiaProps as any).customers || []
+  const posSalesmen: { id: number; name: string }[] = (inertiaProps as any).salesmen || []
+  const canAssignSalesman = (inertiaProps as any).canAssignSalesman === true
 
   function filterPOSProducts(query: string): any[] {
     if (!query.trim()) return []
@@ -299,6 +301,7 @@ export default function SaleBillPage() {
   const [showMobilePayment, setShowMobilePayment] = useState(false)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
   const [checkoutKey, setCheckoutKey] = useState<string | null>(null)
+  const [salesmanId, setSalesmanId] = useState<string>('')
   const [submitting, setSubmitting] = useState(false)
 
   // Low stock warning state
@@ -822,6 +825,7 @@ export default function SaleBillPage() {
         manual_price_override: priceOverrides[i.productId] !== undefined,
       })),
       customer_id: customer.id === 'cust-0' ? null : customer.id,
+      salesman_id: salesmanId ? Number(salesmanId) : null,
       discount,
       amount_paid: paid,
       payment_method: paymentMethod,
@@ -914,6 +918,19 @@ export default function SaleBillPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {canAssignSalesman && posSalesmen.length > 0 && (
+              <select
+                value={salesmanId}
+                onChange={(e) => setSalesmanId(e.target.value)}
+                title="Credit this sale to"
+                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
+              >
+                <option value="">Me</option>
+                {posSalesmen.map((member) => (
+                  <option key={member.id} value={member.id}>{member.name}</option>
+                ))}
+              </select>
+            )}
             <span className="text-xs text-muted-foreground">
               Session #{sessionCount}
             </span>

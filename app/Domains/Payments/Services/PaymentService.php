@@ -14,8 +14,15 @@ class PaymentService
     /**
      * Search recorded payments (collection/payout only — not invoice records).
      */
-    public function search(string $query = '', string $type = '', string $dateFrom = '', string $dateTo = '', int $perPage = 25): LengthAwarePaginator
-    {
+    public function search(
+        string $query = '',
+        string $type = '',
+        string $dateFrom = '',
+        string $dateTo = '',
+        int $perPage = 25,
+        string $method = '',
+        ?int $collectedById = null,
+    ): LengthAwarePaginator {
         $q = FinancialTransaction::with('contact')
             ->whereIn('type', ['collection', 'payout']); // only actual payments
 
@@ -33,6 +40,12 @@ class PaymentService
         }
         if ($dateTo) {
             $q->whereDate('date', '<=', $dateTo);
+        }
+        if ($method) {
+            $q->where('method', $method);
+        }
+        if ($collectedById !== null) {
+            $q->where('collected_by_id', $collectedById);
         }
         return $q->orderBy('created_at', 'desc')->paginate($perPage);
     }
@@ -95,7 +108,8 @@ class PaymentService
                 'linked_sale_id' => $sale->id,
                 'source_type' => 'sale', 'source_id' => $sale->id,
                 'event_key' => 'collection:' . ($sale->customer_id ?? 'walkin') . ':' . $reference,
-                'created_by' => $data->createdBy,
+                'created_by' => auth()->user()?->username ?? $data->createdBy,
+                'collected_by_id' => auth()->id(),
             ]);
 
             return ['transaction' => $result['transaction'], 'sale' => $sale->fresh()];
@@ -141,7 +155,8 @@ class PaymentService
                 'linked_purchase_id' => $bill->id,
                 'source_type' => 'purchase_bill', 'source_id' => $bill->id,
                 'event_key' => 'payout:' . $bill->supplier_id . ':' . $reference,
-                'created_by' => $data->createdBy,
+                'created_by' => auth()->user()?->username ?? $data->createdBy,
+                'collected_by_id' => auth()->id(),
             ]);
 
             return ['transaction' => $result['transaction'], 'purchase' => $bill->fresh()];

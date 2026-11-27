@@ -33,7 +33,7 @@ abstract class CompanyTestCase extends TestCase
     {
         $suffix = uniqid();
 
-        return User::create([
+        $user = User::create([
             'name' => 'Company Test User',
             'username' => "company-{$suffix}",
             'email' => "company-{$suffix}@example.com",
@@ -41,6 +41,13 @@ abstract class CompanyTestCase extends TestCase
             'role' => $role,
             'active' => $active,
         ]);
+
+        // Platform administration is backed by platform_admins, not users.role.
+        if ($role === 'admin') {
+            \App\Models\PlatformAdmin::create(['user_id' => $user->id, 'is_primary' => false]);
+        }
+
+        return $user;
     }
 
     protected function organization(string $code = 'ORG', string $status = 'active'): Organization

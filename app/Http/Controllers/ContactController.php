@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domains\Contacts\DTOs\CreateContactData;
 use App\Domains\Contacts\Services\ContactService;
+use App\Domains\Authorization\SensitiveData;
 use App\Http\Requests\Contacts\CreateContactRequest;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
@@ -28,7 +29,10 @@ class ContactController extends Controller
         );
 
         return Inertia::render('contacts/ContactsList', [
-            'contacts' => $contacts->items(),
+            'contacts' => array_map(
+                fn ($contact) => app(SensitiveData::class)->stripContact($contact->toArray()),
+                $contacts->items(),
+            ),
             'meta' => [
                 'current_page' => $contacts->currentPage(),
                 'last_page' => $contacts->lastPage(),
@@ -49,7 +53,7 @@ class ContactController extends Controller
         $data = CreateContactData::fromRequest($request->validated());
         $contact = $this->contactService->create($data);
 
-        // If a _redirect_url is provided (e.g., from clinic module), use it instead
+        // If a _redirect_url is provided, use it instead
         if ($redirectUrl = $request->input('_redirect_url')) {
             return redirect($redirectUrl)
                 ->with('success', 'Contact created successfully.');
@@ -62,17 +66,20 @@ class ContactController extends Controller
     public function show(int $id): Response
     {
         $contact = $this->contactService->get($id);
+        $sensitive = app(SensitiveData::class);
 
-        $transactions = FinancialTransaction::with('sale')
-            ->where('contact_id', $id)
-            ->orderBy('date', 'desc')
-            ->orderBy('created_at', 'desc')
-            ->take(50)
-            ->get()
-            ->toArray();
+        $transactions = $sensitive->canViewBalance()
+            ? FinancialTransaction::with('sale')
+                ->where('contact_id', $id)
+                ->orderBy('date', 'desc')
+                ->orderBy('created_at', 'desc')
+                ->take(50)
+                ->get()
+                ->toArray()
+            : [];
 
         return Inertia::render('contacts/ContactDetail', [
-            'contact' => $contact->toArray(),
+            'contact' => $sensitive->stripContact($contact->toArray()),
             'transactions' => $transactions,
         ]);
     }

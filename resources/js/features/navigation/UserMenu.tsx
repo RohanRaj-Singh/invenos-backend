@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { router, usePage } from '@inertiajs/react'
-import { Building2, ChevronDown, LogOut, Server } from 'lucide-react'
+import { Building2, ChevronDown, LogOut, Server, UserRound } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
 import { cn } from '@/lib/utils'
 import type { PageProps } from '@/types'
@@ -51,6 +51,18 @@ export default function UserMenu() {
                                 {page.company?.name ?? page.organization?.name ?? 'Home'}
                             </p>
                         </div>
+
+                        <button
+                            type="button"
+                            className={itemClass}
+                            onClick={() => {
+                                setOpen(false)
+                                router.visit('/profile')
+                            }}
+                        >
+                            <UserRound className="size-3.5" />
+                            Profile
+                        </button>
 
                         {hasWorkspaceAccess && (
                             <button

@@ -84,13 +84,32 @@ class ReportController extends Controller
     public function salesRegister(): Response
     {
         $filters = ReportFilters::fromRequest(request());
+        $company = app(\App\Domains\Company\CompanyContext::class)->requireCompany();
         $report = $this->salesReport->register($filters);
         $topProducts = $this->salesReport->topProducts($filters);
         $byCustomer = $this->salesReport->byCustomer($filters);
+
         return Inertia::render('reports/SalesReport', [
             'report' => $report,
             'top_products' => $topProducts['products'] ?? [],
             'customer_sales' => $byCustomer['rows'] ?? [],
+            'employee_performance' => $this->salesReport->employeePerformance($filters),
+            'employees' => $company->users()
+                ->wherePivot('status', 'active')
+                ->orderBy('name')
+                ->get(['users.id', 'users.name', 'users.username'])
+                ->map(fn ($user) => [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'username' => $user->username,
+                ])
+                ->values()
+                ->all(),
+            'customers' => \App\Models\Contact::query()
+                ->whereJsonContains('roles', 'customer')
+                ->orderBy('name')
+                ->get(['id', 'name'])
+                ->toArray(),
             'filters' => $filters->toArray(),
         ]);
     }
@@ -296,15 +315,19 @@ class ReportController extends Controller
     {
         $filters = ReportFilters::fromRequest(request());
         $data = $this->salesReport->register($filters);
-        $rows = array_map(fn($s) => [
+        $rows = collect($data['sales'] ?? [])->map(fn($s) => [
             'Invoice' => $s['invoice_number'] ?? '',
             'Date' => $s['date'] ?? '',
             'Customer' => $s['customer']['name'] ?? $s['customer_name'] ?? '',
+            'Salesman' => $s['salesman']['name'] ?? 'Unassigned',
+            'Cashier' => $s['cashier']['name'] ?? 'Unassigned',
+            'Created by' => $s['created_by'] ?? '',
             'Total' => $s['grand_total'] ?? 0,
             'Paid' => $s['amount_paid'] ?? 0,
+            'Outstanding' => $s['outstanding_balance'] ?? 0,
             'Status' => $s['payment_status'] ?? '',
-        ], $data['sales'] ?? []);
-        return $this->export->csv($rows, ['Invoice', 'Date', 'Customer', 'Total', 'Paid', 'Status'], 'sales-register');
+        ])->values()->all();
+        return $this->export->csv($rows, ['Invoice', 'Date', 'Customer', 'Salesman', 'Cashier', 'Created by', 'Total', 'Paid', 'Outstanding', 'Status'], 'sales-register');
     }
 
     public function exportPurchasesCsv()

@@ -64,6 +64,7 @@ export default function BalanceSheetReport() {
           <CardHeader><CardTitle>Liabilities & Equity</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             <ReportRow label="Accounts Payable" value={formatCurrency(liabilities.accounts_payable ?? 0)} />
+            <ReportRow label="Commission Payable" value={formatCurrency(liabilities.commission_payable ?? 0)} />
             <ReportRow label="Owner Capital (derived)" value={formatCurrency(equity.owner_capital ?? 0)} />
             <ReportRow label="Retained Earnings (estimated)" value={formatCurrency(equity.retained_earnings ?? 0)} />
             <div className="border-t border-border pt-2">

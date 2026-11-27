@@ -40,8 +40,17 @@ class FinancialReportService
 
         $totalExpenses = Expense::whereBetween('date', [$from, $to])->sum('amount');
 
-        // ─── Cost of Goods Sold ────────────────────────────────
         $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+        $commission = app(\App\Domains\Commission\Services\CommissionAccountingService::class);
+        $commissionExpense = $commission->expenseBetween((int) $companyId, $from, $to);
+        $commissionPayable = $commission->payableAsOf((int) $companyId, $to);
+
+        // Informational only: payouts are cash settlements, never a second expense.
+        $commissionPayouts = FinancialTransaction::query()
+            ->where('type', 'payout')
+            ->where('source_type', 'commission')
+            ->whereBetween('date', [$from, $to])
+            ->sum('amount');
 
         $cogs = (float) DB::table('sale_items')
             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
@@ -52,7 +61,7 @@ class FinancialReportService
             ->value('cogs') ?? 0;
 
         $grossProfit = $netSales - $cogs;
-        $netProfit = $grossProfit - $totalExpenses;
+        $netProfit = $grossProfit - $totalExpenses - $commissionExpense;
 
         // ─── Cash (actual movements only; invoice memos excluded) ──
         $cash = app(\App\Domains\Ledger\CashLedgerService::class)->summary($from, $to);
@@ -82,6 +91,9 @@ class FinancialReportService
                 'total_sales' => round($totalSales),
                 'total_purchases' => round($totalPurchases),
                 'total_expenses' => round($totalExpenses),
+                'commission_expense' => round($commissionExpense),
+                'commission_payable' => round($commissionPayable),
+                'commission_payouts' => round($commissionPayouts),
                 'sale_returns' => round($saleReturns),
                 'purchase_returns' => round($purchaseReturns),
                 'cash_balance' => round($cash['closing_balance']),
@@ -102,7 +114,10 @@ class FinancialReportService
                 'purchase_returns' => round($purchaseReturns),
                 'net_purchases' => round($netPurchases),
                 'operating_expenses' => round($totalExpenses),
-                'total_expenses' => round($netPurchases + $totalExpenses),
+                'commission_expense' => round($commissionExpense),
+                'commission_payable' => round($commissionPayable),
+                'commission_payouts' => round($commissionPayouts),
+                'total_expenses' => round($netPurchases + $totalExpenses + $commissionExpense),
             ],
             'cash_flow' => [
                 'cash_in' => round($cashIn),
@@ -197,11 +212,14 @@ class FinancialReportService
             ->selectRaw('COALESCE(SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)), 0) as v')
             ->value('v');
         $expensesUpTo = (float) Expense::where('date', '<=', $asOf)->sum('amount');
+        $commission = app(\App\Domains\Commission\Services\CommissionAccountingService::class);
+        $commissionExpenseUpTo = $commission->expenseBetween((int) $inventoryCompanyId, '2000-01-01', $asOf);
+        $commissionPayable = $commission->payableAsOf((int) $inventoryCompanyId, $asOf);
 
-        $retainedEarnings = ($salesUpTo - $returnsUpTo) - $cogsUpTo - $expensesUpTo;
+        $retainedEarnings = ($salesUpTo - $returnsUpTo) - $cogsUpTo - $expensesUpTo - $commissionExpenseUpTo;
 
         $totalAssets = $cash + $inventory + $receivables;
-        $totalLiabilities = $payables;
+        $totalLiabilities = $payables + $commissionPayable;
         $ownerCapital = $totalAssets - $totalLiabilities - $retainedEarnings;
         $totalEquity = $ownerCapital + $retainedEarnings;
 
@@ -216,6 +234,7 @@ class FinancialReportService
             ],
             'liabilities' => [
                 'accounts_payable' => round($payables),
+                'commission_payable' => round($commissionPayable),
                 'short_term_debt' => 0,
                 'total_liabilities' => round($totalLiabilities),
             ],

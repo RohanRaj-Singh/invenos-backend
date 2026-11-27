@@ -2,14 +2,12 @@
 // Deterministic data generator for Invenos demo
 // All data is realistic Pakistani business data
 // Architecture: Sales = single source of truth
-//              Visits reference Sales (not vice versa)
 //              Inventory only changes through Sales/Purchases
 // ──────────────────────────────────────────────
 
 import type {
   Product, ProductCategory, ProductPurchase, InventoryTransaction,
-  Patient, Visit, Treatment, Prescription, Payment, POSCustomer,
-  ActivityEvent, DashboardStats, Sale, CartItem, SaleSummary,
+  Payment, POSCustomer, ActivityEvent, DashboardStats, Sale, CartItem, SaleSummary,
   SellingUnit, PurchaseConfig,
 } from '@/types'
 import { findUnitByName } from '@/lib/units'
@@ -98,13 +96,6 @@ const productDefs: ProductDef[] = [
   { name:'Ventolin Inhaler 100mcg', category:'Medicine', industry:'Pharmacy', skuPrefix:'VEN', baseUnit:'Inhaler', packaging:[{name:'Carton', quantity:12}], purchaseCost:3600, salePrice:450, description:'Salbutamol 100mcg inhaler — bronchodilator for asthma relief.', supplier:'GSK Consumer Healthcare', lowStockThreshold:60 },
   { name:'Calpol 250mg Suspension', category:'Medicine', industry:'Pharmacy', skuPrefix:'CAL', baseUnit:'Bottle', packaging:[{name:'Carton', quantity:24}], purchaseCost:4800, salePrice:280, description:'Paracetamol 250mg/5ml — childrens fever and pain relief suspension.', supplier:'Pfizer Pharma Pakistan', lowStockThreshold:48 },
 
-  // ═══ CLINIC SUPPLIES (5) ═══
-  { name:'Surgical Gloves (Box of 100)', category:'Clinic Supplies', industry:'Clinic', skuPrefix:'GLV', baseUnit:'Piece', packaging:[{name:'Box', quantity:100},{name:'Case', quantity:1000}], purchaseCost:35000, salePrice:12, description:'Powder-free nitrile examination gloves, latex-free, size medium.', supplier:'Surgical Mart Lahore', lowStockThreshold:1000 },
-  { name:'Disposable Syringes 5ml', category:'Clinic Supplies', industry:'Clinic', skuPrefix:'SYR', baseUnit:'Piece', packaging:[{name:'Carton', quantity:500}], purchaseCost:3200, salePrice:10, description:'Sterile 5ml disposable syringes with needle, individually packed.', supplier:'MediTech Supplies', lowStockThreshold:5000 },
-  { name:'BP Apparatus Digital', category:'Clinic Supplies', industry:'Clinic', skuPrefix:'BPD', baseUnit:'Piece', packaging:[{name:'Carton', quantity:6}], purchaseCost:10800, salePrice:3500, description:'Automatic digital BP monitor with LCD display and memory.', supplier:'HealthTech Corp Karachi', lowStockThreshold:30 },
-  { name:'Face Masks Surgical (50pk)', category:'Clinic Supplies', industry:'Clinic', skuPrefix:'MSK', baseUnit:'Packet', packaging:[{name:'Carton', quantity:50}], purchaseCost:7500, salePrice:250, description:'3-ply surgical face masks with ear loops, blue, ISO certified.', supplier:'SafetyFirst Pakistan', lowStockThreshold:250 },
-  { name:'Cotton Roll 500g', category:'Clinic Supplies', industry:'Clinic', skuPrefix:'CTN', baseUnit:'Roll', packaging:[{name:'Carton', quantity:24}], purchaseCost:4800, salePrice:280, description:'Sterile absorbent cotton roll 500g for clinical use.', supplier:'Surgical Mart Lahore', lowStockThreshold:120 },
-
   // ═══ COSMETICS (10) ═══
   { name:'Fair & Lovely Cream 50g', category:'Cosmetics', industry:'Cosmetics', skuPrefix:'FLC', baseUnit:'Piece', packaging:[{name:'Carton', quantity:24}], purchaseCost:3360, salePrice:220, description:'Multi-vitamin fairness cream, 50g tube — Pakistans No. 1 beauty cream.', supplier:'HUL Pakistan', lowStockThreshold:120 },
   { name:'Ponds White Beauty Cream 50g', category:'Cosmetics', industry:'Cosmetics', skuPrefix:'PND', baseUnit:'Piece', packaging:[{name:'Carton', quantity:24}], purchaseCost:4200, salePrice:290, description:'Vitamin C and SPF 15 day cream for glowing skin.', supplier:'Unilever Pakistan', lowStockThreshold:96 },
@@ -142,14 +133,14 @@ const productDefs: ProductDef[] = [
 // ═══ Suppliers & Customers ───────────────────
 const uniqueSuppliers = [...new Set(productDefs.map((p) => p.supplier))]
 const businessCustomers = [
-  { name:'Al-Shifa Pharmacy', phone:'042-35761234' }, { name:'City Medical Store', phone:'042-36889001' },
+  { name:'Al-Shifa Traders', phone:'042-35761234' }, { name:'City Trading Store', phone:'042-36889001' },
   { name:'Ahmad Traders', phone:'0300-8245567' }, { name:'Beauty World Cosmetics', phone:'0311-4567890' },
-  { name:'Mobile Hub Lahore', phone:'0301-7890123' }, { name:'Khan Surgical Store', phone:'042-37894561' },
-  { name:'General Store (Shahbaz)', phone:'0345-1122334' }, { name:'New Lahore Pharma', phone:'0333-4455667' },
+  { name:'Mobile Hub Lahore', phone:'0301-7890123' }, { name:'Khan Supply Store', phone:'042-37894561' },
+  { name:'General Store (Shahbaz)', phone:'0345-1122334' }, { name:'New Lahore Traders', phone:'0333-4455667' },
   { name:'Rashid & Sons Trading', phone:'0300-9988776' }, { name:'Metro General Store', phone:'042-35778899' },
-  { name:'Green Pharmacy', phone:'0311-2233445' }, { name:'Al-Noor Cosmetics', phone:'0346-5678901' },
-  { name:'Sialkot Surgical Supply', phone:'0301-3456789' }, { name:'Bismillah Grocers', phone:'0334-7788990' },
-  { name:'Sargodha Pharma Distributors', phone:'0300-5566778' },
+  { name:'Green Traders', phone:'0311-2233445' }, { name:'Al-Noor Cosmetics', phone:'0346-5678901' },
+  { name:'Sialkot Supply Co.', phone:'0301-3456789' }, { name:'Bismillah Grocers', phone:'0334-7788990' },
+  { name:'Sargodha Distributors', phone:'0300-5566778' },
 ]
 
 // ═══ Generate Products ──────────────────────
@@ -235,26 +226,8 @@ export function generateCategories(products: Product[]): ProductCategory[] {
   return Array.from(catMap.entries()).map(([name, data], i) => ({ id: `cat-${i+1}`, name, productCount: data.count, industry: data.industry }))
 }
 
-// ═══ Generate Patients (50) ─────────────────
-export function generatePatients(): Patient[] {
-  resetRng()
-  return Array.from({ length: 50 }, (_, i) => {
-    const isMale = rng() > 0.5
-    return {
-      id: `p-${String(i+1).padStart(3, '0')}`,
-      name: isMale ? pick(maleFirstNames) : pick(femaleFirstNames),
-      phone: generatePhone(), address: generateAddress(),
-      gender: isMale ? 'male' : 'female', age: randInt(5, 80),
-      registrationDate: daysAgo(randInt(30, 540)),
-      bloodGroup: pick(['A+','A-','B+','B-','O+','O-','AB+','AB-']),
-      lastVisit: formatDateDisplay(daysAgo(randInt(1, 60))),
-    }
-  })
-}
-
 // ═══ Generate Sales (central transaction) ───
-// ~60% POS, ~30% Clinic, ~10% Manual
-export function generateSales(products: Product[], patients: Patient[]): Sale[] {
+export function generateSales(products: Product[]): Sale[] {
   resetRng()
   const sales: Sale[] = []
   let saleIdx = 0
@@ -266,8 +239,7 @@ export function generateSales(products: Product[], patients: Patient[]): Sale[] 
     for (let s = 0; s < salesToday; s++) {
       saleIdx++
       const invoiceNum = `INV-${String(1000 + saleIdx)}`
-      const sourceRoll = rng()
-      const source: 'pos' | 'clinic' | 'manual' = sourceRoll < 0.6 ? 'pos' : sourceRoll < 0.9 ? 'clinic' : 'manual'
+      const source: 'pos' | 'manual' = rng() < 0.8 ? 'pos' : 'manual'
 
       // Build items (1-5 per sale)
       const itemCount = randInt(1, 5)
@@ -300,10 +272,6 @@ export function generateSales(products: Product[], patients: Patient[]): Sale[] 
       if (source === 'pos') {
         if (paymentStatusRoll < 0.85) { amountPaid = grandTotal; paymentStatus = 'paid' }
         else { amountPaid = Math.round(grandTotal * 0.5); paymentStatus = 'partial' }
-      } else if (source === 'clinic') {
-        if (paymentStatusRoll < 0.4) { amountPaid = grandTotal; paymentStatus = 'paid' }
-        else if (paymentStatusRoll < 0.75) { amountPaid = Math.round(grandTotal * 0.4); paymentStatus = 'partial' }
-        else { amountPaid = 0; paymentStatus = 'unpaid' }
       } else {
         if (paymentStatusRoll < 0.7) { amountPaid = grandTotal; paymentStatus = 'paid' }
         else { amountPaid = 0; paymentStatus = 'unpaid' }
@@ -314,147 +282,15 @@ export function generateSales(products: Product[], patients: Patient[]): Sale[] 
         invoiceNumber: invoiceNum, source, date,
         items, subtotal, discount, grandTotal,
         amountPaid, outstandingBalance: grandTotal - amountPaid, paymentStatus,
-        createdBy: 'Dr. Ahmed',
+        createdBy: 'Store Manager',
       }
 
-      if (source === 'clinic') {
-        sale.patientId = pick(patients).id
-      } else {
-        sale.customerName = pick(businessCustomers).name
-      }
+      sale.customerName = pick(businessCustomers).name
 
       sales.push(sale)
     }
   }
   return sales
-}
-
-// ═══ Generate Visits (linked to clinic sales) ─
-export function generateVisits(patients: Patient[], clinicSales: Sale[]): Visit[] {
-  resetRng()
-  const visits: Visit[] = []
-  let visitIdx = 0
-  const visitTypes = ['General Consultation', 'Follow-up', 'Medication Review', 'Annual Checkup', 'Vaccination', 'Lab Results Review', 'Specialist Referral']
-  const diagnoses = [
-    'Seasonal allergies — mild rhinitis', 'Upper respiratory tract infection', 'Hypertension monitoring — stable',
-    'Diabetes Type 2 — routine check', 'Acute gastroenteritis', 'Routine health screening',
-    'Skin allergy — contact dermatitis', 'Lower back pain — muscular', 'Mild anemia — iron deficiency',
-    'Thyroid function monitoring', 'Vitamin D deficiency', 'Chronic cough evaluation',
-    'Urinary tract infection', 'Eye strain / dry eyes', 'Joint pain — osteoarthritis',
-  ]
-  const notesList = [
-    'Patient responding well. Continue current regimen. Follow up in 4 weeks.',
-    'Prescribed antibiotics. Advised rest and increased fluids. Review in 7 days.',
-    'BP 130/85. Lab work ordered for lipid profile. Dietary counseling provided.',
-    'Fasting blood sugar 145. HbA1c due. Adjusting medication dosage.',
-    'Advised BRAT diet and ORS. Symptoms expected to resolve in 48 hours.',
-    'All vitals normal. Routine blood work ordered. Next screening in 6 months.',
-    'Topical corticosteroid prescribed. Avoid known triggers. Follow up in 2 weeks.',
-    'Muscle relaxant and physiotherapy recommended. Off work for 5 days.',
-    'Iron supplements prescribed. Dietary counseling for iron-rich foods.',
-    'TSH levels stable. Continue same dosage of levothyroxine. Review in 3 months.',
-  ]
-  const consultationFees = { 'General Consultation': 2000, 'Follow-up': 1500, 'Medication Review': 1500, 'Annual Checkup': 2500, 'Vaccination': 1000, 'Lab Results Review': 1000, 'Specialist Referral': 2000 }
-
-  // Assign clinic sales to patients
-  const salesByPatient = new Map<string, Sale[]>()
-  clinicSales.forEach((s) => {
-    if (s.patientId) {
-      const list = salesByPatient.get(s.patientId) || []
-      list.push(s)
-      salesByPatient.set(s.patientId, list)
-    }
-  })
-
-  patients.forEach((patient) => {
-    const patientSales = salesByPatient.get(patient.id) || []
-    const visitCount = Math.max(randInt(1, 6), patientSales.length)
-
-    for (let v = 0; v < Math.max(visitCount, 1); v++) {
-      visitIdx++
-      const type = pick(visitTypes)
-      const dayOffset = randInt(0, 60)
-      const linkedSale = v < patientSales.length ? patientSales[v] : null
-
-      visits.push({
-        id: `v-${String(visitIdx).padStart(3, '0')}`,
-        patientId: patient.id,
-        visitDate: linkedSale ? linkedSale.date : formatDateDisplay(daysAgo(dayOffset)),
-        type,
-        doctor: 'Dr. Ahmed',
-        diagnosis: pick(diagnoses),
-        notes: pick(notesList),
-        consultationFee: consultationFees[type as keyof typeof consultationFees] || 1500,
-        status: 'completed',
-        saleId: linkedSale ? linkedSale.id : null,
-      })
-    }
-  })
-  return visits
-}
-
-// ═══ Generate Treatments ────────────────────
-export function generateTreatments(patients: Patient[]): Treatment[] {
-  resetRng()
-  const treatmentNames = [
-    { name:'Hypertension Management', desc:'ACE inhibitor therapy + lifestyle modifications. Regular BP monitoring and dietary counseling.' },
-    { name:'Diabetes Type 2 Management', desc:'Metformin therapy, blood sugar monitoring, dietary planning. Target HbA1c under 7%.' },
-    { name:'Thyroid Disorder Treatment', desc:'Levothyroxine replacement therapy with regular TSH monitoring and dose adjustment.' },
-    { name:'Iron Deficiency Anemia', desc:'Iron supplementation (oral) + dietary counseling for iron-rich foods. Monitor hemoglobin levels.' },
-    { name:'Lower Back Pain Therapy', desc:'Muscle relaxants, NSAIDs, physiotherapy sessions. Ergonomic assessment and core strengthening.' },
-    { name:'Seasonal Allergy Management', desc:'Antihistamine therapy + avoidance counseling. Emergency plan for severe reactions.' },
-    { name:'Vitamin D Supplementation', desc:'High-dose Vitamin D3 supplementation followed by maintenance dose. Sunlight exposure advised.' },
-    { name:'Osteoarthritis Management', desc:'NSAIDs, joint protection education, physiotherapy. Weight management and exercise plan.' },
-    { name:'Asthma Control Therapy', desc:'Inhaled corticosteroids + bronchodilators as needed. Peak flow monitoring and action plan.' },
-    { name:'Gastric Ulcer Treatment', desc:'PPI therapy + H. pylori eradication if present. Dietary modifications and stress management.' },
-  ]
-  let treatIdx = 0
-  const treatments: Treatment[] = []
-  pickN(patients, 25).forEach((patient) => {
-    treatIdx++
-    const t = pick(treatmentNames)
-    const isOngoing = rng() > 0.35
-    treatments.push({
-      id: `t-${String(treatIdx).padStart(3, '0')}`, patientId: patient.id,
-      name: t.name, description: t.desc,
-      startDate: formatDateDisplay(daysAgo(randInt(20, 120))),
-      endDate: isOngoing ? undefined : formatDateDisplay(daysAgo(randInt(1, 15))),
-      doctor: 'Dr. Ahmed', status: isOngoing ? 'ongoing' : 'completed',
-      progress: isOngoing ? randInt(15, 80) : 100,
-    })
-  })
-  return treatments
-}
-
-// ═══ Generate Prescriptions ─────────────────
-export function generatePrescriptions(patients: Patient[]): Prescription[] {
-  resetRng()
-  const meds = [
-    { name:'Lisinopril 10mg', dosage:'1 tablet', frequency:'Once daily', duration:'90 days', notes:'Take in the morning. Monitor BP weekly.' },
-    { name:'Metformin 500mg', dosage:'1 tablet', frequency:'Twice daily with meals', duration:'90 days', notes:'Take with breakfast and dinner.' },
-    { name:'Amoxicillin 500mg', dosage:'1 capsule', frequency:'Three times daily', duration:'7 days', notes:'Complete full course even if symptoms improve.' },
-    { name:'Omeprazole 20mg', dosage:'1 capsule', frequency:'Once daily before breakfast', duration:'30 days', notes:'Take 30 min before meal.' },
-    { name:'Cetirizine 10mg', dosage:'1 tablet', frequency:'Once daily at bedtime', duration:'14 days', notes:'For allergy symptoms.' },
-    { name:'Ibuprofen 400mg', dosage:'1 tablet', frequency:'As needed (max 3 daily)', duration:'5 days', notes:'Take with food to avoid stomach upset.' },
-    { name:'Atorvastatin 10mg', dosage:'1 tablet', frequency:'Once daily at night', duration:'90 days', notes:'Take at bedtime. Monitor liver function.' },
-    { name:'Levothyroxine 50mcg', dosage:'1 tablet', frequency:'Once daily on empty stomach', duration:'90 days', notes:'Take 30 min before breakfast.' },
-    { name:'Salbutamol Inhaler', dosage:'2 puffs', frequency:'As needed (max 4 hourly)', duration:'30 days', notes:'Use for wheezing or shortness of breath.' },
-    { name:'Paracetamol 500mg', dosage:'1-2 tablets', frequency:'As needed (max 4 daily)', duration:'5 days', notes:'For fever or body aches.' },
-  ]
-  let rxIdx = 0
-  const prescriptions: Prescription[] = []
-  pickN(patients, 30).forEach((patient) => {
-    pickN(meds, randInt(1, 4)).forEach((med) => {
-      rxIdx++
-      prescriptions.push({
-        id: `rx-${String(rxIdx).padStart(3, '0')}`, patientId: patient.id,
-        medicine: med.name, dosage: med.dosage, frequency: med.frequency, duration: med.duration,
-        prescribedBy: 'Dr. Ahmed', date: formatDateDisplay(daysAgo(randInt(1, 90))),
-        notes: med.notes, refillable: med.duration === '90 days',
-      })
-    })
-  })
-  return prescriptions
 }
 
 // ═══ Generate Payments (linked to Sales) ────
@@ -543,7 +379,7 @@ export function generateTransactions(products: Product[], allSales: Sale[], purc
         quantity: -item.baseQuantity, unit: baseUnit,
         packagingName: item.packagingName, packagingQuantity: item.packagingQuantity,
         date: sale.date, reference: sale.invoiceNumber,
-        notes: `Sale to ${sale.customerName || 'Clinic visit'}`, user: pick(['Dr. Ahmed', 'Staff', 'Cashier']),
+        notes: `Sale to ${sale.customerName || 'Walk-in customer'}`, user: pick(['Store Manager', 'Staff', 'Cashier']),
         runningBalance: 0,
       })
     })
@@ -559,7 +395,7 @@ export function generateTransactions(products: Product[], allSales: Sale[], purc
       productId: pur.productId, type: 'purchase', quantity: pur.quantity,
       unit: baseUnit, packagingName: pur.packagingName, packagingQuantity: pur.packagingQuantity,
       date: pur.date, reference: pur.invoiceRef,
-      notes: `Purchase from ${pur.supplier}`, user: pick(['Store Manager', 'Dr. Ahmed']),
+      notes: `Purchase from ${pur.supplier}`, user: pick(['Store Manager', 'Store Manager']),
       runningBalance: 0,
     })
   })
@@ -578,7 +414,7 @@ export function generateTransactions(products: Product[], allSales: Sale[], purc
   })
 
   // Consumption → outflow
-  pickN(products.filter((p) => ['Groceries', 'Clinic Supplies', 'Cosmetics'].includes(p.category)), 10).forEach((prod) => {
+  pickN(products.filter((p) => ['Groceries', 'Cosmetics'].includes(p.category)), 10).forEach((prod) => {
     txnIdx++; const qty = -randInt(10, 200)
     txns.push({
       id: `txn-${String(txnIdx).padStart(3, '0')}`,
@@ -586,7 +422,7 @@ export function generateTransactions(products: Product[], allSales: Sale[], purc
       packagingName: prod.baseUnit, packagingQuantity: Math.abs(qty),
       date: daysAgo(randInt(1, 20)), reference: `CONS-${String(400 + txnIdx)}`,
       notes: pick(['Staff usage', 'Store consumption', 'Sample given to customer', 'Quality testing']),
-      user: pick(['Dr. Ahmed', 'Store Manager']), runningBalance: 0,
+      user: pick(['Store Manager', 'Store Manager']), runningBalance: 0,
     })
   })
 
@@ -612,7 +448,7 @@ export function generateTransactions(products: Product[], allSales: Sale[], purc
       packagingName: prod.baseUnit, packagingQuantity: Math.abs(qty),
       date: daysAgo(randInt(5, 28)), reference: `ADJ-${String(600 + txnIdx)}`,
       notes: pick(['Inventory count correction', 'System reconciliation', 'Stock take adjustment']),
-      user: pick(['Store Manager', 'Dr. Ahmed']), runningBalance: 0,
+      user: pick(['Store Manager', 'Store Manager']), runningBalance: 0,
     })
   })
 
@@ -684,7 +520,7 @@ export function generateRecentActivity(allSales: Sale[]): ActivityEvent[] {
 
   const saleEvents: ActivityEvent[] = recent.map((sale, i) => {
     const daysOff = Math.floor((NOW.getTime() - new Date(sale.date + 'T00:00:00').getTime()) / (1000 * 60 * 60 * 24))
-    const customerLabel = sale.customerName || sale.patientId || 'Customer'
+    const customerLabel = sale.customerName || 'Customer'
     return {
       id: `act-${i + 1}`,
       type: i % 3 === 0 ? 'payment' : i % 4 === 0 ? 'purchase' : 'sale',
@@ -728,41 +564,24 @@ export function generatePOSCustomers(): POSCustomer[] {
 }
 
 // ═══ Generate Sale Summaries ────────────────
-export function generateSaleSummaries(allSales: Sale[], patients: Patient[]): SaleSummary[] {
-  const patientMap = new Map(patients.map((p) => [p.id, p.name]))
+export function generateSaleSummaries(allSales: Sale[]): SaleSummary[] {
   return allSales.map((s) => ({
     id: s.id, invoiceNumber: s.invoiceNumber, source: s.source, date: s.date,
     customerId: s.customerId,
     customerName: s.customerName,
-    patientName: s.patientId ? patientMap.get(s.patientId) : undefined,
     itemCount: s.items.length, grandTotal: s.grandTotal,
     amountPaid: s.amountPaid, outstandingBalance: s.outstandingBalance, paymentStatus: s.paymentStatus,
   }))
 }
 
-// ═══ Link patients to contacts by name ─────
-export function linkPatientsToContacts(patients: Patient[], contacts: { id: string; name: string; roles: string[] }[]) {
-  const patientContacts = contacts.filter((c) => c.roles.includes('patient'))
-  for (const patient of patients) {
-    const match = patientContacts.find(
-      (c) => c.name.toLowerCase().split(' ')[0] === patient.name.toLowerCase().split(' ')[0]
-    )
-    if (match) patient.contactId = match.id
-  }
-}
-
 // ═══ ALL EXPORTS ────────────────────────────
 export const generatedProducts = generateProducts()
 export const generatedCategories = generateCategories(generatedProducts)
-export const generatedPatients = generatePatients()
-export const generatedSales = generateSales(generatedProducts, generatedPatients)
+export const generatedSales = generateSales(generatedProducts)
 export const generatedPurchases = generatePurchases(generatedProducts)
 export const generatedPayments = generatePayments(generatedSales)
-export const generatedVisits = generateVisits(generatedPatients, generatedSales.filter((s) => s.source === 'clinic'))
-export const generatedTreatments = generateTreatments(generatedPatients)
-export const generatedPrescriptions = generatePrescriptions(generatedPatients)
 export const generatedTransactions = generateTransactions(generatedProducts, generatedSales, generatedPurchases)
 export const generatedDashboardStats = generateDashboardStats(generatedProducts, generatedSales)
 export const generatedRecentActivity = generateRecentActivity(generatedSales)
 export const generatedPOSCustomers = generatePOSCustomers()
-export const generatedSaleSummaries = generateSaleSummaries(generatedSales, generatedPatients)
+export const generatedSaleSummaries = generateSaleSummaries(generatedSales)

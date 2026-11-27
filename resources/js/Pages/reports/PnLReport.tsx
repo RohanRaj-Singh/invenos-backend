@@ -31,6 +31,7 @@ interface ProfitData {
   gross_profit: number
   gross_margin_pct: number
   total_expenses: number
+  commission_expense: number
   net_profit: number
   bill_wise: BillWiseRow[]
 }
@@ -97,6 +98,8 @@ export default function PnLReport() {
               <ReportRow label="Gross Margin" value={`${report.gross_margin_pct}%`} />
             </div>
             <ReportRow label="Operating Expenses" value={formatCurrency(report.total_expenses)} negative />
+            <ReportRow label="Commission Expense" value={formatCurrency(report.commission_expense ?? 0)} negative />
+            <div className="border-t border-border pt-2"><ReportRow label="Total Expenses" value={formatCurrency((report.total_expenses ?? 0) + (report.commission_expense ?? 0))} bold negative /></div>
             <div className="border-t-2 border-foreground pt-2"><ReportRow label="Net Profit / Loss" value={formatCurrency(report.net_profit)} bold positive={report.net_profit >= 0} negative={report.net_profit < 0} large /></div>
           </div>
         </CardContent>

@@ -261,6 +261,6 @@ class OrganizationInvitationTest extends CompanyTestCase
                 ->component('Organization/Invitations')
                 ->has('invitations', 1)
                 ->has('roles', 2)
-                ->has('companyRoles', 3));
+                ->has('companyRoles', 2));
     }
 }

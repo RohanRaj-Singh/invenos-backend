@@ -54,6 +54,7 @@ class HandleInertiaRequests extends Middleware
                     'role' => $user->role,
                     'active' => $user->active,
                     'is_platform_admin' => $user->isAdmin(),
+                    'is_primary_admin' => $user->isPrimaryAdmin(),
                 ] : null,
             ],
             'company' => $company ? $this->companyPayload($company) : null,
@@ -86,10 +87,13 @@ class HandleInertiaRequests extends Middleware
                 ->values()
                 ->all(),
             'permissions' => $companyContext->permissions(),
+            'capabilities' => $companyContext->canonicalPermissions(),
             'catalogManage' => $user
                 ? app(AuthorizationService::class)->catalogAllows($user)
                 : false,
-            'capabilities' => [],
+            'discountLimit' => $company && $user
+                ? app(AuthorizationService::class)->companyDiscountLimit($user, $company)
+                : null,
             'settings' => fn () => app(SettingService::class)->get(),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),

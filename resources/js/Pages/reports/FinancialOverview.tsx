@@ -21,6 +21,8 @@ interface FinancialSummary {
   inventory_value: number
   gross_profit: number
   net_profit: number
+  commission_expense: number
+  commission_payable: number
   gross_margin_pct: number
 }
 
@@ -42,6 +44,7 @@ export default function FinancialOverviewPage() {
     { label: 'Inventory Value', value: formatCurrency(s.inventory_value || 0), positive: true },
     { label: 'Receivables', value: formatCurrency(s.receivables || 0), positive: (s.receivables || 0) > 0 },
     { label: 'Payables', value: formatCurrency(s.payables || 0), negative: (s.payables || 0) > 0 },
+    { label: 'Commission Payable', value: formatCurrency(s.commission_payable || 0), negative: (s.commission_payable || 0) > 0 },
   ], [s])
 
   return (
@@ -83,6 +86,7 @@ export default function FinancialOverviewPage() {
             <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Costs</div>
             <div className="flex justify-between text-sm"><span className="text-muted-foreground">Purchases</span><span className="font-semibold">{formatCurrency(expenses.purchases || 0)}</span></div>
             <div className="flex justify-between text-sm"><span className="text-muted-foreground">Operating Expenses</span><span className="font-semibold text-red-500">{formatCurrency(expenses.operating_expenses || 0)}</span></div>
+            <div className="flex justify-between text-sm"><span className="text-muted-foreground">Commission Expense</span><span className="font-semibold text-red-500">{formatCurrency(expenses.commission_expense || 0)}</span></div>
             <div className="flex justify-between text-sm font-bold border-t border-border/40 pt-1"><span>Total Costs</span><span className="text-red-500">{formatCurrency(expenses.total_expenses || 0)}</span></div>
           </div>
           <div className="space-y-2">
@@ -126,6 +130,7 @@ export default function FinancialOverviewPage() {
           <div className="p-4 space-y-2">
             <div className="flex justify-between text-sm"><span className="text-muted-foreground flex items-center gap-1.5"><Users className="size-3.5" /> Customer Receivables</span><span className="font-semibold text-emerald-600">{formatCurrency(outstanding.receivables || 0)}</span></div>
             <div className="flex justify-between text-sm"><span className="text-muted-foreground flex items-center gap-1.5"><Building2 className="size-3.5" /> Supplier Payables</span><span className="font-semibold text-red-500">{formatCurrency(outstanding.payables || 0)}</span></div>
+            <div className="flex justify-between text-sm"><span className="text-muted-foreground">Commission Payable</span><span className="font-semibold text-red-500">{formatCurrency(s.commission_payable || 0)}</span></div>
             <div className="flex justify-between text-sm font-bold border-t border-border/40 pt-1"><span>Net Position</span><span className={(outstanding.net_position || 0) >= 0 ? 'text-emerald-600' : 'text-red-500'}>{formatCurrency(outstanding.net_position || 0)}</span></div>
             {(s.cash_balance || 0) > 0 && (
               <div className="mt-3 pt-3 border-t border-border/40">

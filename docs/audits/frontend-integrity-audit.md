@@ -333,3 +333,77 @@ Implemented backend capabilities still lacking complete frontend integration:
 4. Add frontend test infrastructure and browser-level POS/product workflows.
 5. Continue the backend transaction-integrity phases from the POS audit (returns, payment reversal, cash sessions, cancellation).
 6. Remove or route the dead packaging preview/measurement controller endpoints/component.
+
+---
+
+# Multi-user / Employee / Commission — Integrity Loop
+
+Live progress record for the functional-integrity remediation pass over the
+multi-user, employee-management, permissions, sales-attribution and commission
+milestone.
+
+## Current status
+
+- Iteration: 3
+- Phase: verified / discovery stable
+- Backend suite: 532 passed, 9 pre-existing baseline failures
+- Frontend build: passing (`tsc && vite build`)
+
+## Defect register
+
+| ID | Area | Severity | Observation | Root cause | Status |
+| --- | --- | --- | --- | --- | --- |
+| D1 | Roles | High | A user could change their own company role/status | `CompanyEmployeeController::update` had no self guard | Fixed + verified |
+| D2 | Profile | High | No profile page; users could not change name/email/password | Profile routes and page were absent | Fixed + verified |
+| D3 | Roles | High | Profile update could accept privileged fields | `User::$fillable` includes `role`/`active`; mitigated by validation | Fixed + verified |
+| D4 | Password | High | Admins could not send an employee password reset | No endpoint/UI | Fixed + verified |
+| D5 | Employees | Medium | Invitations could not be resent or revoked | No company-scoped actions | Fixed + verified |
+| D6 | Employees | Medium | Employee list had no search/filters | UI only | Fixed + verified |
+| D7 | Navigation | Medium | Commission screens scattered; no company Utilities | Sidebar/IA | Fixed + verified |
+| D8 | Calculator | High | Date range could be inverted; no clear invalid state | Client lacked validation | Fixed + verified |
+| D9 | Calculator | High | Sales could be previewed/saved without a rule | No explicit warning; backend already rejected save | Fixed + verified |
+| D10 | Payout | Critical | Marking commission paid created no financial transaction | `markPaid` only changed status | Fixed + verified |
+| D11 | Reports | High | Commission payouts were not in profit/report totals | Reports only summed Expense rows | Fixed + verified |
+| D12 | Login | Medium | Platform admins landed in a company instead of the workspace | Routing order | Fixed + verified |
+| D13 | Commission | High | Salesmen had no own-commission view | No route/page | Fixed + verified |
+| D14 | Commission | High | `approval_required` setting had no effect | Save always created drafts | Fixed + verified |
+| D15 | Commission | High | Commission could still be calculated when disabled | `enabled` setting was ignored | Fixed + verified |
+| D16 | Commission | Medium | "Mark paid" was offered on drafts, then rejected | UI condition too broad | Fixed + verified |
+| D17 | Commission | High | An adjustment could reference another company's sale | Only a global `exists` check | Fixed + verified |
+| D18 | Commission | Medium | Void calculations could receive adjustments | No status guard | Fixed + verified |
+
+## Verification evidence
+
+- `tests/Feature/Auth/AccountSecurityTest.php` — profile page, self password change, wrong password, role cannot change via profile.
+- `tests/Feature/Company/EmployeeManagementTest.php` — invite, role change, suspend, last-admin, cross-company 404, self-role guard, password reset, revoke.
+- `tests/Feature/Company/EmployeeCapabilityTest.php` — overrides grant/revoke, unknown capability rejected.
+- `tests/Feature/Sales/SalesAttributionTest.php` — server-derived salesman/cashier/creator, spoofing blocked, own vs all visibility.
+- `tests/Feature/Commission/CommissionTest.php` — percentage/fixed/date-aware, overlap rejection, net of returns, duplicate prevention, lifecycle, paid immutability, no-rule rejection, payout creates exactly one transaction, own-commission isolation, company isolation, disabled commission, approval-disabled auto-approval, cross-company adjustment rejection, void adjustment rejection.
+- `tests/Feature/Platform/PlatformAdminTest.php` — primary protection, add/remove admins, recovery command.
+- `tests/Feature/Foundation/FoundationCompatibilityTest.php` — salesmen land in ERP, platform admins land in workspace.
+
+## Known baseline failures (pre-existing, unrelated to this milestone)
+
+- Architecture domain subdirectory check.
+- Branding (2).
+- Dashboard low-stock report shape.
+- Database sale cascade.
+- ExampleTest route.
+- ProfileTest account deletion (User is soft-deleted by design; test expects hard delete).
+- Reports inventory counts.
+- Sales insufficient-stock expectation.
+
+## Accounting limitations
+
+The ledger is a single-entry cash ledger, not double-entry accounting. A commission
+payout is recorded once as a `payout` financial transaction (idempotent via
+`event_key = commission-payout:<id>`) and included once in cash flow, financial
+overview and P&L. Commission earned/outstanding is derived from calculations, not
+posted as a liability.
+
+## Next actions
+
+- No further critical/high defects found in two consecutive verification passes.
+- Optional follow-ups outside this milestone: stale baseline tests (ProfileTest hard delete,
+  Reports inventory shape, Branding, Dashboard low-stock key), and browser-level E2E
+  coverage for the employee/commission flows.

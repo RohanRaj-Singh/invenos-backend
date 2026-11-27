@@ -26,7 +26,7 @@ class CompanyInertiaPropsTest extends CompanyTestCase
                 ->has('companies', 2)
                 ->where('permissions.products.create', true)
                 ->where('permissions.settings.access', false)
-                ->where('capabilities', []));
+                ->where('capabilities.0', 'dashboard.view'));
     }
 
     public function test_foreign_and_inactive_companies_are_not_shared(): void

@@ -48,6 +48,14 @@ class WorkspaceSystemAccessTest extends CompanyTestCase
         }
     }
 
+    public function test_legacy_platform_business_and_receipt_settings_redirect_to_the_system_hub(): void
+    {
+        $admin = $this->user('admin');
+
+        $this->actingAs($admin)->get('/settings/business')->assertRedirect(route('settings.index'));
+        $this->actingAs($admin)->get('/settings/receipt')->assertRedirect(route('settings.index'));
+    }
+
     public function test_hub_shows_system_section_only_to_platform_admins(): void
     {
         $organization = $this->organization('SYS');

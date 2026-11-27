@@ -47,17 +47,46 @@ export default function PaymentsListPage() {
   const { payments, meta } = props as any
   const txns: BackendTransaction[] = payments || []
   const contactOptions: ContactInfo[] = (props as any).contacts || []
+  const employees: { id: number; name: string }[] = (props as any).employees || []
+  const serverFilters = (props as any).filters || {}
 
   const [search, setSearch] = useState('')
-  const [methodFilter, setMethodFilter] = useState<string>('all')
+  const [methodFilter, setMethodFilter] = useState<string>(serverFilters.method || 'all')
+  const [collectedBy, setCollectedBy] = useState<string>(serverFilters.collected_by ? String(serverFilters.collected_by) : '')
   const [selectedFT, setSelectedFT] = useState<BackendTransaction | null>(null)
   const [showRecordPayment, setShowRecordPayment] = useState(false)
   const [showMobileFilters, setShowMobileFilters] = useState(false)
-  const [dateFilter, setDateFilter] = useState<DateFilterValue>({ dateFrom: '', dateTo: '', quick: '' })
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>({ dateFrom: serverFilters.date_from || '', dateTo: serverFilters.date_to || '', quick: '' })
+
+  const applyServerFilters = (next: { method?: string; collected_by?: string } = {}) => {
+    const method = next.method ?? methodFilter
+    const collector = next.collected_by ?? collectedBy
+
+    router.get('/payments', {
+      date_from: dateFilter.dateFrom,
+      date_to: dateFilter.dateTo,
+      quick: dateFilter.quick,
+      search,
+      method: method === 'all' ? '' : method,
+      collected_by: collector,
+    }, { preserveState: true, replace: true })
+  }
 
   const handleDateChange = (val: DateFilterValue) => {
     setDateFilter(val)
-    router.get('/payments', { date_from: val.dateFrom, date_to: val.dateTo, quick: val.quick, search, method: methodFilter }, { preserveState: true, replace: true })
+    router.get('/payments', {
+      date_from: val.dateFrom,
+      date_to: val.dateTo,
+      quick: val.quick,
+      search,
+      method: methodFilter === 'all' ? '' : methodFilter,
+      collected_by: collectedBy,
+    }, { preserveState: true, replace: true })
+  }
+
+  const handleMethodChange = (method: string) => {
+    setMethodFilter(method)
+    applyServerFilters({ method })
   }
 
   const totalIn = useMemo(() => txns.reduce((s, t) => s + (t.direction === 'in' ? (t.amount || 0) : 0), 0), [txns])
@@ -77,7 +106,7 @@ export default function PaymentsListPage() {
     })
   }, [txns, search, methodFilter])
 
-  const hasFilters = search !== '' || methodFilter !== 'all'
+  const hasFilters = search !== '' || methodFilter !== 'all' || collectedBy !== '' || Boolean(dateFilter.dateFrom || dateFilter.dateTo)
 
   const doDelete = (id: number) => {
     router.delete(`/payments/${id}`, {
@@ -122,7 +151,7 @@ export default function PaymentsListPage() {
             </div>
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {METHODS.map((m) => (
-                <button key={m} onClick={() => setMethodFilter(m)}
+                <button key={m} onClick={() => handleMethodChange(m)}
                   className={cn('text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors shrink-0 whitespace-nowrap',
                     methodFilter === m
                       ? 'bg-foreground text-background border-foreground'
@@ -149,7 +178,7 @@ export default function PaymentsListPage() {
           {showMobileFilters && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
               {METHODS.map((m) => (
-                <button key={m} onClick={() => setMethodFilter(m)}
+                <button key={m} onClick={() => handleMethodChange(m)}
                   className={cn('text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors shrink-0 whitespace-nowrap',
                     methodFilter === m ? 'bg-foreground text-background border-foreground' : 'bg-background text-muted-foreground border-border hover:text-foreground')}>
                   {m === 'all' ? 'All' : methodCfg[m]?.label || m}
@@ -159,11 +188,34 @@ export default function PaymentsListPage() {
           )}
         </div>
 
-        {/* Date filter row */}
-        <div className="border-t border-border pt-3 mt-3 flex items-center gap-2">
+        {/* Date and collector filters */}
+        <div className="border-t border-border pt-3 mt-3 flex flex-wrap items-center gap-2 sm:gap-3">
           <DateFilter value={dateFilter} onChange={handleDateChange} />
-          {(dateFilter.dateFrom || dateFilter.dateTo) && (
-            <button onClick={() => handleDateChange({ dateFrom: '', dateTo: '', quick: '' })}
+          <select
+            value={collectedBy}
+            onChange={(event) => {
+              setCollectedBy(event.target.value)
+              applyServerFilters({ collected_by: event.target.value })
+            }}
+            className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs"
+            aria-label="Filter by collected by"
+          >
+            <option value="">All collectors</option>
+            {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
+          </select>
+          {(dateFilter.dateFrom || dateFilter.dateTo || collectedBy) && (
+            <button onClick={() => {
+              setCollectedBy('')
+              setDateFilter({ dateFrom: '', dateTo: '', quick: '' })
+              router.get('/payments', {
+                date_from: '',
+                date_to: '',
+                quick: '',
+                search,
+                method: methodFilter === 'all' ? '' : methodFilter,
+                collected_by: '',
+              }, { preserveState: true, replace: true })
+            }}
               className="text-xs text-muted-foreground hover:text-foreground underline transition-colors">
               Clear
             </button>

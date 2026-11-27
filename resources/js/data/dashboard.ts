@@ -1,4 +1,4 @@
-import type { DashboardStats, QuickAction, ActivityEvent, NavItem, ModuleItem } from '@/types'
+import type { DashboardStats, QuickAction, ActivityEvent, NavItem } from '@/types'
 import {
   generatedDashboardStats,
   generatedRecentActivity,
@@ -26,14 +26,6 @@ export const mockQuickActions: QuickAction[] = [
     icon: 'Package',
     href: '/purchases',
     color: 'amber',
-  },
-  {
-    id: 'new-patient',
-    label: 'New Patient',
-    description: 'Register a clinic patient',
-    icon: 'Stethoscope',
-    href: '/clinic',
-    color: 'purple',
   },
   {
     id: 'receive-payment',
@@ -80,15 +72,6 @@ export const sidebarNav: NavItem[] = [
   { label: 'Expenses', href: '/expenses', icon: 'Wallet' },
   { label: 'Contacts', href: '/contacts', icon: 'Users' },
   { label: 'Reports', href: '/reports', icon: 'BarChart3' },
-]
-
-export const modules: ModuleItem[] = [
-  {
-    label: 'Clinic Module',
-    href: '/clinic',
-    icon: 'Stethoscope',
-    description: 'Patient records, visits, prescriptions',
-  },
 ]
 
 export const mobileNav = [

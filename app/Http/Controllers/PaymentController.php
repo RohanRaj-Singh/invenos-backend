@@ -25,7 +25,9 @@ class PaymentController extends Controller
         $type = request('type', '');
         $dateFrom = request('date_from', '');
         $dateTo = request('date_to', '');
-        $payments = $this->paymentService->search($search, $type, $dateFrom, $dateTo);
+        $method = request('method', '');
+        $collectedById = request('collected_by') ? (int) request('collected_by') : null;
+        $payments = $this->paymentService->search($search, $type, $dateFrom, $dateTo, 25, $method, $collectedById);
         $outstanding = $this->paymentService->getOutstandingBalances();
 
         $contacts = Contact::select('id', 'name', 'phone', 'current_balance')
@@ -43,7 +45,21 @@ class PaymentController extends Controller
                 'per_page' => $payments->perPage(),
                 'total' => $payments->total(),
             ],
-            'filters' => ['search' => $search, 'type' => $type, 'date_from' => $dateFrom, 'date_to' => $dateTo],
+            'filters' => [
+                'search' => $search,
+                'type' => $type,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+                'method' => $method,
+                'collected_by' => $collectedById,
+            ],
+            'employees' => app(CompanyContext::class)->requireCompany()->users()
+                ->wherePivot('status', 'active')
+                ->orderBy('name')
+                ->get(['users.id', 'users.name'])
+                ->map(fn ($user) => ['id' => $user->id, 'name' => $user->name])
+                ->values()
+                ->all(),
         ]);
     }
 

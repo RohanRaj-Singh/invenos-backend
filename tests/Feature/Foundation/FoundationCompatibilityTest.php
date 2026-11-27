@@ -15,7 +15,7 @@ class FoundationCompatibilityTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function user(): User
+    private function user(string $role = 'admin'): User
     {
         $suffix = uniqid();
 
@@ -24,7 +24,7 @@ class FoundationCompatibilityTest extends TestCase
             'username' => "compat-{$suffix}",
             'email' => "compat-{$suffix}@example.com",
             'password' => 'password',
-            'role' => 'admin',
+            'role' => $role,
             'active' => true,
         ]);
 
@@ -40,16 +40,25 @@ class FoundationCompatibilityTest extends TestCase
 
     public function test_existing_login_still_works(): void
     {
-        $user = $this->user();
+        $user = $this->user('salesman');
 
-        // A single-company user still goes straight into the ERP; only users
-        // who need to pick a company see the workspace hub.
+        // A single-company operational user goes straight into the ERP.
         $this->post('/login', [
             'login' => $user->username,
             'password' => 'password',
         ])->assertRedirect(route('dashboard'));
 
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_platform_admin_logs_into_the_global_workspace(): void
+    {
+        $admin = $this->user('admin');
+
+        $this->post('/login', [
+            'login' => $admin->username,
+            'password' => 'password',
+        ])->assertRedirect(route('workspace.index'));
     }
 
     public function test_the_dashboard_still_works(): void

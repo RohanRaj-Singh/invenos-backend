@@ -29,6 +29,7 @@ class ReturnService
     public function __construct(
         private readonly \App\Domains\Inventory\Services\InventoryService $inventory,
         private readonly \App\Domains\Ledger\CashLedgerService $ledger,
+        private readonly \App\Domains\Commission\Services\CommissionService $commissions,
     ) {}
 
     // ─── Return Number Generation ───────────────────────────────
@@ -280,6 +281,10 @@ class ReturnService
             // 4. Original document tracking
             $this->applyReturnToOriginal($return, 1);
 
+            if ($isSaleReturn && ($sale = Sale::find($return->reference_id))) {
+                $this->commissions->syncSaleCommission($sale, 'return:' . $return->id . ':completed');
+            }
+
             $return->status = 'completed';
             $return->effects_applied_at = now();
             $return->save();
@@ -342,6 +347,10 @@ class ReturnService
 
             // 4. Restore the original document's return tracking.
             $this->applyReturnToOriginal($return, -1);
+
+            if ($isSaleReturn && ($sale = Sale::find($return->reference_id))) {
+                $this->commissions->syncSaleCommission($sale, 'return:' . $return->id . ':reversed');
+            }
 
             $return->status = 'reversed';
             $return->save();

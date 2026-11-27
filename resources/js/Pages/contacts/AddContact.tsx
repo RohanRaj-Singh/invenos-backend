@@ -10,7 +10,6 @@ import type { ContactType, ContactRole } from '@/types'
 const ROLES: { value: ContactRole; label: string }[] = [
   { value: 'customer', label: 'Customer' },
   { value: 'supplier', label: 'Supplier' },
-  { value: 'patient', label: 'Patient' },
 ]
 
 export default function AddContactPage() {
@@ -106,7 +105,7 @@ export default function AddContactPage() {
               <div className="flex gap-3">
                 <button onClick={() => setType('person')} className={cn('flex items-center gap-3 flex-1 p-4 rounded-xl border-2 transition-all', type === 'person' ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground/30')}>
                   <User className={cn('size-5', type === 'person' ? 'text-primary' : 'text-muted-foreground')} />
-                  <div className="text-left"><div className="text-sm font-medium">Person</div><div className="text-xs text-muted-foreground">Patient, Customer, Doctor</div></div>
+                  <div className="text-left"><div className="text-sm font-medium">Person</div><div className="text-xs text-muted-foreground">Customer, Supplier</div></div>
                 </button>
                 <button onClick={() => setType('organization')} className={cn('flex items-center gap-3 flex-1 p-4 rounded-xl border-2 transition-all', type === 'organization' ? 'border-primary bg-primary/5' : 'border-border hover:border-muted-foreground/30')}>
                   <Building2 className={cn('size-5', type === 'organization' ? 'text-primary' : 'text-muted-foreground')} />

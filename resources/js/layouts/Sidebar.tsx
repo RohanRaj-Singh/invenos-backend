@@ -7,30 +7,15 @@ import {
   CreditCard,
   Users,
   BarChart3,
-  Stethoscope,
   ShoppingBag,
   ChevronDown,
   ChevronRight,
   Box,
   Wallet,
   Settings2,
-  Trash2,
 } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
-import { modules } from '@/data/dashboard'
 import { useAuth } from '@/features/auth/AuthContext'
 import { cn } from '@/lib/utils'
-
-const iconMap: Record<string, LucideIcon> = {
-  LayoutDashboard,
-  Package,
-  ShoppingCart,
-  CreditCard,
-  Users,
-  BarChart3,
-  Stethoscope,
-  ShoppingBag,
-}
 
 interface SidebarProps {
   mobile?: boolean
@@ -41,7 +26,6 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
   const { url, props: pageProps } = usePage()
   const { user, can, canModule } = useAuth()
   const company = (pageProps as any).company ?? null
-  const [modulesOpen, setModulesOpen] = useState(false)
   const [salesOpen, setSalesOpen] = useState(url.startsWith('/sales'))
   const [purchasesOpen, setPurchasesOpen] = useState(url.startsWith('/purchases'))
   const [expensesOpen, setExpensesOpen] = useState(url.startsWith('/expenses'))
@@ -52,12 +36,10 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
     return exact ? url === href : url === href || url.startsWith(`${href}/`)
   }
 
-  const isModuleActive = modules.some((m) => url === m.href)
-
-  const navLinkClass = (href: string) =>
+  const navLinkClass = (href: string, forceActive = false) =>
     cn(
       'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors',
-      isActive(href)
+      isActive(href) || forceActive
         ? 'bg-sidebar-accent text-sidebar-accent-foreground'
         : 'text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/50'
     )
@@ -237,72 +219,32 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
         </div>
         )}
 
-        {company && canModule('clinic') && (
-          <>
-            <div className="my-3 border-t border-border" />
-
-            <button
-              onClick={() => setModulesOpen(!modulesOpen)}
-              className={cn(
-                'flex items-center justify-between w-full px-3 py-2 rounded-lg text-sm font-medium transition-colors',
-                modulesOpen || isModuleActive
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                  : 'text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/50'
-              )}
-            >
-              <span className="flex items-center gap-3">
-                <div className="size-4 shrink-0" />
-                <span>Modules</span>
-              </span>
-              {modulesOpen ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-            </button>
-
-            {modulesOpen && (
-              <div className="ml-2 space-y-0.5 pt-0.5">
-                {modules.map((mod) => {
-                  const Icon = iconMap[mod.icon]
-                  const active = url === mod.href
-                  return (
-                    <button
-                      key={mod.href}
-                      onClick={() => handleNav(mod.href)}
-                      className={cn(
-                        'flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors w-full text-left',
-                        active
-                          ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                          : 'text-sidebar-foreground/70 hover:text-sidebar-foreground hover:bg-sidebar-accent/50'
-                      )}
-                    >
-                      {Icon && <Icon className="size-4 shrink-0" />}
-                      <div className="flex flex-col">
-                        <span>{mod.label}</span>
-                        <span className="text-[11px] font-normal text-sidebar-foreground/50">{mod.description}</span>
-                      </div>
-                    </button>
-                  )
-                })}
-              </div>
+        {company && (can('settings', 'view') || can('employees', 'manage') || can('commissions', 'view') || can('commissions', 'manage') || user?.is_platform_admin) && (
+          <div className="pt-2 mt-2 border-t border-border space-y-0.5">
+            {(can('settings', 'view') || can('employees', 'manage') || can('commissions', 'manage')) && (
+              <Link
+                href="/company/settings"
+                onClick={onClose}
+                className={navLinkClass(
+                  '/company/settings',
+                  url.startsWith('/company/commission-rules') || url.startsWith('/company/employees'),
+                )}
+              >
+                <Settings2 className="size-4 shrink-0" />
+                <span>Settings</span>
+              </Link>
             )}
-          </>
-        )}
-
-        {company && can('settings', 'view') && (
-          <div className="pt-2 mt-2 border-t border-border">
-            <Link href="/company/settings" onClick={onClose} className={navLinkClass('/company/settings')}>
-              <Settings2 className="size-4 shrink-0" />
-              <span>Settings</span>
-            </Link>
+            {(can('commissions', 'view') || can('commissions', 'manage') || user?.is_platform_admin) && (
+              <Link
+                href="/company/utilities"
+                onClick={onClose}
+                className={navLinkClass('/company/utilities', url.startsWith('/company/commissions'))}
+              >
+                <Wallet className="size-4 shrink-0" />
+                <span>Utilities</span>
+              </Link>
+            )}
           </div>
-        )}
-
-        {/* The recycle bin restores company records, so it belongs here rather
-            than beside installation-wide utilities. It stays gated on the
-            platform-only lifecycle permission. */}
-        {company && user?.is_platform_admin && (
-          <Link href="/utilities/recycle-bin" onClick={onClose} className={navLinkClass('/utilities/recycle-bin')}>
-            <Trash2 className="size-4 shrink-0" />
-            <span>Recycle Bin</span>
-          </Link>
         )}
       </nav>
 

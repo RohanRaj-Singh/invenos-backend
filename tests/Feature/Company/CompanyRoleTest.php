@@ -18,15 +18,15 @@ class CompanyRoleTest extends TestCase
         $this->assertFalse($permissions['lifecycle']['permanentDelete']);
     }
 
-    public function test_manager_cannot_delete_products(): void
+    public function test_manager_maps_to_the_admin_profile(): void
     {
         $permissions = CompanyRole::Manager->permissions();
 
         $this->assertTrue($permissions['products']['create']);
-        $this->assertFalse($permissions['products']['delete']);
+        $this->assertTrue($permissions['products']['delete']);
         $this->assertTrue($permissions['reports']['export']);
-        $this->assertFalse($permissions['settings']['view']);
-        $this->assertFalse($permissions['settings']['manage']);
+        $this->assertTrue($permissions['settings']['view']);
+        $this->assertTrue($permissions['settings']['manage']);
     }
 
     public function test_company_admin_can_manage_company_settings(): void

@@ -19,6 +19,17 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, Notifiable, SoftDeletes;
 
+    protected static function booted(): void
+    {
+        static::forceDeleting(function (User $user) {
+            if (CommissionCalculation::where('user_id', $user->id)->exists()) {
+                throw new \RuntimeException(
+                    'Cannot permanently delete a user with commission history.',
+                );
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [
@@ -30,7 +41,17 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return PlatformAdmin::isPlatformAdmin($this->id);
+    }
+
+    public function isPrimaryAdmin(): bool
+    {
+        return PlatformAdmin::isPrimary($this->id);
+    }
+
+    public function platformAdmin()
+    {
+        return $this->hasOne(PlatformAdmin::class);
     }
 
     public function scopeActive($query)
@@ -52,6 +73,8 @@ class User extends Authenticatable
 
     public function companies(): BelongsToMany
     {
-        return $this->belongsToMany(Company::class)->withPivot('role')->withTimestamps();
+        return $this->belongsToMany(Company::class)
+            ->withPivot(['role', 'status', 'invited_at', 'joined_at', 'suspended_at', 'revoked_at', 'permission_overrides', 'max_discount_pct'])
+            ->withTimestamps();
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domains\Company\CompanyContext;
+use App\Domains\Authorization\SensitiveData;
 use App\Domains\Sales\DTOs\CreateSaleData;
 use App\Domains\Sales\Exceptions\CheckoutIdempotencyConflictException;
 use App\Domains\Sales\Services\SaleService;
@@ -41,7 +42,10 @@ class SaleController extends Controller
         );
 
         return Inertia::render('sales/SalesList', [
-            'sales' => $sales->items(),
+            'sales' => array_map(
+                fn ($sale) => app(SensitiveData::class)->stripSale($sale->toArray()),
+                $sales->items(),
+            ),
             'meta' => [
                 'current_page' => $sales->currentPage(),
                 'last_page' => $sales->lastPage(),
@@ -64,7 +68,13 @@ class SaleController extends Controller
         $checkoutKey = trim((string) $request->input('checkout_idempotency_key', '')) ?: null;
 
         try {
-            $sale = $this->saleService->create($data, $bypassStock, $checkoutKey);
+            $sale = $this->saleService->create(
+                $data,
+                $bypassStock,
+                $checkoutKey,
+                $request->filled('salesman_id') ? (int) $request->input('salesman_id') : null,
+                $request->user(),
+            );
         } catch (CheckoutIdempotencyConflictException $e) {
             if ($request->header('X-Inertia')) {
                 return back()->withErrors(['checkout' => $e->getMessage()]);
@@ -99,10 +109,19 @@ class SaleController extends Controller
             ->items();
 
         return Inertia::render('pos/SaleBill', [
-            'products' => $products,
+            'products' => app(SensitiveData::class)->stripProducts($products),
             'customers' => \App\Models\Contact::whereJsonContains('roles', 'customer')->orderBy('name')->get(['id', 'name', 'phone'])->toArray(),
             'companySettings' => app(CompanySettingService::class)->get($company),
             'receiptSale' => $receiptSale,
+            'salesmen' => $company->users()
+                ->wherePivot('status', 'active')
+                ->orderBy('name')
+                ->get(['users.id', 'users.name'])
+                ->map(fn ($member) => ['id' => $member->id, 'name' => $member->name])
+                ->values()
+                ->all(),
+            'canAssignSalesman' => ($actor = request()->user()) !== null
+                && app(\App\Domains\Authorization\AuthorizationService::class)->companyAllows($actor, $company, 'sales.view_all'),
         ]);
     }
 
@@ -152,7 +171,7 @@ class SaleController extends Controller
     {
         $sale = $this->saleService->get($id);
         return Inertia::render('sales/SaleDetail', [
-            'sale' => $sale->toArray(),
+            'sale' => app(SensitiveData::class)->stripSale($sale->toArray()),
         ]);
     }
 
@@ -162,7 +181,7 @@ class SaleController extends Controller
         $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
 
         return Inertia::render('sales/SalePrint', [
-            'sale' => $sale->toArray(),
+            'sale' => app(SensitiveData::class)->stripSale($sale->toArray()),
             'settings' => $settings,
         ]);
     }

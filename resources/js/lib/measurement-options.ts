@@ -2,7 +2,7 @@
  * Measurement Options — Shared utility for custom measurement unit options.
  *
  * Centralizes the measurementType-branching logic that was duplicated across
- * AddMedicineDialog (clinic), SaleBill (POS), purchase strategies, etc.
+ * Shared by SaleBill (POS), purchase strategies, etc.
  *
  * All 5+ copies should import from here instead of re-implementing the same
  * switch on measurementType strings with hardcoded labels and conversion factors.

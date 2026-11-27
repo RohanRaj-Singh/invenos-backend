@@ -28,7 +28,9 @@ class Company extends Model
 
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class)->withPivot('role')->withTimestamps();
+        return $this->belongsToMany(User::class)
+            ->withPivot(['role', 'status', 'invited_at', 'joined_at', 'suspended_at', 'revoked_at', 'permission_overrides', 'max_discount_pct'])
+            ->withTimestamps();
     }
 
     public function productStocks(): HasMany
@@ -74,16 +76,6 @@ class Company extends Model
     public function inventoryTransactions(): HasMany
     {
         return $this->hasMany(InventoryTransaction::class);
-    }
-
-    public function consultations(): HasMany
-    {
-        return $this->hasMany(Consultation::class);
-    }
-
-    public function prescriptions(): HasMany
-    {
-        return $this->hasMany(Prescription::class);
     }
 
     public function scopeActive(Builder $query): Builder

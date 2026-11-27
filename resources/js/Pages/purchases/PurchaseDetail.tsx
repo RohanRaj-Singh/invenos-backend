@@ -66,6 +66,7 @@ export default function PurchaseDetailPage() {
   const { purchase, returns } = props as unknown as { purchase: BackendPurchase; returns?: BackendReturn[] }
   const authUser = (props as any).auth?.user ?? null
   const isPlatformAdmin = authUser?.is_platform_admin === true
+  const canViewCost = usePermission('purchases', 'viewCost')
   const canDeletePermission = usePermission('purchases', 'delete')
   const canDeletePurchase = isPlatformAdmin && canDeletePermission
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
@@ -185,16 +186,22 @@ export default function PurchaseDetailPage() {
                           <span className="tabular-nums">{item.purchase_quantity}</span>
                           <span className="mx-1">×</span>
                           <span className="font-medium">{unitName}</span>
-                          <span className="mx-1.5 text-muted-foreground/30">@</span>
-                          <span className="tabular-nums">{formatCurrency(item.unit_cost)}</span>
+                          {canViewCost && (
+                            <>
+                              <span className="mx-1.5 text-muted-foreground/30">@</span>
+                              <span className="tabular-nums">{formatCurrency(item.unit_cost)}</span>
+                            </>
+                          )}
                           {item.purchase_pack_qty > 1 && (
                             <span className="text-muted-foreground/50 ml-1">({item.purchase_pack_qty} base/{unitName})</span>
                           )}
                         </p>
                       </div>
-                      <div className="text-right shrink-0 ml-2">
-                        <p className="text-sm font-semibold tabular-nums">{formatCurrency(item.total_cost)}</p>
-                      </div>
+                      {canViewCost && (
+                        <div className="text-right shrink-0 ml-2">
+                          <p className="text-sm font-semibold tabular-nums">{formatCurrency(item.total_cost)}</p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )

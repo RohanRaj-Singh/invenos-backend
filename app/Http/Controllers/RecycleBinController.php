@@ -2,9 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Consultation;
 use App\Models\Contact;
-use App\Models\Prescription;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Models\PurchaseBill;
@@ -110,56 +108,6 @@ class RecycleBinController extends Controller
             });
         }
 
-        if ($type === 'all' || $type === 'consultations') {
-            $query = Consultation::onlyTrashed()->with('patient');
-            if ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('id', 'like', "%{$search}%")
-                      ->orWhereHas('patient', fn($pq) => $pq->where('name', 'like', "%{$search}%"));
-                });
-            }
-            $query->get()->each(function ($c) use (&$items) {
-                $saleInvoice = $c->sale?->invoice_number;
-                $impactParts = [];
-                if ($saleInvoice) {
-                    $impactParts[] = "Sale {$saleInvoice} reversed";
-                }
-                $impactParts[] = 'Inventory restored';
-                $items->push([
-                    'id' => $c->id,
-                    'type' => 'consultation',
-                    'name' => 'Visit #' . $c->id . ' — ' . ($c->patient?->name ?? 'Unknown'),
-                    'identifier' => $c->diagnosis ? \Illuminate\Support\Str::limit($c->diagnosis, 60) : '—',
-                    'deleted_at' => $c->deleted_at,
-                    'deleted_by' => $c->deletedBy?->name ?? '—',
-                    'reason' => $c->delete_reason,
-                    'impact' => implode(', ', $impactParts),
-                ]);
-            });
-        }
-
-        if ($type === 'all' || $type === 'prescriptions') {
-            $query = Prescription::onlyTrashed()->with('patient');
-            if ($search) {
-                $query->where(function ($q) use ($search) {
-                    $q->where('id', 'like', "%{$search}%")
-                      ->orWhereHas('patient', fn($pq) => $pq->where('name', 'like', "%{$search}%"));
-                });
-            }
-            $query->get()->each(function ($p) use (&$items) {
-                $items->push([
-                    'id' => $p->id,
-                    'type' => 'prescription',
-                    'name' => 'Prescription #' . $p->id . ' — ' . ($p->patient?->name ?? 'Unknown'),
-                    'identifier' => $p->prescribed_by ?? '—',
-                    'deleted_at' => $p->deleted_at,
-                    'deleted_by' => $p->deletedBy?->name ?? '—',
-                    'reason' => $p->delete_reason,
-                    'impact' => 'No inventory impact',
-                ]);
-            });
-        }
-
         $sorted = $items->sortByDesc('deleted_at')->values();
 
         return Inertia::render('utilities/RecycleBin', [
@@ -210,8 +158,6 @@ class RecycleBinController extends Controller
             'contacts', 'contact' => 'contact',
             'sales', 'sale' => 'sale',
             'purchases', 'purchase' => 'purchase',
-            'consultations', 'consultation' => 'consultation',
-            'prescriptions', 'prescription' => 'prescription',
             default => null,
         };
 
@@ -220,8 +166,6 @@ class RecycleBinController extends Controller
             'contact' => $withTrashed ? Contact::withTrashed()->find($id) : Contact::find($id),
             'sale' => $withTrashed ? Sale::withTrashed()->find($id) : Sale::find($id),
             'purchase' => $withTrashed ? PurchaseBill::withTrashed()->find($id) : PurchaseBill::find($id),
-            'consultation' => $withTrashed ? Consultation::withTrashed()->with('sale.items.product', 'prescriptions.items')->find($id) : Consultation::with('sale.items.product', 'prescriptions.items')->find($id),
-            'prescription' => $withTrashed ? Prescription::withTrashed()->with('items.saleItem.product')->find($id) : Prescription::with('items.saleItem.product')->find($id),
             default => null,
         };
     }

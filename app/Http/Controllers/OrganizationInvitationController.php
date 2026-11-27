@@ -60,7 +60,7 @@ class OrganizationInvitationController extends Controller
             'roles' => collect([OrganizationRole::Admin, OrganizationRole::Member])
                 ->map(fn (OrganizationRole $role) => ['value' => $role->value, 'label' => $role->label()])
                 ->values(),
-            'companyRoles' => collect(CompanyRole::cases())
+            'companyRoles' => collect(CompanyRole::assignable())
                 ->map(fn (CompanyRole $role) => ['value' => $role->value, 'label' => $role->label()])
                 ->values(),
         ]);

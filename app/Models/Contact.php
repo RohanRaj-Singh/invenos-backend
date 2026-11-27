@@ -32,7 +32,6 @@ class Contact extends Model
 
     public function scopeCustomers($query) { return $query->whereJsonContains('roles', 'customer'); }
     public function scopeSuppliers($query) { return $query->whereJsonContains('roles', 'supplier'); }
-    public function scopePatients($query) { return $query->whereJsonContains('roles', 'patient'); }
     public function scopeByRole($query, string $role) { return $query->whereJsonContains('roles', $role); }
 
     public function company() { return $this->belongsTo(Company::class); }
@@ -40,8 +39,4 @@ class Contact extends Model
     public function purchases() { return $this->hasMany(PurchaseBill::class, 'supplier_id'); }
     public function financialTransactions() { return $this->hasMany(FinancialTransaction::class); }
     public function deletedBy() { return $this->belongsTo(User::class, 'deleted_by'); }
-
-    // ── Clinic (patient role) ──
-    public function consultations() { return $this->hasMany(Consultation::class, 'patient_id'); }
-    public function prescriptions() { return $this->hasMany(Prescription::class, 'patient_id'); }
 }

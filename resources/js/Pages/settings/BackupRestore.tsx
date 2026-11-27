@@ -50,7 +50,7 @@ interface BackupRow {
   verified_at: string | null
   pending_jobs: number
   failure_reason: string | null
-  included_scope?: { prescriptions?: number; logos?: number } | null
+  included_scope?: { uploads?: number; logos?: number } | null
 }
 
 interface Preview {
@@ -606,8 +606,8 @@ export default function BackupRestorePage() {
 
                             <p className="pl-10 text-xs text-muted-foreground">
                               {formatBytes(backup.size_bytes)}
-                              {backup.included_scope?.prescriptions
-                                ? ` · ${backup.included_scope.prescriptions} prescription file(s)`
+                              {backup.included_scope?.uploads
+                                ? ` · ${backup.included_scope.uploads} uploaded file(s)`
                                 : ''}
                             </p>
 
@@ -1085,7 +1085,7 @@ export default function BackupRestorePage() {
           <DialogHeader>
             <DialogTitle>Create a backup</DialogTitle>
             <DialogDescription>
-              We save your database, prescription images and branding files into one checked file.
+              We save your database, uploaded files and branding assets into one checked file.
             </DialogDescription>
           </DialogHeader>
 
@@ -1094,7 +1094,7 @@ export default function BackupRestorePage() {
               <p className="font-medium text-foreground">What is included</p>
               <ul className="mt-1 list-disc space-y-0.5 pl-4">
                 <li>Products, stock, sales, purchases, customers and payments</li>
-                <li>Prescription images and your branding logo</li>
+                <li>Uploaded files and your branding logo</li>
                 <li>Settings, users and permissions</li>
               </ul>
             </div>

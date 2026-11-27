@@ -3,7 +3,6 @@ import {
   generatedSales,
   generatedSaleSummaries,
   generatedPayments,
-  generatedPatients,
 } from './generator'
 
 export const allSales: Sale[] = generatedSales
@@ -16,12 +15,4 @@ export function getSaleById(id: string): Sale | undefined {
 
 export function getSalePayments(saleId: string): Payment[] {
   return allPayments.filter((p) => p.saleId === saleId)
-}
-
-export function getPatientSales(patientId: string): Sale[] {
-  return allSales.filter((s) => s.patientId === patientId)
-}
-
-export function getPatientName(patientId: string): string {
-  return generatedPatients.find((p) => p.id === patientId)?.name || 'Unknown Patient'
 }

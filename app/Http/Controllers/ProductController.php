@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Authorization\SensitiveData;
 use App\Domains\Products\DTOs\CreateProductData;
 use App\Domains\Products\Services\PackagingDerivationEngine;
 use App\Domains\Products\Services\ProductService;
@@ -134,6 +135,7 @@ class ProductController extends Controller
     public function show(int $id): Response
     {
         $product = $this->productService->get($id);
+        $sensitive = app(SensitiveData::class);
 
         $movements = \App\Models\InventoryTransaction::with(['product' => fn ($q) => $q->withArchived()])
             ->where('product_id', $id)
@@ -142,29 +144,36 @@ class ProductController extends Controller
             ->get()
             ->toArray();
 
-        $purchases = \App\Models\PurchaseBillItem::with('purchaseBill.supplier')
+        $purchasesQuery = \App\Models\PurchaseBillItem::with('purchaseBill.supplier')
             ->where('product_id', $id)
             ->whereHas('purchaseBill')
             ->orderBy('created_at', 'desc')
-            ->take(20)
-            ->get()
-            ->toArray();
+            ->take(20);
 
-        $sales = \App\Models\SaleItem::with('sale.customer')
+        $salesQuery = \App\Models\SaleItem::with('sale.customer')
             ->where('product_id', $id)
-            ->whereHas('sale')
-            ->orderBy('created_at', 'desc')
-            ->take(20)
-            ->get()
-            ->toArray();
+            ->whereHas('sale');
+
+        if (! $sensitive->canViewPurchases()) {
+            $purchasesQuery->whereRaw('1 = 0');
+        }
+
+        if (! $sensitive->canViewSales()) {
+            $salesQuery->whereRaw('1 = 0');
+        } elseif (! $sensitive->canViewAllSales()) {
+            $viewerId = (int) request()->user()->id;
+            $salesQuery->whereHas('sale', function ($query) use ($viewerId) {
+                $query->where('salesman_id', $viewerId)->orWhere('cashier_id', $viewerId);
+            });
+        }
 
         $blocker = app(\App\Policies\Lifecycle\ProductPolicy::class)->deleteBlocker($product);
 
         return Inertia::render('inventory/ProductDetails', [
-            'product' => $product->toArray(),
-            'movements' => $movements,
-            'purchases' => $purchases,
-            'sales' => $sales,
+            'product' => $sensitive->stripProduct($product->toArray()),
+            'movements' => array_map(fn ($movement) => $sensitive->stripMovement($movement), $movements),
+            'purchases' => array_map(fn ($purchase) => $sensitive->stripPurchaseItem($purchase), $purchasesQuery->get()->toArray()),
+            'sales' => array_map(fn ($sale) => $sensitive->stripSaleItem($sale), $salesQuery->get()->toArray()),
             'lifecycle' => [
                 'can_delete' => $blocker === null,
                 'delete_blocker' => $blocker,

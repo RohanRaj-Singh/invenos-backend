@@ -12,7 +12,7 @@ class Sale extends Model
     use BelongsToCompany, SoftDeletes;
 
     protected $fillable = [
-        'company_id', 'invoice_number', 'checkout_key', 'checkout_fingerprint', 'source', 'date', 'customer_id', 'customer_name',
+        'company_id', 'salesman_id', 'cashier_id', 'invoice_number', 'checkout_key', 'checkout_fingerprint', 'source', 'date', 'customer_id', 'customer_name',
         'subtotal', 'discount', 'grand_total', 'amount_paid', 'amount_tendered', 'change_amount',
         'outstanding_balance', 'return_total', 'return_status',
         'payment_status', 'notes', 'created_by',
@@ -28,6 +28,8 @@ class Sale extends Model
     ];
 
     public function company() { return $this->belongsTo(Company::class); }
+    public function salesman() { return $this->belongsTo(User::class, 'salesman_id')->withTrashed(); }
+    public function cashier() { return $this->belongsTo(User::class, 'cashier_id')->withTrashed(); }
     public function customer() { return $this->belongsTo(Contact::class, 'customer_id'); }
     public function items() { return $this->hasMany(SaleItem::class); }
     public function financialTransactions() { return $this->hasMany(FinancialTransaction::class, 'linked_sale_id'); }

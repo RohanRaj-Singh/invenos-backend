@@ -61,6 +61,9 @@ class AppServiceProvider extends ServiceProvider
                 || $auth->currentCompanyAllows($user, 'products.edit');
         });
 
+        // Platform administration is backed by the platform_admins table.
+        Gate::define('platform.admin', fn (User $user) => \App\Models\PlatformAdmin::isPlatformAdmin($user->id));
+
         // ─── Lifecycle Permission Gates ─────────────────────────
         // Lifecycle remains platform-only until delegated lifecycle policies
         // are deliberately introduced.

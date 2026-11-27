@@ -62,6 +62,9 @@ export default function ProductDetailsPage() {
   const detailBasePath = catalogMode ? catalogBasePath : '/inventory/product'
   const { canManageCatalog } = useAuth()
   const canEditProducts = usePermission('products', 'edit')
+  const canViewCost = usePermission('products', 'viewCost')
+  const canViewPurchases = usePermission('purchases', 'view')
+  const canViewSales = usePermission('sales', 'view')
   const canManageProducts = catalogMode ? canManageCatalog : canEditProducts
   const canAdjustStock = !catalogMode && usePermission('inventory', 'adjustStock')
   const [activeSection, setActiveSection] = useState('overview')
@@ -212,8 +215,8 @@ export default function ProductDetailsPage() {
         {(catalogMode ? [{ id: 'overview', label: 'Overview', icon: Package }] : [
           { id: 'overview', label: 'Overview', icon: Package },
           { id: 'transactions', label: 'Stock Movements', icon: BarChart3 },
-          { id: 'purchases', label: 'Purchase History', icon: ShoppingCart },
-          { id: 'sales', label: 'Sales History', icon: ClipboardList },
+          ...(canViewPurchases ? [{ id: 'purchases', label: 'Purchase History', icon: ShoppingCart }] : []),
+          ...(canViewSales ? [{ id: 'sales', label: 'Sales History', icon: ClipboardList }] : []),
         ]).map((tab) => {
           const Icon = tab.icon
           return (
@@ -289,10 +292,12 @@ export default function ProductDetailsPage() {
                 <span className="text-muted-foreground">Low Stock Threshold</span>
                 <span className="font-medium">{product.low_stock_threshold}</span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">Stock Value</span>
-                <span className="font-semibold">{formatCurrency(product.stock_quantity * (costPrice || 0))}</span>
-              </div>
+              {canViewCost && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Stock Value</span>
+                  <span className="font-semibold">{formatCurrency(product.stock_quantity * (costPrice || 0))}</span>
+                </div>
+              )}
             </CardContent>
           </Card>
           )}
@@ -303,7 +308,7 @@ export default function ProductDetailsPage() {
               <CardTitle className="text-sm">Pricing</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {!catalogMode && (
+              {!catalogMode && canViewCost && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Cost Price</span>
                   <span className="font-medium">{formatCurrency(costPrice || 0)}</span>
@@ -313,7 +318,7 @@ export default function ProductDetailsPage() {
                 <span className="text-muted-foreground">Selling Price</span>
                 <span className="font-semibold text-emerald-600">{formatCurrency(sellingPrice || 0)}</span>
               </div>
-              {!catalogMode && (
+              {!catalogMode && canViewCost && (
                 <div className="flex justify-between text-sm pt-2 border-t border-border">
                   <span className="text-muted-foreground">Margin</span>
                   <span className="font-semibold">
@@ -365,8 +370,8 @@ export default function ProductDetailsPage() {
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-sm font-semibold">×{p.purchase_quantity} @ {formatCurrency(p.unit_cost)}</div>
-                      <div className="text-xs text-muted-foreground">{formatCurrency(p.total_cost)}</div>
+                      <div className="text-sm font-semibold">×{p.purchase_quantity}{canViewCost ? ` @ ${formatCurrency(p.unit_cost)}` : ''}</div>
+                      {canViewCost && <div className="text-xs text-muted-foreground">{formatCurrency(p.total_cost)}</div>}
                     </div>
                   </div>
                 ))}
@@ -534,7 +539,7 @@ export default function ProductDetailsPage() {
                 <li>• Product hidden from new transactions</li>
                 <li>• Historical records remain intact</li>
                 <li>• Can be unarchived later</li>
-                {product.stock_quantity > 0 && (
+                {product.stock_quantity > 0 && canViewCost && (
                   <li>
                     • {product.stock_quantity} {unitName} worth {formatCurrency(product.stock_quantity * costPrice)} drops
                     out of stock value and reports while archived

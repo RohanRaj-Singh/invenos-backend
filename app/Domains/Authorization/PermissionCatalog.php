@@ -58,17 +58,17 @@ final class PermissionCatalog
     {
         return [
             'dashboard.view',
-            'products.view', 'products.create', 'products.edit', 'products.delete',
+            'products.view', 'products.create', 'products.edit', 'products.delete', 'products.view_cost',
             'inventory.view', 'inventory.adjust_stock',
-            'purchases.view', 'purchases.create', 'purchases.delete', 'purchases.print',
-            'sales.view', 'sales.create', 'sales.delete', 'sales.print_invoice',
+            'purchases.view', 'purchases.create', 'purchases.delete', 'purchases.print', 'purchases.view_cost',
+            'sales.view', 'sales.view_own', 'sales.view_all', 'sales.create', 'sales.delete', 'sales.print_invoice',
             'expenses.view', 'expenses.create',
-            'reports.view', 'reports.print', 'reports.export',
+            'reports.view', 'reports.print', 'reports.export', 'reports.view_financial',
             'returns.view', 'returns.manage',
             'payments.view', 'payments.create', 'payments.delete',
-            'contacts.view', 'contacts.create', 'contacts.edit', 'contacts.delete',
-            'clinic.view', 'clinic.manage',
+            'contacts.view', 'contacts.create', 'contacts.edit', 'contacts.delete', 'contacts.view_balance',
             'settings.view', 'settings.manage',
+            'employees.manage', 'commissions.manage', 'commissions.payout', 'commissions.view',
         ];
     }
 

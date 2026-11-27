@@ -2,6 +2,8 @@
 
 namespace App\Domains\Company;
 
+use App\Domains\Authorization\CompanyRolePermissionMap;
+use App\Domains\Authorization\PermissionCatalog;
 use App\Domains\Company\Enums\CompanyRole;
 use App\Models\Company;
 use App\Models\Organization;
@@ -17,6 +19,11 @@ class CompanyContext
 
     private ?CompanyRole $role = null;
 
+    /** @var string[] */
+    private array $canonicalPermissions = [];
+
+    private bool $permissionsResolved = false;
+
     public function __construct()
     {
         $this->accessibleCompanies = collect();
@@ -28,6 +35,26 @@ class CompanyContext
         $this->organization = $company?->organization;
         $this->accessibleCompanies = $accessibleCompanies->values();
         $this->role = $role;
+        $this->canonicalPermissions = [];
+        $this->permissionsResolved = false;
+    }
+
+    /**
+     * Fingerprint of the active membership so cached permissions are never
+     * reused across companies.
+     */
+    public function setEffectivePermissions(array $canonicalPermissions): void
+    {
+        $this->canonicalPermissions = array_values(array_unique($canonicalPermissions));
+        $this->permissionsResolved = true;
+    }
+
+    /**
+     * @return string[]
+     */
+    public function canonicalPermissions(): array
+    {
+        return $this->canonicalPermissions;
     }
 
     public function clear(): void
@@ -74,11 +101,24 @@ class CompanyContext
 
     public function permissions(): array
     {
-        return $this->role?->permissions() ?? [];
+        // An explicitly resolved (even empty) set must never fall back to role
+        // defaults; doing so would re-advertise revoked capabilities.
+        if ($this->permissionsResolved) {
+            return app(CompanyRolePermissionMap::class)
+                ->nestedMap($this->canonicalPermissions);
+        }
+
+        return $this->role?->profile()->permissions() ?? [];
     }
 
     public function can(string $module, string $action): bool
     {
+        $permission = PermissionCatalog::companyPermission($module, $action);
+
+        if ($this->permissionsResolved) {
+            return in_array($permission, $this->canonicalPermissions, true);
+        }
+
         return $this->role?->can($module, $action) ?? false;
     }
 

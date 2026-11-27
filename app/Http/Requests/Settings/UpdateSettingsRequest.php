@@ -22,6 +22,10 @@ class UpdateSettingsRequest extends FormRequest
             'business.address' => 'nullable|string|max:500',
             'business.phone' => 'nullable|string|max:50',
             'business.email' => 'nullable|email|max:255',
+            'business.website' => 'nullable|string|max:255',
+            'business.description' => 'nullable|string|max:1000',
+            'business.date_format' => 'nullable|string|max:20',
+            'business.time_format' => 'nullable|string|in:12h,24h',
             'pos' => 'nullable|array',
             'pos.default_payment_method' => 'nullable|string|in:cash,card,transfer,easypaisa,jazzcash',
             'pos.receipt_size' => 'nullable|string|in:58mm,80mm,a4',
@@ -51,6 +55,9 @@ class UpdateSettingsRequest extends FormRequest
             'receipt.purchase_title' => 'nullable|string|max:100',
             'receipt.sale_title' => 'nullable|string|max:100',
             'receipt.paper_size' => 'nullable|string|in:A4,A5,58mm,80mm',
+            'receipt.show_business_name' => 'nullable|boolean',
+            'receipt.show_phone' => 'nullable|boolean',
+            'receipt.show_business_address' => 'nullable|boolean',
         ];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domains\Company\CompanyContext;
+use App\Domains\Authorization\SensitiveData;
 use App\Domains\Purchasing\DTOs\CreatePurchaseData;
 use App\Domains\Purchasing\Services\PurchaseService;
 use App\Domains\Settings\Services\CompanySettingService;
@@ -37,7 +38,10 @@ class PurchaseController extends Controller
         );
 
         return Inertia::render('purchases/PurchasesList', [
-            'purchases' => $purchases->items(),
+            'purchases' => array_map(
+                fn ($purchase) => app(SensitiveData::class)->stripPurchase($purchase->toArray()),
+                $purchases->items(),
+            ),
             'meta' => [
                 'current_page' => $purchases->currentPage(),
                 'last_page' => $purchases->lastPage(),
@@ -54,6 +58,8 @@ class PurchaseController extends Controller
             ->search(perPage: 999, activeCompanyOnly: true)
             ->items();
         $suppliers = \App\Models\Contact::whereJsonContains('roles', 'supplier')->orderBy('name')->get(['id', 'name', 'phone', 'email', 'current_balance', 'opening_balance', 'balance_type'])->toArray();
+        $sensitive = app(SensitiveData::class);
+        $suppliers = array_map(fn ($supplier) => $sensitive->stripContact($supplier), $suppliers);
 
         return Inertia::render('purchases/PurchaseBill', [
             'products' => $products,
@@ -78,7 +84,7 @@ class PurchaseController extends Controller
         $returns = [];
 
         return Inertia::render('purchases/PurchaseDetail', [
-            'purchase' => $purchase->toArray(),
+            'purchase' => app(SensitiveData::class)->stripPurchase($purchase->toArray()),
             'returns' => $returns,
         ]);
     }
@@ -89,7 +95,7 @@ class PurchaseController extends Controller
         $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
 
         return Inertia::render('purchases/PurchasePrint', [
-            'purchase' => $purchase->toArray(),
+            'purchase' => app(SensitiveData::class)->stripPurchase($purchase->toArray()),
             'settings' => $settings,
         ]);
     }

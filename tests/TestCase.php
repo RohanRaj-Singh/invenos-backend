@@ -42,10 +42,15 @@ abstract class TestCase extends BaseTestCase
         $user->organizations()->syncWithoutDetaching([$company->organization_id]);
         $user->companies()->syncWithoutDetaching([
             $company->id => [
-                'role' => $user->isAdmin()
+                'role' => $user->role === 'admin'
                     ? CompanyRole::Admin->value
                     : CompanyRole::Cashier->value,
             ],
         ]);
+
+        // Platform administration is backed by platform_admins, not users.role.
+        if ($user->role === 'admin') {
+            \App\Models\PlatformAdmin::firstOrCreate(['user_id' => $user->id], ['is_primary' => false]);
+        }
     }
 }

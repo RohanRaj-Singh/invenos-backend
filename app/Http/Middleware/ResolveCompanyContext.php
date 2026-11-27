@@ -19,6 +19,7 @@ class ResolveCompanyContext
         private readonly CompanyResolver $resolver,
         private readonly OrganizationContext $organizationContext,
         private readonly OrganizationResolver $organizationResolver,
+        private readonly \App\Domains\Authorization\AuthorizationService $authorization,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
@@ -103,6 +104,12 @@ class ResolveCompanyContext
             $accessibleCompanies,
             $company ? $this->resolver->roleFor($user, $company) : null,
         );
+
+        if ($company !== null) {
+            $this->context->setEffectivePermissions(
+                $this->authorization->companyPermissions($user, $company),
+            );
+        }
 
         return $next($request);
     }

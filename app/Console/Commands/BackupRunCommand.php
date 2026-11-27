@@ -14,7 +14,7 @@ class BackupRunCommand extends Command
     protected $signature = 'backup:run
         {--scheduled : Run only when the configured schedule is due}
         {--password= : Encrypt the backup with this password}
-        {--no-uploads : Skip prescription images and branding assets}
+        {--no-uploads : Skip uploaded files and branding assets}
         {--force : Create a backup even if one completed recently}';
 
     protected $description = 'Create a verified database and files backup';
@@ -112,7 +112,7 @@ class BackupRunCommand extends Command
     private function applyUploadSources(): void
     {
         config(['backup.file_sources' => [
-            'prescriptions' => storage_path('app/prescriptions'),
+            'uploads' => storage_path('app/prescriptions'),
             'logos' => storage_path('app/public/logos'),
         ]]);
     }

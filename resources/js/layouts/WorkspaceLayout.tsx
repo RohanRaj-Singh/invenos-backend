@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link, usePage } from '@inertiajs/react'
-import { Activity, Building2, Home, LayoutGrid, Package, Settings2, Users } from 'lucide-react'
+import { Activity, Building2, Home, LayoutGrid, Package, Settings2, ShieldCheck, Users } from 'lucide-react'
 import UserMenu from '@/features/navigation/UserMenu'
 import { cn } from '@/lib/utils'
 import type { PageProps } from '@/types'
@@ -15,7 +15,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
 
     // One nav row. Links the user cannot use are simply absent, so the bar never
     // changes shape unexpectedly between roles.
-    const links: { label: string; href: string; icon: typeof Home; exact?: boolean }[] = [
+    const links: { label: string; href: string; icon: typeof Home; exact?: boolean; match?: (url: string) => boolean }[] = [
         { label: 'Home', href: '/workspace', icon: Home, exact: true },
     ]
 
@@ -27,6 +27,15 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
 
     if (page.catalogManage) {
         links.push({ label: 'Products', href: '/workspace/catalog/products', icon: Package })
+    }
+
+    if ((page as any).auth?.user?.is_platform_admin) {
+        links.push({
+            label: 'System',
+            href: '/settings',
+            icon: ShieldCheck,
+            match: (current) => current.startsWith('/platform') || current.startsWith('/settings') || current.startsWith('/utilities'),
+        })
     }
 
     return (
@@ -68,7 +77,7 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
                 <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 py-2">
                     {links.map((link) => {
                         const Icon = link.icon
-                        const active = isActive(link.href, link.exact)
+                        const active = link.match ? link.match(url) : isActive(link.href, link.exact)
 
                         return (
                             <Link

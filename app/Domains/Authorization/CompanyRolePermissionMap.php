@@ -7,57 +7,94 @@ use App\Domains\Company\Enums\CompanyRole;
 final class CompanyRolePermissionMap
 {
     /**
-     * Legacy module/action surface still returned to the frontend. The
-     * canonical permission names are derived through PermissionCatalog.
+     * Legacy module/action surface returned to the frontend. The canonical
+     * permission names are derived through PermissionCatalog.
      */
     private const LEGACY_ACTIONS = [
         'dashboard' => ['view'],
-        'products' => ['view', 'create', 'edit', 'delete'],
+        'products' => ['view', 'create', 'edit', 'delete', 'viewCost'],
         'inventory' => ['view', 'adjustStock'],
-        'purchases' => ['view', 'create', 'delete', 'print'],
-        'sales' => ['view', 'create', 'delete', 'printInvoice'],
+        'purchases' => ['view', 'create', 'delete', 'print', 'viewCost'],
+        'sales' => ['view', 'viewOwn', 'viewAll', 'create', 'delete', 'printInvoice'],
         'expenses' => ['view', 'create'],
-        'reports' => ['view', 'print', 'export'],
+        'reports' => ['view', 'print', 'export', 'viewFinancial'],
         'returns' => ['view', 'manage'],
         'payments' => ['view', 'create', 'delete'],
-        'contacts' => ['view', 'create', 'edit', 'delete'],
-        'clinic' => ['view', 'manage'],
+        'contacts' => ['view', 'create', 'edit', 'delete', 'viewBalance'],
         'settings' => ['view', 'manage'],
+        'employees' => ['manage'],
+        'commissions' => ['view', 'manage', 'payout'],
         'lifecycle' => ['viewRecycleBin', 'restore', 'permanentDelete'],
     ];
 
     public function allows(CompanyRole $role, string $permission): bool
     {
-        return in_array($permission, $this->permissions($role), true);
+        return in_array($permission, $this->canonicalPermissions($role), true);
     }
 
     /**
-     * Canonical permissions granted to a company role.
+     * Canonical capabilities granted by a role profile (ignoring overrides).
      *
      * @return string[]
      */
-    public function permissions(CompanyRole $role): array
+    public function canonicalPermissions(CompanyRole $role): array
     {
-        return match ($role) {
-            CompanyRole::Admin => $this->adminPermissions(),
-            CompanyRole::Manager => $this->managerPermissions(),
-            CompanyRole::Cashier => $this->cashierPermissions(),
+        return match ($role->profile()) {
+            CompanyRole::Admin => PermissionCatalog::companyPermissions(),
+            CompanyRole::Salesman => [
+                'dashboard.view',
+                'sales.view',
+                'sales.view_own',
+                'sales.create',
+                'sales.print_invoice',
+                'contacts.view',
+                'products.view',
+                'inventory.view',
+                'commissions.view',
+            ],
+            default => [],
         };
     }
 
     /**
-     * Legacy nested map consumed by Inertia and the existing frontend.
+     * Apply per-membership overrides to a canonical permission set.
+     *
+     * @param  string[]  $canonical
+     * @param  array<string, mixed>  $overrides
+     * @return string[]
      */
-    public function legacyMap(CompanyRole $role): array
+    public function applyOverrides(array $canonical, array $overrides): array
     {
-        $granted = $this->permissions($role);
+        $effective = array_fill_keys($canonical, true);
+
+        foreach ($overrides as $permission => $enabled) {
+            if (! in_array($permission, PermissionCatalog::companyPermissions(), true)) {
+                continue;
+            }
+
+            if ($enabled) {
+                $effective[$permission] = true;
+            } else {
+                unset($effective[$permission]);
+            }
+        }
+
+        return array_values(array_keys($effective));
+    }
+
+    /**
+     * @param  string[]  $canonical
+     * @return array<string, array<string, bool>>
+     */
+    public function nestedMap(array $canonical): array
+    {
+        $granted = array_fill_keys($canonical, true);
         $map = [];
 
         foreach (self::LEGACY_ACTIONS as $module => $actions) {
             foreach ($actions as $action) {
                 $permission = PermissionCatalog::companyPermission($module, $action);
-
-                $map[$module][$action] = in_array($permission, $granted, true);
+                $map[$module][$action] = isset($granted[$permission]);
             }
         }
 
@@ -72,61 +109,11 @@ final class CompanyRolePermissionMap
         return $map;
     }
 
-    private function adminPermissions(): array
-    {
-        return $this->permissionsForModules([
-            'dashboard', 'products', 'inventory', 'purchases', 'sales',
-            'expenses', 'reports', 'returns', 'payments', 'contacts', 'clinic',
-            'settings',
-        ]);
-    }
-
-    private function managerPermissions(): array
-    {
-        return array_values(array_diff(
-            $this->permissionsForModules([
-                'dashboard', 'products', 'inventory', 'purchases', 'sales',
-                'expenses', 'reports', 'returns', 'payments', 'contacts', 'clinic',
-            ]),
-            [
-                'products.delete',
-                'purchases.delete',
-                'sales.delete',
-                'payments.delete',
-                'contacts.delete',
-            ],
-        ));
-    }
-
-    private function cashierPermissions(): array
-    {
-        return [
-            'dashboard.view',
-            'products.view',
-            'inventory.view',
-            'purchases.view',
-            'sales.view', 'sales.create', 'sales.print_invoice',
-            'expenses.view',
-            'reports.view',
-            'payments.view', 'payments.create',
-            'contacts.view',
-        ];
-    }
-
     /**
-     * @param  string[]  $modules
-     * @return string[]
+     * Legacy nested map consumed by Inertia and the existing frontend.
      */
-    private function permissionsForModules(array $modules): array
+    public function legacyMap(CompanyRole $role): array
     {
-        $permissions = [];
-
-        foreach ($modules as $module) {
-            foreach (self::LEGACY_ACTIONS[$module] as $action) {
-                $permissions[] = PermissionCatalog::companyPermission($module, $action);
-            }
-        }
-
-        return array_values(array_unique($permissions));
+        return $this->nestedMap($this->canonicalPermissions($role));
     }
 }

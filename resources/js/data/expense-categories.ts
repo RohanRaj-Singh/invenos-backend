@@ -15,7 +15,6 @@ const DEFAULT_CATEGORIES: Omit<ExpenseCategory, 'expenseCount' | 'totalSpent' | 
   { id: 'exp-cat-11', name: 'Office Supplies', description: 'Stationery and office consumables', color: '#0ea5e9', icon: 'NotebookPen', active: true },
   { id: 'exp-cat-12', name: 'Marketing', description: 'Advertising and promotional activities', color: '#e11d48', icon: 'Megaphone', active: true },
   { id: 'exp-cat-13', name: 'Miscellaneous', description: 'Other business expenses', color: '#78716c', icon: 'Ellipsis', active: true },
-  { id: 'exp-cat-14', name: 'Medical Supplies', description: 'Medical consumables and equipment', color: '#10b981', icon: 'Pill', active: true },
   { id: 'exp-cat-15', name: 'Equipment', description: 'Equipment purchase and leasing', color: '#64748b', icon: 'Monitor', active: true },
 ]
 

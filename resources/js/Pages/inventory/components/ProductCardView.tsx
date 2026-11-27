@@ -7,6 +7,7 @@ import ArchivedBadge from './ArchivedBadge'
 import CompletionBadge from './CompletionBadge'
 import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { usePermission } from '@/features/auth/PermissionGuard'
 
 interface BackendProduct {
   id: number
@@ -36,6 +37,7 @@ function getSalePrice(p: BackendProduct): number {
 }
 
 export default function ProductCardView({ products, catalogMode = false, detailBasePath = '/inventory/product' }: ProductCardViewProps) {
+  const canViewCost = usePermission('products', 'viewCost')
 
   if (products.length === 0) {
     return (
@@ -101,7 +103,7 @@ export default function ProductCardView({ products, catalogMode = false, detailB
                 </div>
 
                 <div className="flex items-center justify-between">
-                  {!catalogMode && (
+                  {!catalogMode && canViewCost && (
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                       <span>Cost: {formatCurrency(product.last_purchase_cost ?? product.default_purchase_cost ?? 0)}</span>
                     </div>

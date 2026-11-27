@@ -144,7 +144,7 @@ class BackupService
                 'schema_version' => $manifest['schema_version'],
                 'included_scope' => [
                     'database' => true,
-                    'prescriptions' => count(array_filter($manifestFiles, fn ($f) => str_starts_with($f['path'], 'prescriptions/'))),
+                    'uploads' => count(array_filter($manifestFiles, fn ($f) => str_starts_with($f['path'], 'uploads/'))),
                     'logos' => count(array_filter($manifestFiles, fn ($f) => str_starts_with($f['path'], 'logos/'))),
                     'excluded_tables' => $dump['excluded'],
                 ],

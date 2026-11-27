@@ -23,7 +23,7 @@ class AuthorizationService
 
     public function platformAllows(User $user, string $permission): bool
     {
-        return $user->isAdmin()
+        return \App\Models\PlatformAdmin::isPlatformAdmin($user->id)
             && in_array($permission, PermissionCatalog::platformPermissions(), true);
     }
 
@@ -40,25 +40,73 @@ class AuthorizationService
 
     public function companyAllows(User $user, Company $company, string $permission): bool
     {
+        return in_array($permission, $this->companyPermissions($user, $company), true);
+    }
+
+    /**
+     * Effective company capabilities = role profile + membership overrides.
+     *
+     * @return string[]
+     */
+    public function companyPermissions(User $user, Company $company): array
+    {
         if ($company->status !== 'active' || $company->trashed()) {
-            return false;
+            return [];
         }
 
         $organization = $company->organization;
 
         if ($organization === null || $organization->status !== 'active' || $organization->trashed()) {
-            return false;
+            return [];
         }
 
         // Company membership never implies organization membership, but both
         // memberships are required for operational company access.
         if ($this->organizationResolver->roleFor($user, $organization) === null) {
-            return false;
+            return [];
         }
 
-        $role = $this->companyResolver->roleFor($user, $company);
+        $membership = $this->companyResolver->membershipFor($user, $company);
 
-        return $role !== null && $this->companyRoles->allows($role, $permission);
+        if ($membership === null) {
+            return [];
+        }
+
+        if (($membership->status ?? 'active') !== 'active') {
+            return [];
+        }
+
+        $role = \App\Domains\Company\Enums\CompanyRole::tryFrom((string) ($membership->role ?? ''));
+
+        if ($role === null) {
+            return [];
+        }
+
+        $overrides = [];
+
+        if (! empty($membership->permission_overrides)) {
+            $decoded = is_string($membership->permission_overrides)
+                ? json_decode($membership->permission_overrides, true)
+                : $membership->permission_overrides;
+
+            $overrides = is_array($decoded) ? $decoded : [];
+        }
+
+        return $this->companyRoles->applyOverrides(
+            $this->companyRoles->canonicalPermissions($role),
+            $overrides,
+        );
+    }
+
+    public function companyDiscountLimit(User $user, Company $company): ?float
+    {
+        $membership = $this->companyResolver->membershipFor($user, $company);
+
+        if ($membership === null || $membership->max_discount_pct === null) {
+            return null;
+        }
+
+        return (float) $membership->max_discount_pct;
     }
 
     public function currentOrganizationAllows(User $user, string $permission): bool

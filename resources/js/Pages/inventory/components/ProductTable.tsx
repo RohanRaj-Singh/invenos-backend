@@ -6,6 +6,7 @@ import ArchivedBadge from './ArchivedBadge'
 import { formatCurrency } from '@/lib/format'
 import { formatStock } from '@/lib/product-unit-display'
 import { cn } from '@/lib/utils'
+import { usePermission } from '@/features/auth/PermissionGuard'
 
 interface SellingUnit {
   id: number
@@ -46,7 +47,9 @@ function getCostPrice(p: BackendProduct): number {
 }
 
 export default function ProductTable({ products, catalogMode = false, detailBasePath = '/inventory/product' }: ProductTableProps) {
-  const totalValue = catalogMode ? 0 : products.reduce((sum, p) => sum + p.stock_quantity * getCostPrice(p), 0)
+  const canViewCost = usePermission('products', 'viewCost')
+  const showCost = !catalogMode && canViewCost
+  const totalValue = showCost ? products.reduce((sum, p) => sum + p.stock_quantity * getCostPrice(p), 0) : 0
   const openProduct = (id: number) => router.visit(`${detailBasePath}/${id}`)
 
   return (
@@ -58,9 +61,9 @@ export default function ProductTable({ products, catalogMode = false, detailBase
             <Th>SKU</Th>
             <Th>Category</Th>
             {!catalogMode && <Th className="text-right">Stock</Th>}
-            {!catalogMode && <Th className="text-right">Purchase Price</Th>}
+            {showCost && <Th className="text-right">Purchase Price</Th>}
             <Th className="text-right">Sale Price</Th>
-            {!catalogMode && <Th className="text-right">Value</Th>}
+            {showCost && <Th className="text-right">Value</Th>}
             {!catalogMode && <Th>Status</Th>}
             <Th className="w-10" />
           </tr>
@@ -68,7 +71,7 @@ export default function ProductTable({ products, catalogMode = false, detailBase
         <tbody>
           {products.length === 0 ? (
             <tr>
-              <td colSpan={catalogMode ? 5 : 9} className="text-center py-16 text-sm text-muted-foreground">
+              <td colSpan={catalogMode ? 5 : (showCost ? 9 : 7)} className="text-center py-16 text-sm text-muted-foreground">
                 <div className="flex flex-col items-center gap-2">
                   <Package className="size-8 text-muted-foreground/50" />
                   <span>No products found matching your filters.</span>
@@ -131,7 +134,7 @@ export default function ProductTable({ products, catalogMode = false, detailBase
                       </div>
                     </td>
                   )}
-                  {!catalogMode && (
+                  {showCost && (
                     <td
                       className="px-4 py-3.5 text-right cursor-pointer"
                       onClick={() => openProduct(product.id)}
@@ -145,7 +148,7 @@ export default function ProductTable({ products, catalogMode = false, detailBase
                   >
                     <span className="text-sm font-semibold tabular-nums">{salePrice > 0 ? formatCurrency(salePrice) : '—'}</span>
                   </td>
-                  {!catalogMode && (
+                  {showCost && (
                     <td
                       className="px-4 py-3.5 text-right cursor-pointer"
                       onClick={() => openProduct(product.id)}
@@ -187,10 +190,13 @@ export default function ProductTable({ products, catalogMode = false, detailBase
                   {products.length} product{products.length !== 1 ? 's' : ''}
                 </td>
                 <td className="px-4 py-3 text-right text-sm text-muted-foreground">—</td>
-                <td colSpan={2} />
-                <td className="px-4 py-3 text-right">
-                  <span className="text-sm font-bold text-foreground tabular-nums">{formatCurrency(totalValue)}</span>
-                </td>
+                {showCost && <td className="px-4 py-3" />}
+                <td className="px-4 py-3" />
+                {showCost && (
+                  <td className="px-4 py-3 text-right">
+                    <span className="text-sm font-bold text-foreground tabular-nums">{formatCurrency(totalValue)}</span>
+                  </td>
+                )}
                 <td colSpan={2} />
               </>
             )}

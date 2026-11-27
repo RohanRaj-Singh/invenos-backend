@@ -29,15 +29,15 @@ class BackupServiceTest extends TestCase
             'backup.dump_binary' => '',
             'backup.mysql_binary' => '',
             'backup.file_sources' => [
-                'prescriptions' => $this->sourceDir.'/prescriptions',
+                'uploads' => $this->sourceDir.'/uploads',
                 'logos' => $this->sourceDir.'/logos',
             ],
         ]);
 
         File::deleteDirectory($this->sourceDir);
-        File::ensureDirectoryExists($this->sourceDir.'/prescriptions');
+        File::ensureDirectoryExists($this->sourceDir.'/uploads');
         File::ensureDirectoryExists($this->sourceDir.'/logos');
-        File::put($this->sourceDir.'/prescriptions/scan.jpg', 'prescription-bytes');
+        File::put($this->sourceDir.'/uploads/scan.jpg', 'upload-bytes');
         File::put($this->sourceDir.'/logos/brand.png', 'logo-bytes');
     }
 
@@ -51,7 +51,7 @@ class BackupServiceTest extends TestCase
         $this->assertNotNull($backup->verified_at);
         $this->assertNotNull($backup->sha256);
         $this->assertGreaterThan(0, $backup->size_bytes);
-        $this->assertSame(2, $backup->included_scope['prescriptions'] + $backup->included_scope['logos']);
+        $this->assertSame(2, $backup->included_scope['uploads'] + $backup->included_scope['logos']);
         $this->assertArrayHasKey('products', $backup->table_counts);
 
         $path = Storage::disk('backups')->path($backup->path);
@@ -59,7 +59,7 @@ class BackupServiceTest extends TestCase
         $this->assertSame($backup->sha256, hash_file('sha256', $path));
 
         $archive = app(BackupVerifier::class)->inspectArchive($path);
-        $this->assertContains('prescriptions/scan.jpg', array_column($archive['manifest']['files'], 'path'));
+        $this->assertContains('uploads/scan.jpg', array_column($archive['manifest']['files'], 'path'));
         $this->assertContains('logos/brand.png', array_column($archive['manifest']['files'], 'path'));
 
         $zip = new \ZipArchive();

@@ -13,7 +13,7 @@ class FinancialTransaction extends Model
         'company_id', 'contact_id', 'direction', 'type', 'date', 'amount', 'method',
         'reference', 'description', 'linked_sale_id', 'linked_purchase_id',
         'linked_return_id', 'source_type', 'source_id', 'event_key',
-        'reversal_of_id', 'reversed_at', 'created_by',
+        'reversal_of_id', 'reversed_at', 'created_by', 'collected_by_id',
     ];
 
     protected $casts = [
@@ -30,6 +30,11 @@ class FinancialTransaction extends Model
     public function contact()
     {
         return $this->belongsTo(Contact::class);
+    }
+
+    public function collectedBy()
+    {
+        return $this->belongsTo(User::class, 'collected_by_id');
     }
 
     public function sale()

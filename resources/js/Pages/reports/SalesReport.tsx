@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { usePage } from '@inertiajs/react'
-import { ShoppingCart, TrendingUp, Package, Users } from 'lucide-react'
+import { router, usePage } from '@inertiajs/react'
+import { ShoppingCart, TrendingUp, Package, Users, UserRound } from 'lucide-react'
 import { ReportLayout } from './components/ReportLayout'
 import { ReportToolbar } from './components/ReportToolbar'
 import { DateRangeFilter } from '@/features/reporting/components/DateRangeFilter'
@@ -17,10 +17,25 @@ interface SaleRow {
   date: string
   customer?: { id: number; name: string }
   customer_name: string
+  salesman?: { id: number; name: string }
+  cashier?: { id: number; name: string }
+  created_by?: string | null
   items_count?: number
   grand_total: number
   amount_paid: number
+  outstanding_balance: number
   payment_status: string
+}
+
+interface EmployeePerformance {
+  salesman_id: number | null
+  employee: string
+  transactions: number
+  gross_sales: number
+  returns: number
+  net_sales: number
+  average_sale: number
+  outstanding: number
 }
 
 interface TopProduct {
@@ -43,48 +58,83 @@ export default function SalesReportPage() {
   const sales: SaleRow[] = report.sales || []
   const summary = report.summary || {}
   const filters = (props as any).filters || {}
+  const employees: { id: number; name: string; username: string }[] = (props as any).employees || []
+  const customers: { id: number; name: string }[] = (props as any).customers || []
+  const employeePerformance: EmployeePerformance[] = (props as any).employee_performance || []
+  const topProductsData: TopProduct[] = (props as any).top_products || []
+  const customerData: CustomerRow[] = (props as any).customer_sales || []
 
   const [showBreakdown, setShowBreakdown] = useState(false)
-  const [topProductsData, setTopProductsData] = useState<TopProduct[]>([])
-  const [customerData, setCustomerData] = useState<CustomerRow[]>([])
-  const [loadingBreakdown, setLoadingBreakdown] = useState(false)
 
-  const range = useReportDateRange('/reports/sales', filters, { only: ['report', 'filters'] })
-
-  const toggleBreakdown = () => {
-    if (showBreakdown) {
-      setShowBreakdown(false)
-      return
+  const keep = useMemo(() => {
+    const values = {
+      user_id: filters.user_id,
+      status: filters.status,
+      contact_id: filters.contact_id,
     }
-    setShowBreakdown(true)
-    setLoadingBreakdown(true)
 
-    // Fetch top products and by-customer data in parallel
-    Promise.all([
-      fetch(`/reports/sales/top-products?${new URLSearchParams({ date_from: filters.date_from || '', date_to: filters.date_to || '' })}`).then(r => r.json()),
-      fetch(`/reports/sales/by-customer?${new URLSearchParams({ date_from: filters.date_from || '', date_to: filters.date_to || '' })}`).then(r => r.json()),
-    ]).then(([productsRes, customersRes]) => {
-      setTopProductsData(productsRes.report?.products || [])
-      setCustomerData(customersRes.report?.rows || [])
-    }).finally(() => setLoadingBreakdown(false))
+    return Object.fromEntries(
+      Object.entries(values).filter(([, value]) => value !== null && value !== undefined && value !== ''),
+    )
+  }, [filters.user_id, filters.status, filters.contact_id])
+  const range = useReportDateRange('/reports/sales', filters, { only: ['report', 'filters', 'employees', 'customers', 'employee_performance', 'top_products', 'customer_sales'], keep })
+
+  const applyFilter = (key: string, value: string) => {
+    const params: Record<string, string | number | null | undefined> = { ...filters, [key]: value || undefined }
+
+    router.get('/reports/sales', params, {
+      preserveState: true,
+      preserveScroll: true,
+      replace: true,
+      only: ['report', 'filters', 'employees', 'customers', 'employee_performance', 'top_products', 'customer_sales'],
+    })
   }
 
+  const clearFilters = () => {
+    router.get('/reports/sales', {
+      preset: filters.preset || 'thisMonth',
+      date_from: filters.date_from || '',
+      date_to: filters.date_to || '',
+    }, {
+      preserveState: true,
+      preserveScroll: true,
+      replace: true,
+      only: ['report', 'filters', 'employees', 'customers', 'employee_performance', 'top_products', 'customer_sales'],
+    })
+  }
+
+  const hasAttributionFilters = Boolean(filters.user_id || filters.status || filters.contact_id)
+
   const cards: SummaryCardDef[] = useMemo(() => [
-    { label: 'Total Sales', value: String(summary.total_sales || 0) },
-    { label: 'Revenue', value: formatCurrency(summary.total_revenue || 0), positive: true },
+    { label: 'Transactions', value: String(summary.total_sales || 0) },
+    { label: 'Gross Sales', value: formatCurrency(summary.gross_sales ?? summary.total_revenue ?? 0), positive: true },
+    { label: 'Discounts', value: formatCurrency(summary.total_discount || 0) },
     { label: 'Returns', value: formatCurrency(summary.total_returns || 0), negative: (summary.total_returns || 0) > 0 },
-    { label: 'Net Revenue', value: formatCurrency(summary.net_revenue || 0), positive: true },
-    { label: 'Avg Order', value: formatCurrency(summary.average_order || 0) },
-    { label: 'Collected', value: formatCurrency(summary.total_paid || 0), positive: true },
+    { label: 'Net Sales', value: formatCurrency(summary.net_sales ?? summary.net_revenue ?? 0), positive: true },
+    { label: 'Collected', value: formatCurrency(summary.total_paid || 0) },
+    { label: 'Outstanding', value: formatCurrency(summary.total_outstanding || 0), negative: (summary.total_outstanding || 0) > 0 },
+    { label: 'Avg Sale', value: formatCurrency(summary.average_order || 0) },
   ], [summary])
 
   const columns: ColumnDef<SaleRow>[] = [
     { key: 'invoice_number', header: 'Invoice', render: (r) => <span className="font-medium font-mono text-xs">{r.invoice_number}</span>, sortable: true, sortValue: (r) => r.invoice_number },
     { key: 'date', header: 'Date', render: (r) => formatDate(r.date), sortable: true },
     { key: 'customer', header: 'Customer', render: (r) => r.customer?.name || r.customer_name || 'Walk-in', sortable: true, sortValue: (r) => r.customer?.name || r.customer_name || '' },
+    { key: 'salesman', header: 'Salesman', render: (r) => r.salesman?.name || 'Unassigned' },
+    { key: 'cashier', header: 'Cashier', render: (r) => r.cashier?.name || 'Unassigned' },
     { key: 'grand_total', header: 'Total', render: (r) => formatCurrency(r.grand_total), className: 'text-right font-semibold', sortable: true, sortValue: (r) => r.grand_total },
-    { key: 'amount_paid', header: 'Paid', render: (r) => <span className="text-emerald-600">{formatCurrency(r.amount_paid)}</span>, className: 'text-right', sortable: true, sortValue: (r) => r.amount_paid },
+    { key: 'amount_paid', header: 'Collected', render: (r) => <span className="text-emerald-600">{formatCurrency(r.amount_paid)}</span>, className: 'text-right', sortable: true, sortValue: (r) => r.amount_paid },
+    { key: 'outstanding_balance', header: 'Outstanding', render: (r) => formatCurrency(r.outstanding_balance), className: 'text-right', sortable: true, sortValue: (r) => r.outstanding_balance },
     { key: 'payment_status', header: 'Status', render: (r) => <StatusBadge status={r.payment_status} /> },
+  ]
+
+  const employeeColumns: ColumnDef<EmployeePerformance>[] = [
+    { key: 'employee', header: 'Employee', render: (r) => <span className="font-medium">{r.employee}</span>, sortable: true, sortValue: (r) => r.employee },
+    { key: 'transactions', header: 'Sales', render: (r) => String(r.transactions), className: 'text-right', sortable: true, sortValue: (r) => r.transactions },
+    { key: 'gross_sales', header: 'Gross Sales', render: (r) => formatCurrency(r.gross_sales), className: 'text-right', sortable: true, sortValue: (r) => r.gross_sales },
+    { key: 'returns', header: 'Returns', render: (r) => formatCurrency(r.returns), className: 'text-right', sortable: true, sortValue: (r) => r.returns },
+    { key: 'net_sales', header: 'Net Sales', render: (r) => <span className="font-semibold">{formatCurrency(r.net_sales)}</span>, className: 'text-right', sortable: true, sortValue: (r) => r.net_sales },
+    { key: 'average_sale', header: 'Avg Sale', render: (r) => formatCurrency(r.average_sale), className: 'text-right', sortable: true, sortValue: (r) => r.average_sale },
   ]
 
   const productColumns: ColumnDef<TopProduct>[] = [
@@ -110,7 +160,14 @@ export default function SalesReportPage() {
         csvExportUrl="/reports/sales/export/csv"
         shareUrl="/reports/share/sales"
         reportTitle="Sales Report"
-        currentFilters={{ preset: (filters as any).preset || 'thisMonth', date_from: filters.date_from || '', date_to: filters.date_to || '' }}
+        currentFilters={{
+          preset: (filters as any).preset || 'thisMonth',
+          date_from: filters.date_from || '',
+          date_to: filters.date_to || '',
+          user_id: filters.user_id ? String(filters.user_id) : '',
+          status: filters.status || '',
+          contact_id: filters.contact_id ? String(filters.contact_id) : '',
+        }}
         onPrint={() => window.print()}
       />}
       pending={range.pending}
@@ -126,6 +183,44 @@ export default function SalesReportPage() {
         onApplyCustom={() => range.apply('custom', range.from, range.to)}
         pending={range.pending}
       />
+
+      <div className="flex flex-wrap items-center gap-2" data-print="hide">
+        <select
+          value={filters.user_id ?? ''}
+          onChange={(event) => applyFilter('user_id', event.target.value)}
+          className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs"
+          aria-label="Filter by user"
+          title="Matches sales where this user was salesman, cashier, or creator"
+        >
+          <option value="">All Users</option>
+          {employees.map((employee) => <option key={employee.id} value={employee.id}>{employee.name}</option>)}
+        </select>
+        <select
+          value={filters.status ?? ''}
+          onChange={(event) => applyFilter('status', event.target.value)}
+          className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs"
+          aria-label="Filter by payment status"
+        >
+          <option value="">All payment statuses</option>
+          <option value="paid">Paid</option>
+          <option value="partial">Partial</option>
+          <option value="unpaid">Unpaid</option>
+        </select>
+        <select
+          value={filters.contact_id ?? ''}
+          onChange={(event) => applyFilter('contact_id', event.target.value)}
+          className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs"
+          aria-label="Filter by customer"
+        >
+          <option value="">All customers</option>
+          {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
+        </select>
+        {hasAttributionFilters && (
+          <button type="button" onClick={clearFilters} className="h-9 rounded-lg border border-border px-3 text-xs text-muted-foreground hover:text-foreground">
+            Clear filters
+          </button>
+        )}
+      </div>
 
       <SummaryCards cards={cards} />
 
@@ -152,9 +247,7 @@ export default function SalesReportPage() {
               <Package className="size-4 text-muted-foreground" />
               <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Top Products</h3>
             </div>
-            {false ? (
-              <div className="text-sm text-muted-foreground py-4 text-center">Loading...</div>
-            ) : topProductsData.length > 0 ? (
+            {topProductsData.length > 0 ? (
               <ReportTable
                 columns={productColumns}
                 data={topProductsData}
@@ -173,9 +266,7 @@ export default function SalesReportPage() {
               <Users className="size-4 text-muted-foreground" />
               <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">By Customer</h3>
             </div>
-            {false ? (
-              <div className="text-sm text-muted-foreground py-4 text-center">Loading...</div>
-            ) : customerData.length > 0 ? (
+            {customerData.length > 0 ? (
               <ReportTable
                 columns={customerColumns}
                 data={customerData}
@@ -186,6 +277,21 @@ export default function SalesReportPage() {
             ) : (
               <div className="text-sm text-muted-foreground py-4 text-center">No data — try a wider date range.</div>
             )}
+          </div>
+
+          {/* By Employee (grouped by salesman attribution) */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <UserRound className="size-4 text-muted-foreground" />
+              <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">By Employee</h3>
+            </div>
+            <ReportTable
+              columns={employeeColumns}
+              data={employeePerformance}
+              keyExtractor={(r) => String(r.salesman_id ?? 'unassigned')}
+              pageSize={10}
+              emptyMessage="No employee-attributed sales in this period."
+            />
           </div>
         </div>
       )}

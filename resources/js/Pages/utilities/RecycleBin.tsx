@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { router, usePage } from '@inertiajs/react'
-import { Search, Trash2, RotateCcw, AlertTriangle, Package, Users, ShoppingCart, Store, Stethoscope, Pill } from 'lucide-react'
+import { Search, Trash2, RotateCcw, AlertTriangle, Package, Users, ShoppingCart, Store } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 
 interface RecycleItem {
   id: number
-  type: 'product' | 'contact' | 'sale' | 'purchase' | 'consultation' | 'prescription'
+  type: 'product' | 'contact' | 'sale' | 'purchase'
   name: string
   identifier: string
   deleted_at: string
@@ -84,8 +84,6 @@ export default function RecycleBinPage() {
       case 'contact': return <Users className="size-4" />
       case 'sale': return <ShoppingCart className="size-4" />
       case 'purchase': return <Store className="size-4" />
-      case 'consultation': return <Stethoscope className="size-4" />
-      case 'prescription': return <Pill className="size-4" />
       default: return null
     }
   }
@@ -96,8 +94,6 @@ export default function RecycleBinPage() {
       case 'contact': return 'Contact'
       case 'sale': return 'Sale'
       case 'purchase': return 'Purchase'
-      case 'consultation': return 'Visit'
-      case 'prescription': return 'Prescription'
       default: return type
     }
   }
@@ -131,8 +127,6 @@ export default function RecycleBinPage() {
           <option value="contacts">Contacts ({typeCounts.contacts || 0})</option>
           <option value="sales">Sales ({typeCounts.sales || 0})</option>
           <option value="purchases">Purchases ({typeCounts.purchases || 0})</option>
-          <option value="consultations">Visits ({typeCounts.consultations || 0})</option>
-          <option value="prescriptions">Prescriptions ({typeCounts.prescriptions || 0})</option>
         </select>
       </div>
 

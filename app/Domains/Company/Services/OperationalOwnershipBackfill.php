@@ -60,8 +60,6 @@ class OperationalOwnershipBackfill
             'returns',
             'financial_transactions',
             'inventory_transactions',
-            'consultations',
-            'prescriptions',
         ] as $table) {
             $counts[$table] = DB::table($table)
                 ->whereNull('company_id')

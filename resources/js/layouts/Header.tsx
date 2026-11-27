@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { router } from '@inertiajs/react'
-import { Moon, Sun, Search, Bell, Menu, Plus, ShoppingCart, Stethoscope, Package, Receipt } from 'lucide-react'
+import { Moon, Sun, Search, Bell, Menu, Plus, ShoppingCart, Package, Receipt } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import CompanySwitcher from '@/components/CompanySwitcher'
 import UserMenu from '@/features/navigation/UserMenu'
@@ -15,19 +15,17 @@ interface HeaderProps {
 
 const quickActions = [
   { label: 'New Sale', href: '/sales/pos', icon: ShoppingCart, color: 'text-blue-600' },
-  { label: 'New Patient', href: '/clinic', icon: Stethoscope, color: 'text-purple-600' },
   { label: 'Add Product', href: '/inventory/add', icon: Package, color: 'text-emerald-600' },
   { label: 'Sales List', href: '/sales', icon: Receipt, color: 'text-amber-600' },
 ]
 
 export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderProps) {
   const [actionsOpen, setActionsOpen] = useState(false)
-  const { user, can, canModule, canManageCatalog } = useAuth()
+  const { user, can, canManageCatalog } = useAuth()
 
   const visibleQuickActions = quickActions.filter((action) => {
     if (action.href === '/sales/pos') return can('sales', 'create')
     if (action.href === '/inventory/add') return canManageCatalog
-    if (action.href === '/clinic') return canModule('clinic')
     if (action.href === '/sales') return can('sales', 'view')
     return true
   })

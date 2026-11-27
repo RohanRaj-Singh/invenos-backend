@@ -177,10 +177,8 @@ export function getBaseUnitOptions(): { label: string; options: { value: string;
  */
 export function getDefaultUnitForCategory(category: string): string {
   const cat = category.toLowerCase()
-  if (cat.includes('medicine')) return 'capsule'
   if (cat.includes('grocery')) return 'kg'
   if (cat.includes('cosmetic') || cat.includes('skincare')) return 'piece'
   if (cat.includes('mobile') || cat.includes('electronic')) return 'piece'
-  if (cat.includes('clinic')) return 'piece'
   return 'piece'
 }

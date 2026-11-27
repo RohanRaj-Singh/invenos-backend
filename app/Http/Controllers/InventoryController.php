@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domains\Authorization\SensitiveData;
 use App\Domains\Inventory\Services\InventoryService;
 use App\Domains\Company\CompanyContext;
 use App\Domains\Products\Services\ProductService;
@@ -53,7 +54,7 @@ class InventoryController extends Controller
         );
 
         return Inertia::render('inventory/ProductList', [
-            'products' => $products->items(),
+            'products' => app(SensitiveData::class)->stripProducts($products->items()),
             'categories' => $this->productService->allCategories(),
             'meta' => [
                 'current_page' => $products->currentPage(),

@@ -6,8 +6,6 @@ export const posCustomers: POSCustomer[] = generatedPOSCustomers
 
 export const posCategories = [
   { id: 'all', name: 'All', icon: 'Grid3x3' },
-  { id: 'Medicine', name: 'Medicine', icon: 'Pill' },
-  { id: 'Clinic Supplies', name: 'Clinic', icon: 'Syringe' },
   { id: 'Cosmetics', name: 'Cosmetics', icon: 'Sparkles' },
   { id: 'Skincare', name: 'Skincare', icon: 'Droplets' },
   { id: 'Mobile Accessories', name: 'Accessories', icon: 'Smartphone' },

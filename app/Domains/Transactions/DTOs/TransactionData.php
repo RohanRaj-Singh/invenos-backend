@@ -17,7 +17,7 @@ class TransactionData
         /** Transaction type key: 'sale', 'purchase', 'sale-return', 'purchase-return', etc. */
         public readonly string $typeKey,
 
-        /** The contact (customer/supplier/patient) this transaction involves */
+        /** The contact (customer/supplier) this transaction involves */
         public readonly ?int $contactId = null,
         public readonly ?string $contactName = null,
 
@@ -45,7 +45,7 @@ class TransactionData
         /** Payment status: paid, partial, unpaid */
         public readonly string $paymentStatus = 'unpaid',
 
-        /** Source of the transaction (pos, clinic, manual) */
+        /** Source of the transaction (pos, manual) */
         public readonly string $source = 'manual',
 
         /** Notes / description */

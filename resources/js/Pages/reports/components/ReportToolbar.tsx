@@ -44,6 +44,12 @@ export function ReportToolbar({
     return `${shareUrl}?${params.toString()}`
   }
 
+  const withFilters = (url: string) => {
+    if (!currentFilters || Object.keys(currentFilters).length === 0) return url
+    const params = new URLSearchParams(currentFilters)
+    return `${url}${url.includes('?') ? '&' : '?'}${params.toString()}`
+  }
+
   const handleShare = async () => {
     if (!shareUrl) {
       toast.info('Share not available for this report')
@@ -123,21 +129,21 @@ export function ReportToolbar({
         {exportOpen && (
           <div className="absolute right-0 top-full mt-1 w-40 rounded-xl border border-border bg-card shadow-lg z-50 py-1">
             {csvExportUrl && (
-              <a href={csvExportUrl}
+              <a href={withFilters(csvExportUrl)}
                 className="flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:bg-muted transition-colors">
                 <FileSpreadsheet className="size-3.5 text-emerald-600" />
                 CSV
               </a>
             )}
             {excelExportUrl && (
-              <a href={excelExportUrl}
+              <a href={withFilters(excelExportUrl)}
                 className="flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:bg-muted transition-colors">
                 <FileSpreadsheet className="size-3.5 text-blue-600" />
                 Excel
               </a>
             )}
             {pdfExportUrl && (
-              <a href={pdfExportUrl} target="_blank" rel="noopener"
+              <a href={withFilters(pdfExportUrl)} target="_blank" rel="noopener"
                 className="flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:bg-muted transition-colors">
                 <FileText className="size-3.5 text-red-500" />
                 PDF

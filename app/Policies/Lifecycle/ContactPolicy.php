@@ -8,6 +8,7 @@ use App\Contracts\Lifecycle\PermanentDeletable;
 use App\Models\ReturnModel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
+use Illuminate\Support\Facades\DB;
 
 class ContactPolicy implements Archivable, Deletable, PermanentDeletable
 {
@@ -26,11 +27,13 @@ class ContactPolicy implements Archivable, Deletable, PermanentDeletable
         throw_if($record->purchases()->exists(),
             'Cannot delete a contact with existing Purchases. Delete the Purchases first.');
 
-        throw_if($record->consultations()->exists(),
-            'Cannot delete a contact with existing Visits. Delete the Visits first.');
+        // Clinic tables remain dormant in the standard edition. Keep them
+        // referenced here so deleting a contact cannot cascade-delete history.
+        throw_if(DB::table('consultations')->where('patient_id', $record->id)->exists(),
+            'Cannot delete a contact with existing clinic history.');
 
-        throw_if($record->prescriptions()->exists(),
-            'Cannot delete a contact with existing Prescriptions.');
+        throw_if(DB::table('prescriptions')->where('patient_id', $record->id)->exists(),
+            'Cannot delete a contact with existing clinic history.');
 
         throw_if($record->financialTransactions()->exists(),
             'Cannot delete a contact with financial transactions.');

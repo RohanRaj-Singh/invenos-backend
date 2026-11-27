@@ -19,7 +19,6 @@ class ArchitectureTest extends TestCase
             'app/Domains/Settings/Services/SettingService.php',
             'app/Domains/Users/Services/UserService.php',
             'app/Domains/Payments/Services/PaymentService.php',
-            'app/Domains/Clinic/Services/ClinicService.php',
         ];
         foreach ($paths as $path) {
             $this->assertFileExists(base_path($path), "Missing: $path");
@@ -29,7 +28,7 @@ class ArchitectureTest extends TestCase
     public function test_domain_directories_have_subdirectories(): void
     {
         $domains = ['Inventory', 'Sales', 'Purchasing', 'Contacts', 'Payments',
-                     'Expenses', 'Reports', 'Settings', 'Users', 'Clinic'];
+                     'Expenses', 'Reports', 'Settings', 'Users'];
         $required = ['Services', 'DTOs', 'Actions', 'Policies', 'Enums', 'ValueObjects'];
         foreach ($domains as $domain) {
             foreach ($required as $sub) {

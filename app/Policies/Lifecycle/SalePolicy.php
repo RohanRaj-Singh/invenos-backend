@@ -15,6 +15,7 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
     public function __construct(
         private readonly InventoryService $inventoryService,
         private readonly \App\Domains\Ledger\CashLedgerService $ledger,
+        private readonly \App\Domains\Commission\Services\CommissionService $commissions,
     ) {}
 
     // ─── Delete ────────────────────────────────────────────────
@@ -87,6 +88,12 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
         FinancialTransaction::where('linked_sale_id', $record->id)
             ->where('type', 'invoice')
             ->delete();
+
+        $this->commissions->syncSaleCommission(
+            $record,
+            'sale-cancelled:' . $record->id . ':' . now()->timestamp,
+            true,
+        );
     }
 
     // ─── Restore ───────────────────────────────────────────────
@@ -137,10 +144,18 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
                 'created_by' => $user->name ?? 'System',
             ]);
         }
+
+        $this->commissions->syncSaleCommission(
+            $record,
+            'sale-restored:' . $record->id . ':' . now()->timestamp,
+        );
     }
 
     public function canPermanentDelete(Model $record): void
     {
-        // Admin-only gate already applied in controller
+        throw_if(
+            \App\Models\CommissionEntry::where('sale_id', $record->id)->exists(),
+            'Cannot permanently delete: commission history references this sale.',
+        );
     }
 }

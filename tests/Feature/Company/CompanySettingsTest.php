@@ -11,6 +11,98 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 class CompanySettingsTest extends CompanyTestCase
 {
+    public function test_company_settings_category_pages_render(): void
+    {
+        $organization = $this->organization('ORG-A');
+        $company = $this->company($organization, 'LHR');
+        $admin = $this->user('salesman');
+        $this->member($admin, $company, CompanyRole::Admin);
+
+        foreach (['general', 'sales', 'purchases', 'inventory'] as $category) {
+            $this->actingInCompany($admin, $company)
+                ->get("/company/settings/{$category}")
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('Company/Settings/Category')
+                    ->where('category', $category));
+        }
+    }
+
+    public function test_commission_settings_category_requires_commission_permission(): void
+    {
+        $organization = $this->organization('ORG-A');
+        $company = $this->company($organization, 'LHR');
+        $admin = $this->user('salesman');
+        $this->member($admin, $company, CompanyRole::Admin);
+
+        $this->actingInCompany($admin, $company)
+            ->get('/company/settings/commissions')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Company/Settings/Commissions'));
+
+        $salesman = $this->user('salesman');
+        $this->member($salesman, $company, CompanyRole::Salesman);
+
+        $this->actingInCompany($salesman, $company)
+            ->get('/company/settings/commissions')
+            ->assertForbidden();
+    }
+
+    public function test_employees_settings_category_redirects_to_employee_management(): void
+    {
+        $organization = $this->organization('ORG-A');
+        $company = $this->company($organization, 'LHR');
+        $admin = $this->user('salesman');
+        $this->member($admin, $company, CompanyRole::Admin);
+
+        $this->actingInCompany($admin, $company)
+            ->get('/company/settings/employees')
+            ->assertRedirect(route('company.employees.index'));
+    }
+
+    public function test_legacy_commission_settings_page_redirects_to_the_settings_category(): void
+    {
+        $organization = $this->organization('ORG-A');
+        $company = $this->company($organization, 'LHR');
+        $admin = $this->user('salesman');
+        $this->member($admin, $company, CompanyRole::Admin);
+
+        $this->actingInCompany($admin, $company)
+            ->get('/company/commission-settings')
+            ->assertRedirect(route('company.settings.commissions'));
+    }
+
+    public function test_previously_dropped_settings_fields_now_persist(): void
+    {
+        $organization = $this->organization('ORG-A');
+        $company = $this->company($organization, 'LHR');
+        $admin = $this->user('salesman');
+        $this->member($admin, $company, CompanyRole::Admin);
+
+        $this->actingInCompany($admin, $company)
+            ->put('/company/settings', [
+                'business' => [
+                    'website' => 'https://example.com',
+                    'description' => 'Neighbourhood shop',
+                    'date_format' => 'DD/MM/YYYY',
+                    'time_format' => '24h',
+                ],
+                'receipt' => [
+                    'show_phone' => false,
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $settings = app(CompanySettingService::class)->get($company);
+
+        $this->assertSame('https://example.com', $settings['business']['website']);
+        $this->assertSame('Neighbourhood shop', $settings['business']['description']);
+        $this->assertSame('DD/MM/YYYY', $settings['business']['date_format']);
+        $this->assertSame('24h', $settings['business']['time_format']);
+        $this->assertFalse($settings['receipt']['show_phone']);
+    }
+
     public function test_company_admin_can_open_company_settings(): void
     {
         $user = $this->user('salesman');
@@ -217,21 +309,21 @@ class CompanySettingsTest extends CompanyTestCase
                 ->where('settings.business.business_name', 'Print Shop'));
     }
 
-    public function test_manager_and_cashier_cannot_open_company_settings(): void
+    public function test_salesman_cannot_open_company_settings_but_manager_maps_to_admin(): void
     {
         $organization = $this->organization('ORG-A');
         $company = $this->company($organization, 'LHR');
 
+        // Manager now maps to the Admin profile and may open company settings.
         $manager = $this->user('salesman');
         $this->member($manager, $company, CompanyRole::Manager);
-
         $this->actingInCompany($manager, $company)
             ->get('/company/settings')
-            ->assertForbidden();
+            ->assertOk();
 
+        // Cashier maps to the Salesman profile and may not.
         $cashier = $this->user('salesman');
         $this->member($cashier, $company, CompanyRole::Cashier);
-
         $this->actingInCompany($cashier, $company)
             ->get('/company/settings')
             ->assertForbidden();

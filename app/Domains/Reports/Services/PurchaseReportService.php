@@ -28,6 +28,7 @@ class PurchaseReportService
 
         $allBills = PurchaseBill::whereBetween('date', [$filters->dateFrom ?? '2000-01-01', $filters->dateTo ?? now()->format('Y-m-d')])
             ->when($filters->contactId, fn($q) => $q->where('supplier_id', $filters->contactId))
+            ->when($filters->status, fn($q) => $q->where('payment_status', $filters->status))
             ->get();
 
         return [

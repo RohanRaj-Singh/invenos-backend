@@ -3,6 +3,8 @@ import { usePage } from '@inertiajs/react'
 import { ShoppingBag } from 'lucide-react'
 import { ReportLayout } from './components/ReportLayout'
 import { ReportToolbar } from './components/ReportToolbar'
+import { DateRangeFilter } from '@/features/reporting/components/DateRangeFilter'
+import { useReportDateRange } from '@/features/reporting/hooks/useReportDateRange'
 import { SummaryCards } from './components/SummaryCards'
 import { ReportTable, type ColumnDef } from './components/ReportTable'
 import { StatusBadge } from './components/StatusBadge'
@@ -24,6 +26,8 @@ export default function PurchaseReportPage() {
   const report = (props as any).report || { bills: [], meta: null, summary: {} }
   const bills: BillRow[] = report.bills || []
   const summary = report.summary || {}
+  const filters = (props as any).filters || {}
+  const range = useReportDateRange('/reports/purchases', filters, { only: ['report', 'filters'] })
 
   const cards = useMemo(() => [
     { label: 'Total Purchases', value: String(summary.total_purchases || 0) },
@@ -52,9 +56,26 @@ export default function PurchaseReportPage() {
         csvExportUrl="/reports/purchases/export/csv"
         shareUrl="/reports/share/purchases"
         reportTitle="Purchase Report"
+        currentFilters={{
+          preset: (filters as any).preset || 'thisMonth',
+          date_from: filters.date_from || '',
+          date_to: filters.date_to || '',
+        }}
         onPrint={() => window.print()}
       />}
+      pending={range.pending}
     >
+      <DateRangeFilter
+        preset={range.preset}
+        from={range.from}
+        to={range.to}
+        onPreset={(p) => range.apply(p)}
+        onFromChange={range.setFrom}
+        onToChange={range.setTo}
+        onApplyCustom={() => range.apply('custom', range.from, range.to)}
+        pending={range.pending}
+      />
+
       <SummaryCards cards={cards} />
       <ReportTable
         columns={columns}

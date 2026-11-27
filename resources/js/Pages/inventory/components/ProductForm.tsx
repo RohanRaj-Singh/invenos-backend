@@ -29,7 +29,7 @@ interface ProductFormProps {
 
 const CATEGORY_PREFIX_MAP: Record<string, string> = {
   Medicine: 'MED', Groceries: 'GRO', Cosmetics: 'COS', Skincare: 'SKN',
-  'Mobile Accessories': 'MOB', Electronics: 'ELE', 'Clinic Supplies': 'SUP',
+  'Mobile Accessories': 'MOB', Electronics: 'ELE',
 }
 
 function getCategoryPrefix(category: string): string {

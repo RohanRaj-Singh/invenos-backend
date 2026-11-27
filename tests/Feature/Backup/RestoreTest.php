@@ -31,14 +31,14 @@ class RestoreTest extends TestCase
             'backup.mysql_binary' => '',
             'backup.work_dir' => storage_path('framework/testing/restore-work'),
             'backup.file_sources' => [
-                'prescriptions' => $this->sourceDir.'/prescriptions',
+                'uploads' => $this->sourceDir.'/uploads',
                 'logos' => $this->sourceDir.'/logos',
             ],
         ]);
 
         File::deleteDirectory($this->sourceDir);
-        File::ensureDirectoryExists($this->sourceDir.'/prescriptions');
-        File::put($this->sourceDir.'/prescriptions/visit.jpg', 'visit-bytes');
+        File::ensureDirectoryExists($this->sourceDir.'/uploads');
+        File::put($this->sourceDir.'/uploads/visit.jpg', 'visit-bytes');
         File::deleteDirectory(storage_path('framework/testing/restore-work'));
     }
 
@@ -49,7 +49,7 @@ class RestoreTest extends TestCase
         $backup = app(BackupService::class)->create(null, $this->admin()->id);
 
         Product::where('sku', 'RESTORE-1')->delete();
-        File::delete($this->sourceDir.'/prescriptions/visit.jpg');
+        File::delete($this->sourceDir.'/uploads/visit.jpg');
         DB::table('sessions')->insert([
             'id' => 'restore-test-session',
             'user_id' => null,
@@ -60,7 +60,7 @@ class RestoreTest extends TestCase
         ]);
 
         $this->assertNull(Product::where('sku', 'RESTORE-1')->first());
-        $this->assertFileDoesNotExist($this->sourceDir.'/prescriptions/visit.jpg');
+        $this->assertFileDoesNotExist($this->sourceDir.'/uploads/visit.jpg');
 
         $run = app(RestoreService::class)->inspectBackup($backup, null, $this->admin()->id);
         $this->assertSame('ready', $run->status);
@@ -72,7 +72,7 @@ class RestoreTest extends TestCase
         $this->assertNull($restored->deleted_at);
         $this->assertSame($product->id, $restored->id);
 
-        $this->assertFileExists($this->sourceDir.'/prescriptions/visit.jpg');
+        $this->assertFileExists($this->sourceDir.'/uploads/visit.jpg');
         $this->assertSame(0, DB::table('sessions')->count());
         $this->assertFalse(file_exists(storage_path('framework/down')));
 

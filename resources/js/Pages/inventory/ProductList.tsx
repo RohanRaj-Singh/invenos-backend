@@ -85,6 +85,7 @@ export default function ProductListPage() {
   const { props } = usePage<any>()
   const { canManageCatalog, can } = useAuth()
   const canImport = can('products', 'edit')
+  const canViewCost = can('products', 'viewCost')
   const catalogMode = (props as any).catalogMode === true
   const fetchUrl = catalogMode ? '/workspace/catalog/products' : '/inventory'
   const addUrl = catalogMode ? '/workspace/catalog/products/create' : '/inventory/add'
@@ -186,10 +187,10 @@ export default function ProductListPage() {
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">{catalogMode ? 'Product Templates' : 'Products'}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {archived === 'archived'
-              ? `${count} retired template${count === 1 ? '' : 's'}${catalogMode ? '' : ` · Stock value: ${formatCurrency(totalStockValue)}`}`
+              ? `${count} retired template${count === 1 ? '' : 's'}${catalogMode || !canViewCost ? '' : ` · Stock value: ${formatCurrency(totalStockValue)}`}`
               : catalogMode
                 ? `${count} template${count === 1 ? '' : 's'}`
-                : `${count} products · Active stock value: ${formatCurrency(totalStockValue)}`}
+                : `${count} products${canViewCost ? ` · Active stock value: ${formatCurrency(totalStockValue)}` : ''}`}
           </p>
           {archived === 'archived' && (
             <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
@@ -229,7 +230,9 @@ export default function ProductListPage() {
                 variant="outline"
                 size="sm"
                 onClick={() => exportProducts()}
+                disabled={!canViewCost}
                 className="gap-1.5 h-9"
+                title={canViewCost ? undefined : 'Cost visibility is required to export products'}
               >
                 <Download className="size-3.5" />
                 <span className="hidden sm:inline">Export</span>

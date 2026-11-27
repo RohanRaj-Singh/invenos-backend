@@ -383,8 +383,7 @@ export default function WorkspaceHubPage() {
                             System
                         </h2>
                         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            <HubLink icon={<Building2 className="size-4" />} label="Businesses" description="Provision businesses" href="/platform/organizations" />
-                            <HubLink icon={<Activity className="size-4" />} label="System health" description="Runtime status" href="/utilities/system-health" />
+                            <HubLink icon={<ShieldCheck className="size-4" />} label="System" description="Administration and maintenance" href="/settings" />
                         </div>
                     </section>
                 )}

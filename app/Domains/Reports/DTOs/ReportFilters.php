@@ -21,6 +21,10 @@ class ReportFilters
         public readonly ?int $page = null,
         public readonly string $sortBy = 'date',
         public readonly string $sortDir = 'desc',
+        public readonly ?int $salesmanId = null,
+        public readonly ?int $cashierId = null,
+        public readonly ?string $createdBy = null,
+        public readonly ?int $userId = null,
     ) {}
 
     public static function fromRequest(Request $request): self
@@ -45,6 +49,10 @@ class ReportFilters
             page: $request->integer('page', 0) ?: null,
             sortBy: $request->get('sort_by', 'date'),
             sortDir: $request->get('sort_dir', 'desc'),
+            salesmanId: $request->integer('salesman_id', 0) ?: null,
+            cashierId: $request->integer('cashier_id', 0) ?: null,
+            createdBy: $request->filled('created_by') ? (string) $request->get('created_by') : null,
+            userId: $request->integer('user_id', 0) ?: null,
         );
     }
 
@@ -64,6 +72,10 @@ class ReportFilters
             'page' => $this->page,
             'sort_by' => $this->sortBy,
             'sort_dir' => $this->sortDir,
+            'salesman_id' => $this->salesmanId,
+            'cashier_id' => $this->cashierId,
+            'created_by' => $this->createdBy,
+            'user_id' => $this->userId,
         ];
     }
 }
