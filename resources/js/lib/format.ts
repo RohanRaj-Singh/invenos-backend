@@ -1,18 +1,22 @@
-import { getSettings } from '@/data/settings'
+let currency = 'PKR'
+let currencySymbol = 'Rs.'
+
+export function configureFormatting(settings?: { business?: { currency?: string; currency_symbol?: string } } | null): void {
+  currency = settings?.business?.currency || 'PKR'
+  currencySymbol = settings?.business?.currency_symbol || 'Rs.'
+}
 
 export function formatCurrency(amount: number): string {
-  const settings = getSettings()
   return new Intl.NumberFormat('en-PK', {
     style: 'currency',
-    currency: settings.business.currency || 'PKR',
+    currency,
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount)
 }
 
 export function formatCurrencyShort(amount: number): string {
-  const settings = getSettings()
-  return `${settings.business.currencySymbol || 'Rs.'} ${amount.toLocaleString()}`
+  return `${currencySymbol} ${amount.toLocaleString()}`
 }
 
 /**

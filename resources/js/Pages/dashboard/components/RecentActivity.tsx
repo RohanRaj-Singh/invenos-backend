@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatCurrency } from '@/data/dashboard'
+import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const activityConfig: Record<

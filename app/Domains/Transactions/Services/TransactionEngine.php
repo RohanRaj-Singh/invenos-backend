@@ -10,19 +10,12 @@ use App\Models\FinancialTransaction;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Universal transaction engine.
+ * @deprecated Retired. SaleService, PurchaseService and ReturnService are the
+ * canonical transaction paths (ADR-002). This engine is incomplete and must not
+ * be used by new features or extensions.
  *
- * Every business transaction (Sale, Purchase, Return, Adjustment, Transfer,
- * Manufacturing) passes through this single engine. Each type implements
- * the TransactionType interface to declare its effects.
- *
- * The engine:
- *  1. Validates the transaction data against the type's rules
- *  2. Acquires row-level locks on affected records
- *  3. Applies inventory movements via InventoryService
- *  4. Records financial transactions
- *  5. Updates contact balances
- *  6. Returns all created records
+ * The guard below makes accidental use fail loudly rather than silently
+ * bypassing ledger idempotency and party balances.
  */
 class TransactionEngine
 {
@@ -117,6 +110,13 @@ class TransactionEngine
      * Returns an array of created records.
      */
     public function process(TransactionData $data): array
+    {
+        throw new \LogicException(
+            'TransactionEngine is retired. Use SaleService, PurchaseService or ReturnService.'
+        );
+    }
+
+    private function retiredProcess(TransactionData $data): array
     {
         $type = $this->getType($data->typeKey);
 

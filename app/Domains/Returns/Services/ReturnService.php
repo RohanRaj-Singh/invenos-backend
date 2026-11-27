@@ -289,6 +289,11 @@ class ReturnService
             $return->effects_applied_at = now();
             $return->save();
 
+            DB::afterCommit(fn () => event(new \App\Events\ReturnCompleted(
+                (int) $return->id,
+                (int) $return->company_id,
+            )));
+
             return $return->fresh()->load('items', 'contact', 'reason', 'reference');
         });
     }

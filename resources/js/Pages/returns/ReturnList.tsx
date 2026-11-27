@@ -62,7 +62,7 @@ export default function ReturnListPage() {
         <div className="grid gap-3">
           {filtered.map((ret) => (
             <Card key={ret.id} size="sm" className="cursor-pointer hover:bg-muted/20 transition-colors"
-              onClick={() => router.visit(`/returns/${source}/${ret.id}`)}>
+              onClick={() => router.visit(`/returns/${ret.id}`)}>
               <CardContent className="p-4 flex items-center justify-between gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">

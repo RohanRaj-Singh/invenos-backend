@@ -158,34 +158,14 @@ class PurchaseService
                     'discount_pct' => $itemData->discountPct,
                 ]);
 
-                $product->last_purchase_cost = $itemData->unitCost;
-                if ($product->default_purchase_cost === null) {
-                    $product->default_purchase_cost = $itemData->unitCost;
-                }
-
-                // Weighted average over costed quantity only.
-                if ($costPerBase !== null) {
-                    $qtyOnHand = (float) $product->stock_quantity;
-                    $uncosted = (float) ($product->uncosted_qty ?? 0);
-                    $oldAvg = $product->average_cost ?? $product->opening_cost;
-                    $inQty = (float) $baseQuantity;
-
-                    if ($oldAvg === null) {
-                        // Existing stock has no reliable cost: keep it uncosted
-                        // rather than pretending it was bought at this price.
-                        if ($qtyOnHand > 0) {
-                            $product->uncosted_qty = $uncosted + $qtyOnHand;
-                        }
-                        $product->average_cost = $costPerBase;
-                    } else {
-                        $costedQty = max(0, $qtyOnHand - $uncosted);
-                        $product->average_cost = ($costedQty + $inQty) > 0
-                            ? (($costedQty * $oldAvg) + ($inQty * $costPerBase)) / ($costedQty + $inQty)
-                            : $costPerBase;
-                    }
-                }
-
-                $product->save();
+                // Inventory owns stock-cost state. Purchasing supplies the
+                // receipt values; it does not update product cost fields.
+                app(\App\Domains\Inventory\Services\InventoryService::class)->applyPurchaseCost(
+                    product: $product,
+                    costPerBase: $costPerBase,
+                    baseQuantity: (float) $baseQuantity,
+                    unitCost: (float) $itemData->unitCost,
+                );
 
                 $this->inventoryService->recordPurchase(
                     productId: $product->id,
@@ -245,6 +225,11 @@ class PurchaseService
                     'created_by' => $data->createdBy,
                 ]);
             }
+
+            DB::afterCommit(fn () => event(new \App\Events\PurchaseReceived(
+                (int) $bill->id,
+                (int) app(\App\Domains\Company\CompanyContext::class)->requireCompany()->id,
+            )));
 
             return $bill->load('items', 'supplier');
         });

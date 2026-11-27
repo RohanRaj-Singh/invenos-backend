@@ -39,7 +39,16 @@ class ReportController extends Controller
         $type = request('party_type') === 'supplier' ? 'supplier' : 'customer';
 
         $report = null;
-        if ($filters->contactId && ($party = \App\Models\Contact::find($filters->contactId))) {
+        $party = $filters->contactId ? \App\Models\Contact::find($filters->contactId) : null;
+
+        if (! $party && request('party_name')) {
+            $party = \App\Models\Contact::query()
+                ->where('name', request('party_name'))
+                ->whereJsonContains('roles', $type)
+                ->first();
+        }
+
+        if ($party) {
             $report = $this->partyLedger->statement(
                 $party,
                 $filters->dateFrom,

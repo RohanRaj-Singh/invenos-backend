@@ -2,6 +2,7 @@
 
 namespace App\Domains\Ledger;
 
+use App\Domains\Contracts\LedgerOperations;
 use App\Models\FinancialTransaction;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
  *  - Every cash event is written once, guarded by a unique `event_key`.
  *  - Corrections are compensating rows (`reversal_of_id`), never deletes.
  */
-class CashLedgerService
+class CashLedgerService implements LedgerOperations
 {
     /** Types that represent money actually moving. */
     public const CASH_TYPES = ['collection', 'payout', 'refund', 'adjustment'];

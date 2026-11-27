@@ -88,6 +88,9 @@ class HandleInertiaRequests extends Middleware
                 ->all(),
             'permissions' => $companyContext->permissions(),
             'capabilities' => $companyContext->canonicalPermissions(),
+            'companyCapabilities' => $company
+                ? app(\App\Domains\Company\Services\CompanyCapabilityService::class)->enabled($company)
+                : [],
             'catalogManage' => $user
                 ? app(AuthorizationService::class)->catalogAllows($user)
                 : false,

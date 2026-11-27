@@ -8,7 +8,7 @@ const INFO = [
   { label: 'Version', value: '1.0.0 (MVP)' },
   { label: 'Build Number', value: '20260723.1' },
   { label: 'Environment', value: 'Development' },
-  { label: 'Data Source', value: 'In-Memory (Mock)' },
+  { label: 'Data Source', value: 'Laravel backend + MySQL' },
   { label: 'License', value: 'MIT (placeholder)' },
 ]
 
@@ -17,17 +17,17 @@ const TECH = [
   { label: 'Build Tool', value: 'Vite 6', icon: Package },
   { label: 'Styling', value: 'Tailwind CSS v4', icon: Globe },
   { label: 'UI Framework', value: 'shadcn/ui', icon: Server },
-  { label: 'State', value: 'React Hooks + Event Bus', icon: Database },
-  { label: 'Routing', value: 'React Router v7', icon: Globe },
-  { label: 'Data', value: 'Deterministic Seed Generator', icon: Database },
+  { label: 'State', value: 'React Hooks + Inertia props', icon: Database },
+  { label: 'Routing', value: 'Laravel + Inertia', icon: Globe },
+  { label: 'Data', value: 'Domain services + MySQL', icon: Database },
 ]
 
 const STATUS = [
   { label: 'Application', status: 'Operational', color: 'text-emerald-500' },
   { label: 'Dashboard', status: 'Live', color: 'text-emerald-500' },
-  { label: 'Database', status: 'Mock (In-Memory)', color: 'text-amber-500' },
-  { label: 'API Server', status: 'Not Connected', color: 'text-slate-400' },
-  { label: 'Authentication', status: 'Single User', color: 'text-cyan-500' },
+  { label: 'Database', status: 'Connected', color: 'text-emerald-500' },
+  { label: 'API Server', status: 'Laravel', color: 'text-emerald-500' },
+  { label: 'Authentication', status: 'Multi-user', color: 'text-cyan-500' },
 ]
 
 export default function AboutSystemPage() {

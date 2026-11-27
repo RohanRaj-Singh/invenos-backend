@@ -1,4 +1,4 @@
-import { formatCurrency } from '@/data/dashboard'
+import { formatCurrency } from '@/lib/format'
 import type { ColumnDef } from './ReportTable'
 
 /** Debit column — green, right-aligned, shows amount or "—" */

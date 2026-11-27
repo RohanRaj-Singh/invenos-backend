@@ -3,11 +3,8 @@ import { useState } from 'react'
 import { ArrowLeft, Wallet, Printer, Pencil, Trash2, DollarSign, Calendar, User, FileText } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { getExpenseByNumber, deleteExpense } from '@/data/expenses'
-import { getExpenseCategoryById } from '@/data/expense-categories'
-import { formatCurrency } from '@/data/dashboard'
+import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { useApplication } from '@/features/transactions/TransactionContext'
 import { toast } from 'sonner'
 
 const METHOD_COLORS: Record<string, string> = {
@@ -19,13 +16,11 @@ const METHOD_COLORS: Record<string, string> = {
 }
 
 export default function ExpenseDetailPage() {
-  const { url } = usePage();
-  const id = url.split('/').pop() || '';
-  const { eventBus } = useApplication()
+  const { props } = usePage();
+  const raw = (props as any).expense
   const [showDelete, setShowDelete] = useState(false)
-  const expense = getExpenseByNumber(id || '')
 
-  if (!expense) {
+  if (!raw) {
     return (
       <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
         <div className="flex flex-col items-center justify-center py-24 text-sm text-muted-foreground">
@@ -38,13 +33,23 @@ export default function ExpenseDetailPage() {
     )
   }
 
-  const category = getExpenseCategoryById(expense.categoryId)
+  const expense = {
+    ...raw,
+    expenseNumber: raw.expense_number,
+    categoryId: raw.category_id,
+    categoryName: raw.category?.name,
+    paidTo: raw.paid_to,
+    createdBy: raw.created_by,
+    paymentMethod: raw.payment_method,
+    referenceNumber: raw.reference_number ?? '',
+    updatedAt: raw.updated_at,
+  }
+  const category = raw.category
 
   const handleDelete = () => {
-    deleteExpense(expense.id)
-    eventBus.emit('ExpenseDeleted', { type: 'ExpenseDeleted', expenseId: expense.id, timestamp: new Date().toISOString() })
-    toast.success(`Expense ${expense.expenseNumber} deleted`)
-    router.visit('/expenses')
+    router.delete(`/expenses/${raw.id}`, {
+      onSuccess: () => toast.success(`Expense ${expense.expenseNumber} deleted`),
+    })
   }
 
   return (
@@ -60,7 +65,7 @@ export default function ExpenseDetailPage() {
             <Printer className="size-3.5" />
             Print
           </button>
-          <Link href={`/expenses/${expense.expenseNumber}/edit`} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors">
+          <Link href={`/expenses/${raw.id}/edit`} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors">
             <Pencil className="size-3.5" />
             Edit
           </Link>

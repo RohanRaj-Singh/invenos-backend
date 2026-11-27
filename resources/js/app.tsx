@@ -8,6 +8,7 @@ import { Toaster } from 'sonner';
 import AppLayout from './layouts/AppLayout';
 import WorkspaceLayout from './layouts/WorkspaceLayout';
 import { AuthProvider } from '@/features/auth/AuthContext';
+import { configureFormatting } from '@/lib/format';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Invenos';
 
@@ -53,6 +54,7 @@ createInertiaApp({
             return page;
         }),
     setup({ el, App, props }) {
+        configureFormatting((props as any).initialPage?.props?.settings);
         const root = createRoot(el);
         root.render(
             <AuthProvider>

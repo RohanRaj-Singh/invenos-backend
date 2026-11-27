@@ -1,13 +1,23 @@
 import { useState, useMemo } from 'react'
-import { router } from '@inertiajs/react'
+import { router, usePage } from '@inertiajs/react'
 import { ArrowLeft, Wallet, Search, Plus, Pencil, Archive, Check, Palette } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { getExpenseCategories, addExpenseCategory, updateExpenseCategory, archiveExpenseCategory } from '@/data/expense-categories'
-import { formatCurrency } from '@/data/dashboard'
+import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const DEFAULT_COLORS = ['#ef4444', '#f59e0b', '#3b82f6', '#8b5cf6', '#06b6d4', '#ec4899', '#f97316', '#14b8a6', '#6366f1', '#a855f7', '#0ea5e9', '#e11d48', '#78716c', '#10b981', '#64748b']
+
+interface CategoryRow {
+  id: number
+  name: string
+  description: string
+  color: string
+  active: boolean
+  expenseCount: number
+  totalSpent: number
+  lastUsed: string | null
+}
 
 export default function ExpenseCategoriesPage() {
   const [search, setSearch] = useState('')
@@ -16,8 +26,17 @@ export default function ExpenseCategoriesPage() {
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [color, setColor] = useState(DEFAULT_COLORS[0])
+  const { props } = usePage()
 
-  const categories = useMemo(() => getExpenseCategories(), [])
+  const categories = useMemo<CategoryRow[]>(
+    () => ((props as any).categories || []).map((category: any) => ({
+      ...category,
+      expenseCount: category.expense_count || 0,
+      totalSpent: category.total_spent || 0,
+      lastUsed: category.last_used ?? null,
+    })),
+    [props],
+  )
 
   const filtered = useMemo(() => {
     if (!search.trim()) return categories
@@ -35,10 +54,10 @@ export default function ExpenseCategoriesPage() {
     setShowForm(true)
   }
 
-  const openEdit = (id: string) => {
-    const cat = categories.find((c) => c.id === id)
+  const openEdit = (id: string | number) => {
+    const cat = categories.find((c) => String(c.id) === String(id))
     if (!cat) return
-    setEditingId(id)
+    setEditingId(String(id))
     setName(cat.name)
     setDescription(cat.description)
     setColor(cat.color)
@@ -47,14 +66,21 @@ export default function ExpenseCategoriesPage() {
 
   const handleSave = () => {
     if (!name.trim()) return
-    if (editingId) {
-      updateExpenseCategory(editingId, { name, description, color })
-    } else {
-      const id = `exp-cat-${String(Date.now()).slice(-6)}`
-      addExpenseCategory({ id, name, description, color, icon: 'Wallet', active: true })
+    const payload = { name: name.trim(), description, color }
+    const options = {
+      preserveScroll: true,
+      onSuccess: () => { setShowForm(false); setEditingId(null) },
     }
-    setShowForm(false)
-    setEditingId(null)
+
+    if (editingId) {
+      router.put(`/expenses/categories/${editingId}`, payload, options)
+    } else {
+      router.post('/expenses/categories', payload, options)
+    }
+  }
+
+  const archive = (id: string | number) => {
+    router.delete(`/expenses/categories/${id}`, { preserveScroll: true })
   }
 
   return (
@@ -111,7 +137,7 @@ export default function ExpenseCategoriesPage() {
                     <Pencil className="size-3.5" />
                   </button>
                   {cat.active && (
-                    <button onClick={() => { archiveExpenseCategory(cat.id); window.location.reload() }} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground transition-colors" title="Archive">
+                    <button onClick={() => archive(cat.id)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground transition-colors" title="Archive">
                       <Archive className="size-3.5" />
                     </button>
                   )}

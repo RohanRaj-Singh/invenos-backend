@@ -54,6 +54,7 @@ export type PageProps<
   permissions: PermissionMap
   catalogManage: boolean
   capabilities: string[]
+  companyCapabilities: string[]
   settings?: Record<string, unknown>
   flash: FlashMessages
 }

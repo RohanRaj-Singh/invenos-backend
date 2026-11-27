@@ -1,9 +1,8 @@
 import { Banknote, ArrowDownLeft, ArrowUpRight, Receipt, RotateCcw, Pencil, FileX } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { formatCurrency } from '@/data/dashboard'
-import { LEDGER_TYPE_CONFIG } from '@/data/ledger'
-import type { LedgerViewRow } from '@/data/ledger'
+import { formatCurrency } from '@/lib/format'
+import { LEDGER_TYPE_CONFIG, type LedgerViewRow } from '@/features/ledger/presentation'
 
 const iconMap: Record<string, LucideIcon> = {
   invoice: Receipt,

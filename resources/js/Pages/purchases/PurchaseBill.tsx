@@ -9,8 +9,7 @@ import { cn } from '@/lib/utils'
 import { formatCurrency } from '@/lib/format'
 import { router, usePage } from '@inertiajs/react'
 import { calculateSellingUnitCost, calculateMargin } from '@/lib/product-adapter'
-import { getUnit } from '@/lib/units'
-import { purchaseStrategy } from '@/domain/transactions/strategies/purchase'
+import { getCustomUnitOptions, getUnit } from '@/lib/units'
 import { TransactionSearchBar } from '@/features/transactions/search/SearchBar'
 import { PaymentPanel } from '@/features/transactions/payment/PaymentPanel'
 import { ConfirmTransactionDialog } from '@/features/transactions/dialogs/ConfirmDialog'
@@ -166,7 +165,7 @@ export default function PurchaseBillPage() {
   const rawProducts = (inertiaProps as any).products || []
   // Normalize backend snake_case → prototype camelCase.
   // Archived products can't be purchased — dropped here so `.find()` lookups miss them too.
-  const mockProducts = useMemo(() => rawProducts.filter((p: any) => !p.archived_at).map((p: any) => ({
+  const products = useMemo(() => rawProducts.filter((p: any) => !p.archived_at).map((p: any) => ({
     ...p,
     id: p.id,
     name: p.name, sku: p.sku, barcode: p.barcode,
@@ -188,7 +187,7 @@ export default function PurchaseBillPage() {
       cost: p.default_purchase_cost || p.last_purchase_cost || 0,
     },
   })), [rawProducts])
-  const mockContacts = ((inertiaProps as any).suppliers || []).map((s: any) => ({
+  const suppliers = ((inertiaProps as any).suppliers || []).map((s: any) => ({
     ...s,
     currentBalance: s.current_balance ?? s.opening_balance ?? 0,
   }))
@@ -198,14 +197,14 @@ export default function PurchaseBillPage() {
   const filteredProducts = useMemo(() => {
     if (!search.trim()) return []
     const q = search.toLowerCase()
-    return mockProducts
+    return products
       .filter((p: any) =>
         (p.name || '').toLowerCase().includes(q) ||
         (p.sku || '').toLowerCase().includes(q) ||
         ((p.category?.name || p.category || '') + '').toLowerCase().includes(q)
       )
       .slice(0, 8)
-  }, [search, mockProducts])
+  }, [search, products])
 
   // ── Totals ──
   const subtotal = useMemo(() => cart.reduce((s, c) => s + (costOverrides[c.productId] ?? c.unitCost) * c.purchaseQuantity, 0), [cart, costOverrides])
@@ -215,7 +214,7 @@ export default function PurchaseBillPage() {
   const { lastCosts, getStockLabel } = useMemo(() => {
     const lc: Record<string, { cost: number; date: string } | null> = {}
     const sl: Record<string, { qty: number; lowStock: number }> = {}
-    for (const p of mockProducts) {
+    for (const p of products) {
       sl[p.id] = { qty: p.stockQuantity, lowStock: p.lowStockThreshold }
     }
     for (const item of cart) {
@@ -272,7 +271,7 @@ export default function PurchaseBillPage() {
   const handleChangeUnit = useCallback((itemId: string, unitId: string) => {
     const item = cart.find((c) => c.id === itemId)
     if (!item) return
-    const product = mockProducts.find((p: any) => p.id === item.productId)
+    const product = products.find((p: any) => p.id === item.productId)
     if (!product) return
 
     if (unitId === product.baseUnitId) {
@@ -286,7 +285,7 @@ export default function PurchaseBillPage() {
       }))
       setCostOverrides((prev) => { const r = { ...prev }; delete r[product.id]; return r })
     } else if (unitId.startsWith('__custom_')) {
-      const opts = purchaseStrategy.getCustomUnitOptions({ id: product.id, name: product.name, sku: product.sku, category: product.category, baseUnitId: product.baseUnitId, sellingUnits: [] })
+      const opts = getCustomUnitOptions(product.baseUnitId)
       const opt = opts.find((o: any) => o.id === unitId)
       if (!opt) return
       const costPerBase = product.purchaseConfig ? product.purchaseConfig.cost / product.purchaseConfig.quantity : item.unitCost / item.purchasePackQty
@@ -315,7 +314,7 @@ export default function PurchaseBillPage() {
 
   // ── Add to cart ──
   const addToCart = useCallback((product: { id: string; name: string; sku: string; category: string; baseUnitId: string; purchaseConfig?: any }) => {
-    const raw = mockProducts.find((p: any) => String(p.id) === String(product.id))
+    const raw = products.find((p: any) => String(p.id) === String(product.id))
     if (!raw) return
 
     const pc = raw.purchaseConfig || { name: 'Pack', quantity: 1, cost: 0 }
@@ -440,7 +439,7 @@ export default function PurchaseBillPage() {
 
   // ── Selling-unit yield breakdown per item ──
   const getSellingUnitBreakdown = useCallback((item: PurchaseItem) => {
-    const product = mockProducts.find((p: any) => p.id === item.productId)
+    const product = products.find((p: any) => p.id === item.productId)
     if (!product) return []
     return product.sellingUnits.map((su: any) => {
       const costPerUnit = calculateSellingUnitCost(product, su.id)
@@ -572,9 +571,9 @@ export default function PurchaseBillPage() {
                           <option value="purchase-pack">{item.purchasePackName}</option>
                           <option value={item.baseUnitId}>Per {item.baseUnitName}</option>
                           {(() => {
-                            const product = mockProducts.find((p: any) => p.id === item.productId)
+                            const product = products.find((p: any) => p.id === item.productId)
                             if (!product) return null
-                            const customOpts = purchaseStrategy.getCustomUnitOptions({ id: product.id, name: product.name, sku: product.sku, category: product.category, baseUnitId: product.baseUnitId, sellingUnits: [] })
+                            const customOpts = getCustomUnitOptions(product.baseUnitId)
                             if (customOpts.length === 0) return null
                             return (
                               <optgroup label="Custom amount">
@@ -723,8 +722,8 @@ export default function PurchaseBillPage() {
         <div className="px-4 py-3 space-y-3">
           <MobileCartList
             items={cart.map((c) => {
-              const prod = mockProducts.find((p: any) => p.id === c.productId)
-              const customOpts = prod ? purchaseStrategy.getCustomUnitOptions({ id: prod.id, name: prod.name, sku: prod.sku, category: prod.category, baseUnitId: prod.baseUnitId, sellingUnits: [] } as any) : []
+              const prod = products.find((p: any) => p.id === c.productId)
+              const customOpts = prod ? getCustomUnitOptions(prod.baseUnitId) : []
               return {
                 id: c.id,
                 productId: c.productId,

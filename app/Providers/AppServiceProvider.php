@@ -5,6 +5,10 @@ namespace App\Providers;
 use App\Domains\Authorization\AuthorizationService;
 use App\Domains\Authorization\PermissionCatalog;
 use App\Domains\Company\CompanyContext;
+use App\Domains\Contracts\InventoryOperations;
+use App\Domains\Contracts\LedgerOperations;
+use App\Domains\Inventory\Services\InventoryService;
+use App\Domains\Ledger\CashLedgerService;
 use App\Domains\Organization\OrganizationContext;
 use App\Models\PurchaseBill;
 use App\Models\Sale;
@@ -23,6 +27,8 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(CompanyContext::class, fn () => new CompanyContext);
         $this->app->scoped(OrganizationContext::class, fn () => new OrganizationContext);
+        $this->app->bind(InventoryOperations::class, InventoryService::class);
+        $this->app->bind(LedgerOperations::class, CashLedgerService::class);
     }
 
     /**

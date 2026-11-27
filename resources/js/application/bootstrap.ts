@@ -15,6 +15,10 @@ import {
 import type { ApplicationContext } from './context'
 
 export function bootstrapApplication(): ApplicationContext {
+  if (!import.meta.env.DEV) {
+    throw new Error('The mock application context is development-only. Live pages must use backend data.')
+  }
+
   // Clear company-scoped client state from previous sessions.
   clearCompanyScopedClientState()
 

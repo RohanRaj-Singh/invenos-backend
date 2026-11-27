@@ -16,10 +16,16 @@ import StatsCard from './components/StatsCard'
 import RecentActivity from './components/RecentActivity'
 import LowStockSummary from './components/LowStockSummary'
 import SalesTrendChart from './components/SalesTrendChart'
-import { formatCurrency, getGreeting } from '@/data/dashboard'
+import { formatCurrency } from '@/lib/format'
 import { useAuth } from '@/features/auth/AuthContext'
-import { getBusinessSettings } from '@/data/settings'
 import { cn } from '@/lib/utils'
+
+function getGreeting(): string {
+  const hour = new Date().getHours()
+  if (hour < 12) return 'Good Morning'
+  if (hour < 17) return 'Good Afternoon'
+  return 'Good Evening'
+}
 
 const QUICK_ACTIONS = [
   { id: 'new-sale', label: 'New Sale', desc: 'Start a POS transaction', icon: ShoppingCart, href: '/sales/pos', color: 'blue' },
@@ -66,7 +72,7 @@ export default function DashboardPage() {
   const { metrics, financial, inventory, profit } = props as any
   const canViewFinancial = (props as any).canViewFinancial === true
   const auth = useAuth()
-  const business = getBusinessSettings()
+  const businessName = (props as any).company?.name ?? 'Invenos'
   const quickActions = QUICK_ACTIONS.filter((action) => {
     if (action.href === '/inventory/add') return auth.canManageCatalog
     if (action.href === '/purchases/new') return auth.can('purchases', 'create')
@@ -105,7 +111,7 @@ export default function DashboardPage() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-lg sm:text-xl font-semibold flex items-center gap-2">
-              {getGreeting()}, {auth.user?.name || business.businessName}
+              {getGreeting()}, {auth.user?.name || businessName}
               <Sparkles className="size-4 text-amber-400" />
             </h1>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -233,7 +239,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Sales Trend */}
-        <SalesTrendChart dateRange={dateRange} />
+        <SalesTrendChart dateRange={dateRange} data={(props as any).trend ?? []} />
       </div>
     </div>
   )

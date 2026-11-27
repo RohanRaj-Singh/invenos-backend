@@ -59,6 +59,26 @@ export function getMeasurementType(id: string): MeasurementType | null {
   return unit ? unit.measurementType : null
 }
 
+export function getCustomUnitOptions(baseUnitId: string): { id: string; label: string; factor: number }[] {
+  const unit = getUnit(baseUnitId)
+  if (!unit) return []
+
+  const opts: { id: string; label: string; factor: number }[] = []
+  if (unit.measurementType === 'weight') {
+    opts.push({ id: '__custom_gram', label: 'Per Gram', factor: convert(1, 'g', baseUnitId) ?? 1 })
+    opts.push({ id: '__custom_kg', label: 'Per KG', factor: convert(1, 'kg', baseUnitId) ?? 1000 })
+  }
+  if (unit.measurementType === 'volume') {
+    opts.push({ id: '__custom_ml', label: 'Per mL', factor: convert(1, 'ml', baseUnitId) ?? 1 })
+    opts.push({ id: '__custom_liter', label: 'Per Liter', factor: convert(1, 'liter', baseUnitId) ?? 1000 })
+  }
+  if (unit.measurementType === 'length') {
+    opts.push({ id: '__custom_cm', label: 'Per cm', factor: convert(1, 'cm', baseUnitId) ?? 1 })
+    opts.push({ id: '__custom_meter', label: 'Per Meter', factor: convert(1, 'meter', baseUnitId) ?? 100 })
+  }
+  return opts
+}
+
 /**
  * Find a unit by its display name (case-insensitive).
  * Useful for backward compat when upgrading from string-based unit names.

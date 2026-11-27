@@ -2,11 +2,10 @@
 
 namespace App\Domains\Purchasing\Services;
 
+use App\Domains\Inventory\Services\InventoryService;
 use App\Domains\Purchasing\DTOs\CreatePurchaseReturnData;
-use App\Models\InventoryTransaction;
 use App\Models\Product;
 use App\Models\PurchaseBill;
-use App\Models\PurchaseBillItem;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -63,27 +62,19 @@ class PurchaseReturnService
                     'total_cost' => $itemData->refundAmount,
                 ]);
 
-                // Remove from inventory (going back to supplier)
+                // Remove from inventory (going back to supplier). Inventory owns
+                // the movement and resulting balance/status.
                 if ($itemData->restock) {
-                    $newBalance = $product->stock_quantity - $itemData->quantity;
-                    InventoryTransaction::create([
-                        'product_id' => $product->id,
-                        'type' => 'return',
-                        'quantity' => -$itemData->quantity,
-                        'unit' => $product->base_unit_id,
-                        'date' => $data->date,
-                        'reference' => $data->returnRef,
-                        'notes' => "Purchase return — {$original->invoice_ref}",
-                        'user' => $data->createdBy,
-                        'running_balance' => $newBalance,
-                    ]);
-
-                    $product->decrement('stock_quantity', $itemData->quantity);
-                    $status = 'in-stock';
-                    if ($product->stock_quantity <= 0) $status = 'out-of-stock';
-                    elseif ($product->stock_quantity <= $product->low_stock_threshold) $status = 'low-stock';
-                    $product->status = $status;
-                    $product->save();
+                    app(InventoryService::class)->recordReturn(
+                        productId: $product->id,
+                        quantity: $itemData->quantity,
+                        returnType: 'purchase',
+                        reference: $data->returnRef,
+                        notes: "Purchase return — {$original->invoice_ref}",
+                        user: $data->createdBy,
+                        referenceId: $bill->id,
+                        documentDate: $data->date,
+                    );
                 }
             }
 

@@ -112,6 +112,11 @@ class PaymentService
                 'collected_by_id' => auth()->id(),
             ]);
 
+            DB::afterCommit(fn () => event(new \App\Events\PaymentRecorded(
+                (int) $result['transaction']->id,
+                (int) $sale->company_id,
+            )));
+
             return ['transaction' => $result['transaction'], 'sale' => $sale->fresh()];
         });
     }
@@ -158,6 +163,11 @@ class PaymentService
                 'created_by' => auth()->user()?->username ?? $data->createdBy,
                 'collected_by_id' => auth()->id(),
             ]);
+
+            DB::afterCommit(fn () => event(new \App\Events\PaymentRecorded(
+                (int) $result['transaction']->id,
+                (int) $bill->company_id,
+            )));
 
             return ['transaction' => $result['transaction'], 'purchase' => $bill->fresh()];
         });

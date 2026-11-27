@@ -2,11 +2,10 @@
 
 namespace App\Domains\Sales\Services;
 
+use App\Domains\Inventory\Services\InventoryService;
 use App\Domains\Sales\DTOs\CreateSaleReturnData;
-use App\Models\InventoryTransaction;
 use App\Models\Product;
 use App\Models\Sale;
-use App\Models\SaleItem;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -66,23 +65,19 @@ class SaleReturnService
                     'restock' => $itemData->restock,
                 ]);
 
-                // Only restock if condition is resellable
+                // Only restock if condition is resellable. Inventory owns the
+                // movement and resulting balance/status.
                 if ($itemData->restock) {
-                    $newBalance = $product->stock_quantity + $itemData->quantity;
-                    InventoryTransaction::create([
-                        'product_id' => $product->id,
-                        'type' => 'return',
-                        'quantity' => $itemData->quantity,
-                        'unit' => $product->base_unit_id,
-                        'date' => $data->date,
-                        'reference' => $data->returnNumber,
-                        'notes' => "Sale return — {$original->invoice_number}",
-                        'user' => $data->createdBy,
-                        'running_balance' => $newBalance,
-                    ]);
-
-                    $product->increment('stock_quantity', $itemData->quantity);
-                    $this->recalculateStatus($product);
+                    app(InventoryService::class)->recordReturn(
+                        productId: $product->id,
+                        quantity: $itemData->quantity,
+                        returnType: 'sale',
+                        reference: $data->returnNumber,
+                        notes: "Sale return — {$original->invoice_number}",
+                        user: $data->createdBy,
+                        referenceId: $sale->id,
+                        documentDate: $data->date,
+                    );
                 }
             }
 
@@ -95,12 +90,4 @@ class SaleReturnService
         return Sale::with('items')->findOrFail($id);
     }
 
-    private function recalculateStatus(Product $product): void
-    {
-        $status = 'in-stock';
-        if ($product->stock_quantity <= 0) $status = 'out-of-stock';
-        elseif ($product->stock_quantity <= $product->low_stock_threshold) $status = 'low-stock';
-        $product->status = $status;
-        $product->save();
-    }
 }

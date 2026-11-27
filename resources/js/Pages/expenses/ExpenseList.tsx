@@ -129,7 +129,7 @@ export default function ExpenseListPage() {
                   filtered.map((exp: any) => (
                     <tr key={exp.id} className="border-b border-border hover:bg-muted/30 transition-colors">
                       <Td>
-                        <Link href={`/expenses/${exp.expense_number}`} className="text-sm font-semibold text-foreground hover:text-primary transition-colors">
+                        <Link href={`/expenses/${exp.id}`} className="text-sm font-semibold text-foreground hover:text-primary transition-colors">
                           {exp.expense_number}
                         </Link>
                       </Td>
@@ -146,10 +146,10 @@ export default function ExpenseListPage() {
                       <Td className="text-sm font-semibold text-right text-red-600 dark:text-red-400">{formatCurrency(exp.amount)}</Td>
                       <Td className="text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <button onClick={() => router.visit(`/expenses/${exp.expense_number}`)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="View">
+                          <button onClick={() => router.visit(`/expenses/${exp.id}`)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="View">
                             <ArrowRight className="size-3.5" />
                           </button>
-                          <button onClick={() => router.visit(`/expenses/${exp.expense_number}/edit`)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Edit">
+                          <button onClick={() => router.visit(`/expenses/${exp.id}/edit`)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Edit">
                             <Pencil className="size-3.5" />
                           </button>
                           <button onClick={() => setConfirmDelete(exp.id)} className="flex items-center justify-center size-7 rounded-md hover:bg-red-50 text-muted-foreground hover:text-red-600 transition-colors" title="Delete">
@@ -174,7 +174,7 @@ export default function ExpenseListPage() {
           </div>
         ) : (
           filtered.map((exp: any) => (
-            <button key={exp.id} onClick={() => router.visit(`/expenses/${exp.expense_number}`)} className="w-full text-left group">
+            <button key={exp.id} onClick={() => router.visit(`/expenses/${exp.id}`)} className="w-full text-left group">
               <Card size="sm" className="transition-all hover:shadow-sm active:scale-[0.99]">
                 <CardContent className="p-0">
                   <div className="flex items-center gap-4 px-4 py-3.5">

@@ -284,11 +284,8 @@ class SaleService
                     );
                 }
 
-                // Uncosted opening stock is consumed first and never valued.
-                if ((float) $product->uncosted_qty > 0) {
-                    $product->uncosted_qty = max(0, (float) $product->uncosted_qty - $baseQty);
-                    $product->save();
-                }
+                // Inventory owns stock-cost state, including uncosted opening stock.
+                $this->inventoryService->consumeUncosted($product, $baseQty);
 
                 $costPrice = app(\App\Domains\Inventory\Services\CostResolver::class)->unitCost($product);
                 $displayUnitName = $this->productUnitService->resolveDisplayUnit($displayUnitName);
@@ -470,6 +467,8 @@ class SaleService
                     'created_by' => $data->createdBy,
                 ]);
             }
+
+            DB::afterCommit(fn () => event(new \App\Events\SaleCompleted((int) $sale->id, (int) $company->id)));
 
             return $sale->load('items', 'customer');
         });

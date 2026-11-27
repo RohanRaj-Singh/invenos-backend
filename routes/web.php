@@ -182,7 +182,7 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         ->middleware('company.permission:settings,manage')
         ->name('company.settings.update');
 
-    Route::prefix('inventory')->middleware('company.permission:inventory,view')->group(function () {
+    Route::prefix('inventory')->middleware(['company.capability:inventory.core', 'company.permission:inventory,view'])->group(function () {
         Route::get('/', [InventoryController::class, 'index'])->name('inventory.index');
         Route::get('/catalog', [CompanyProductImportController::class, 'catalog'])->name('inventory.catalog');
         Route::post('/catalog', [CompanyProductImportController::class, 'store'])
@@ -224,23 +224,23 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/generate-sku', [ProductController::class, 'generateSku'])->middleware('company.permission:products,edit')->name('inventory.generate-sku');
     });
 
-    Route::prefix('purchases')->middleware('company.permission:purchases,view')->group(function () {
+    Route::prefix('purchases')->middleware(['company.capability:purchasing.core', 'company.permission:purchases,view'])->group(function () {
         Route::get('/', [PurchaseController::class, 'index'])->name('purchases.index');
         Route::get('/new', [PurchaseController::class, 'create'])->middleware('company.permission:purchases,create')->name('purchases.create');
         Route::post('/', [PurchaseController::class, 'store'])->middleware('company.permission:purchases,create')->name('purchases.store');
-        Route::get('/returns', [PurchaseReturnController::class, 'index'])->middleware('company.permission:returns,view')->name('purchases.returns.index');
-        Route::get('/returns/{id}', [PurchaseReturnController::class, 'show'])->middleware('company.permission:returns,view')->name('purchases.returns.show');
+        Route::get('/returns', [PurchaseReturnController::class, 'index'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('purchases.returns.index');
+        Route::get('/returns/{id}', [PurchaseReturnController::class, 'show'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('purchases.returns.show');
         Route::get('/{id}/print', [PurchaseController::class, 'printBill'])->middleware('company.permission:purchases,print')->name('purchases.print');
         Route::get('/{id}', [PurchaseController::class, 'show'])->name('purchases.show');
         Route::delete('/{id}', [PurchaseController::class, 'destroy'])->middleware('company.permission:purchases,delete')->name('purchases.destroy');
     });
 
-    Route::prefix('sales')->middleware('company.permission:sales,view')->group(function () {
+    Route::prefix('sales')->middleware(['company.capability:sales.core', 'company.permission:sales,view'])->group(function () {
         Route::get('/', [SaleController::class, 'index'])->name('sales.index');
         Route::post('/', [SaleController::class, 'store'])->middleware('company.permission:sales,create')->name('sales.store');
         Route::get('/pos', [SaleController::class, 'create'])->middleware('company.permission:sales,create')->name('sales.pos');
-        Route::get('/returns', [SaleReturnController::class, 'index'])->middleware('company.permission:returns,view')->name('sales.returns.index');
-        Route::get('/returns/{id}', [SaleReturnController::class, 'show'])->middleware('company.permission:returns,view')->name('sales.returns.show');
+        Route::get('/returns', [SaleReturnController::class, 'index'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('sales.returns.index');
+        Route::get('/returns/{id}', [SaleReturnController::class, 'show'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('sales.returns.show');
         Route::get('/{id}/print', [SaleController::class, 'printInvoice'])->middleware('company.permission:sales,printInvoice')->name('sales.print');
         Route::get('/{id}/pdf', [DocumentPdfController::class, 'invoice'])->middleware('company.permission:sales,printInvoice')->name('sales.pdf');
         Route::get('/{id}', [SaleController::class, 'show'])->name('sales.show');
@@ -248,15 +248,21 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::delete('/{id}', [SaleController::class, 'destroy'])->middleware('company.permission:sales,delete')->name('sales.destroy');
     });
 
-    Route::prefix('expenses')->middleware('company.permission:expenses,view')->group(function () {
+    Route::prefix('expenses')->middleware(['company.capability:expenses.core', 'company.permission:expenses,view'])->group(function () {
         Route::get('/', [ExpenseController::class, 'index'])->name('expenses.index');
         Route::get('/new', [ExpenseController::class, 'create'])->middleware('company.permission:expenses,create')->name('expenses.create');
         Route::post('/', [ExpenseController::class, 'store'])->middleware('company.permission:expenses,create')->name('expenses.store');
         Route::get('/categories', [ExpenseController::class, 'listCategories'])->name('expenses.categories');
+        Route::post('/categories', [ExpenseController::class, 'storeCategory'])->middleware('company.permission:expenses,create')->name('expenses.categories.store');
+        Route::put('/categories/{category}', [ExpenseController::class, 'updateCategory'])->middleware('company.permission:expenses,create')->name('expenses.categories.update');
+        Route::delete('/categories/{category}', [ExpenseController::class, 'archiveCategory'])->middleware('company.permission:expenses,create')->name('expenses.categories.archive');
+        Route::get('/{id}/edit', [ExpenseController::class, 'edit'])->middleware('company.permission:expenses,create')->name('expenses.edit');
+        Route::put('/{id}', [ExpenseController::class, 'update'])->middleware('company.permission:expenses,create')->name('expenses.update');
+        Route::delete('/{id}', [ExpenseController::class, 'destroy'])->middleware('company.permission:expenses,create')->name('expenses.destroy');
         Route::get('/{id}', [ExpenseController::class, 'show'])->name('expenses.show');
     });
 
-    Route::prefix('contacts')->middleware('company.permission:contacts,view')->group(function () {
+    Route::prefix('contacts')->middleware(['company.capability:contacts.core', 'company.permission:contacts,view'])->group(function () {
         Route::get('/', [ContactController::class, 'index'])->name('contacts.index');
         Route::get('/create', [ContactController::class, 'create'])->middleware('company.permission:contacts,create')->name('contacts.create');
         Route::get('/add', function () {
@@ -268,7 +274,7 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::delete('/{id}', [ContactController::class, 'destroy'])->middleware('company.permission:contacts,delete')->name('contacts.destroy');
     });
 
-    Route::prefix('payments')->middleware('company.permission:payments,view')->group(function () {
+    Route::prefix('payments')->middleware(['company.capability:payments.core', 'company.permission:payments,view'])->group(function () {
         Route::get('/', [PaymentController::class, 'index'])->name('payments.index');
         Route::post('/', [PaymentController::class, 'store'])->middleware('company.permission:payments,create')->name('payments.store');
         Route::post('/customer', [PaymentController::class, 'storeCustomerPayment'])->middleware('company.permission:payments,create')->name('payments.customer.store');
@@ -277,7 +283,7 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/print/receipt/{id}', [PaymentController::class, 'printPayment'])->name('payments.print');
     });
 
-    Route::prefix('returns')->group(function () {
+    Route::prefix('returns')->middleware('company.capability:returns.core')->group(function () {
         Route::get('/sale', function () {
             $sales = Sale::with('items.product', 'customer')
                 ->orderBy('created_at', 'desc')
@@ -319,7 +325,7 @@ Route::middleware(['auth', 'company.required'])->group(function () {
     });
 
     // Reports
-    Route::prefix('reports')->middleware('company.permission:reports,view')->group(function () {
+    Route::prefix('reports')->middleware(['company.capability:reports.core', 'company.permission:reports,view'])->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('reports.index');
         Route::get('/sales', [ReportController::class, 'salesRegister'])->name('reports.sales');
         Route::get('/sales/by-customer', [ReportController::class, 'salesByCustomer'])->name('reports.sales.by-customer');

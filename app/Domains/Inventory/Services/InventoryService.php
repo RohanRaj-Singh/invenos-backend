@@ -3,6 +3,7 @@
 namespace App\Domains\Inventory\Services;
 
 use App\Domains\Company\CompanyContext;
+use App\Domains\Contracts\InventoryOperations;
 use App\Domains\Settings\Services\CompanySettingService;
 use App\Models\CompanyProductStock;
 use App\Models\InventoryTransaction;
@@ -10,7 +11,7 @@ use App\Models\Product;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
-class InventoryService
+class InventoryService implements InventoryOperations
 {
     public function getOverview(): array
     {
@@ -114,6 +115,99 @@ class InventoryService
         });
 
         return $products;
+    }
+
+    /**
+     * Record opening stock for a newly created product.
+     */
+    public function recordOpeningStock(
+        int $productId,
+        float $quantity,
+        ?float $unitCost = null,
+        ?string $user = null,
+        ?string $documentDate = null,
+    ): InventoryTransaction {
+        return $this->applyMovement(
+            productId: $productId,
+            type: 'adjustment',
+            quantity: $quantity,
+            reference: 'INITIAL',
+            notes: 'Opening stock (initial)',
+            user: $user,
+            referenceType: 'product',
+            referenceId: $productId,
+            unitCost: $unitCost,
+            documentDate: $documentDate,
+        );
+    }
+
+    /**
+     * Recalculate status after a product threshold change.
+     */
+    public function recalculateStatus(Product $product): void
+    {
+        $product->status = app(CompanyStockService::class)->statusFor(
+            (float) $product->stock_quantity,
+            $product,
+        );
+        $product->save();
+    }
+
+    /**
+     * Consume uncosted opening stock before a sale is costed.
+     */
+    public function consumeUncosted(Product $product, float $quantity): void
+    {
+        if ((float) $product->uncosted_qty <= 0) {
+            return;
+        }
+
+        $product->uncosted_qty = max(0, (float) $product->uncosted_qty - $quantity);
+        $product->save();
+    }
+
+    /**
+     * Apply a purchase receipt's weighted-average cost and purchase metadata.
+     *
+     * Inventory owns stock-cost state; Purchasing supplies the receipt values.
+     */
+    public function applyPurchaseCost(
+        Product $product,
+        ?float $costPerBase,
+        float $baseQuantity,
+        float $unitCost,
+    ): void {
+        $product->last_purchase_cost = $unitCost;
+
+        if ($product->default_purchase_cost === null) {
+            $product->default_purchase_cost = $unitCost;
+        }
+
+        if ($costPerBase === null) {
+            $product->save();
+            return;
+        }
+
+        $qtyOnHand = (float) $product->stock_quantity;
+        $uncosted = (float) ($product->uncosted_qty ?? 0);
+        $oldAvg = $product->average_cost ?? $product->opening_cost;
+        $inQty = $baseQuantity;
+
+        if ($oldAvg === null) {
+            // Existing stock has no reliable cost: keep it uncosted rather than
+            // pretending it was bought at this price.
+            if ($qtyOnHand > 0) {
+                $product->uncosted_qty = $uncosted + $qtyOnHand;
+            }
+            $product->average_cost = $costPerBase;
+        } else {
+            $costedQty = max(0, $qtyOnHand - $uncosted);
+            $product->average_cost = ($costedQty + $inQty) > 0
+                ? (($costedQty * $oldAvg) + ($inQty * $costPerBase)) / ($costedQty + $inQty)
+                : $costPerBase;
+        }
+
+        $product->save();
     }
 
     /**
@@ -266,7 +360,7 @@ class InventoryService
     ): InventoryTransaction {
         // Lock the product row for concurrency safety and hydrate the active
         // company's stock values before applying the movement.
-        $product = Product::lockForUpdate()->findOrFail($productId);
+        $product = Product::withArchived()->lockForUpdate()->findOrFail($productId);
         app(CompanyStockService::class)->hydrate($product);
 
         // Determine if this is a reversal transaction (reference prefixed with REV- should always be allowed)

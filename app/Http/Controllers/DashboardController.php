@@ -39,6 +39,11 @@ class DashboardController extends Controller
         return Inertia::render('dashboard/Dashboard', [
             'metrics' => $metrics,
             'canViewFinancial' => $canViewFinancial,
+            'trend' => $this->dashboardReport->salesTrend(
+                now()->subDays(89)->format('Y-m-d'),
+                now()->format('Y-m-d'),
+                $viewerId,
+            ),
             'financial' => $canViewFinancial ? [
                 'outstanding_receivables' => round(\App\Models\Sale::where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
                 'outstanding_payables' => round(\App\Models\PurchaseBill::where('outstanding_balance', '>', 0)->sum('outstanding_balance')),

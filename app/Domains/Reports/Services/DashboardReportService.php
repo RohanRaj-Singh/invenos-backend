@@ -59,6 +59,52 @@ class DashboardReportService
     }
 
     /**
+     * Daily sales and purchase totals for the dashboard chart.
+     *
+     * A non-null user id limits sales to that user's attributed or collected
+     * sales, and hides company-wide purchase figures.
+     *
+     * @return array<int, array{date: string, sales: float, purchases: float}>
+     */
+    public function salesTrend(string $from, string $to, ?int $userId = null): array
+    {
+        $sales = Sale::query()
+            ->when($userId !== null, function ($query) use ($userId) {
+                $query->where(function ($scoped) use ($userId) {
+                    $scoped->where('salesman_id', $userId)->orWhere('cashier_id', $userId);
+                });
+            })
+            ->whereBetween('date', [$from, $to])
+            ->selectRaw('DATE(date) as day, SUM(grand_total) as total')
+            ->groupByRaw('DATE(date)')
+            ->pluck('total', 'day');
+
+        $purchases = $userId === null
+            ? PurchaseBill::query()
+                ->whereBetween('date', [$from, $to])
+                ->selectRaw('DATE(date) as day, SUM(total_amount) as total')
+                ->groupByRaw('DATE(date)')
+                ->pluck('total', 'day')
+            : collect();
+
+        $rows = [];
+        $cursor = \Illuminate\Support\Carbon::parse($from);
+        $end = \Illuminate\Support\Carbon::parse($to);
+
+        while ($cursor->lte($end)) {
+            $day = $cursor->format('Y-m-d');
+            $rows[] = [
+                'date' => $day,
+                'sales' => round((float) ($sales[$day] ?? 0), 2),
+                'purchases' => round((float) ($purchases[$day] ?? 0), 2),
+            ];
+            $cursor->addDay();
+        }
+
+        return $rows;
+    }
+
+    /**
      * Quick comparison: today vs yesterday.
      */
     public function trends(): array

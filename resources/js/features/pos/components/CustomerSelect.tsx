@@ -1,33 +1,24 @@
 import { useState } from 'react'
-import { ChevronDown, Check, User, Phone, Search, Plus, X, LogOut } from 'lucide-react'
+import { router } from '@inertiajs/react'
+import { ChevronDown, Check, User, Phone, Search, Plus, LogOut } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { posCustomers } from '@/data/pos'
 import type { POSCustomer } from '@/types'
 
 const WALK_IN: POSCustomer = { id: 'cust-0', name: 'Walk-in Customer', phone: '' }
 
 interface CustomerSelectProps {
   value: POSCustomer
+  customers: POSCustomer[]
   onChange: (c: POSCustomer) => void
 }
 
-export default function CustomerSelect({ value, onChange }: CustomerSelectProps) {
+export default function CustomerSelect({ value, customers, onChange }: CustomerSelectProps) {
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
-  const [showAdd, setShowAdd] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newPhone, setNewPhone] = useState('')
 
-  const filtered = posCustomers.filter(
+  const filtered = customers.filter(
     (c) => c.name.toLowerCase().includes(search.toLowerCase()) || c.phone.includes(search)
   )
-
-  const handleAddCustomer = () => {
-    if (!newName.trim()) return
-    const newCustomer: POSCustomer = { id: `cust-${Date.now()}`, name: newName.trim(), phone: newPhone.trim() }
-    onChange(newCustomer)
-    setNewName(''); setNewPhone(''); setShowAdd(false); setOpen(false)
-  }
 
   const isWalkIn = value.id === 'cust-0'
 
@@ -43,21 +34,7 @@ export default function CustomerSelect({ value, onChange }: CustomerSelectProps)
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <div className="absolute right-0 top-full mt-1 z-50 w-64 rounded-xl border border-border bg-popover shadow-lg overflow-hidden">
-            {showAdd ? (
-              <div className="p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-foreground">New Customer</span>
-                  <button onClick={() => setShowAdd(false)} className="flex items-center justify-center size-6 rounded-md hover:bg-muted"><X className="size-3" /></button>
-                </div>
-                <input type="text" placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded-lg bg-muted text-xs outline-none" autoFocus />
-                <input type="text" placeholder="Phone (optional)" value={newPhone} onChange={(e) => setNewPhone(e.target.value)}
-                  className="w-full h-8 px-2.5 rounded-lg bg-muted text-xs outline-none" />
-                <button onClick={handleAddCustomer} disabled={!newName.trim()}
-                  className="w-full py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50">Add & Select</button>
-              </div>
-            ) : (
-              <>
+            <>
                 {/* Walk-in shortcut */}
                 {!isWalkIn && (
                   <button onClick={() => { onChange(WALK_IN); setOpen(false) }}
@@ -98,13 +75,12 @@ export default function CustomerSelect({ value, onChange }: CustomerSelectProps)
                   {filtered.length === 0 && <div className="px-3 py-4 text-xs text-muted-foreground text-center">No customers found</div>}
                 </div>
                 <div className="border-t border-border p-1">
-                  <button onClick={() => { setShowAdd(true); setSearch('') }}
+                  <button onClick={() => router.visit('/contacts/create')}
                     className="flex items-center gap-2 w-full px-3 py-2 rounded-lg text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
                     <Plus className="size-3.5" /><span>Add new customer</span>
                   </button>
                 </div>
               </>
-            )}
           </div>
         </>
       )}

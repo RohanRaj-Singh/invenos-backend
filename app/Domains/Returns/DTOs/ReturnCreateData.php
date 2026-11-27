@@ -58,31 +58,4 @@ class ReturnCreateData
         );
     }
 
-    /**
-     * Convert to TransactionData for the TransactionEngine.
-     */
-    public function toTransactionData(string $documentNumber): \App\Domains\Transactions\DTOs\TransactionData
-    {
-        $itemData = array_map(fn ($i) => $i->toArray(), $this->items);
-
-        return new \App\Domains\Transactions\DTOs\TransactionData(
-            documentNumber: $documentNumber,
-            typeKey: 'return',
-            contactId: $this->contactId,
-            contactName: $this->contactName,
-            date: $this->returnDate,
-            items: $itemData,
-            subtotal: $this->subtotal,
-            discount: $this->discount,
-            grandTotal: $this->grandTotal,
-            amountPaid: 0,
-            paymentMethod: $this->refundMethod,
-            paymentStatus: 'paid',
-            source: 'return',
-            notes: $this->notes,
-            createdBy: $this->createdBy,
-            referenceId: $this->referenceId,
-            referenceType: $this->referenceType,
-        );
-    }
 }

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureCompanyCapability;
 use App\Http\Middleware\EnsureCompanyContext;
 use App\Http\Middleware\EnsureCompanyPermission;
 use App\Http\Middleware\EnsureOrganizationAdmin;
@@ -30,6 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'company.required' => EnsureCompanyContext::class,
+            'company.capability' => EnsureCompanyCapability::class,
             'company.permission' => EnsureCompanyPermission::class,
             'organization.required' => EnsureOrganizationContext::class,
             'organization.admin' => EnsureOrganizationAdmin::class,

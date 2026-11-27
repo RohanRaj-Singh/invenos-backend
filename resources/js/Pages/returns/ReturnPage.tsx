@@ -3,14 +3,10 @@ import { router, usePage } from '@inertiajs/react'
 import { ArrowLeft, Search, RotateCcw, CheckCircle2, Package, X, ChevronDown, ChevronUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { useTransactionRecorder } from '@/features/transactions/useTransactionRecorder'
 import { ConfirmTransactionDialog } from '@/features/transactions/dialogs/ConfirmDialog'
-import type { TransactionStrategy } from '@/domain/transactions/strategies/types'
 import type { Sale, PurchaseBill } from '@/types'
-import { toast } from 'sonner'
 
 type ReturnReason = 'defective' | 'wrong_item' | 'changed_mind' | 'expired' | 'damaged' | 'quality' | 'other'
 type ItemCondition = 'resellable' | 'damaged' | 'expired'
@@ -48,15 +44,13 @@ interface ReturnItemState {
 }
 
 interface ReturnPageProps {
-  strategy: TransactionStrategy
   backPath: string
   title: string
   isPurchase: boolean
 }
 
-export default function ReturnPage({ strategy, backPath, title, isPurchase }: ReturnPageProps) {
+export default function ReturnPage({ backPath, title, isPurchase }: ReturnPageProps) {
   const { props: inertiaProps } = usePage()
-  const { record } = useTransactionRecorder()
 
   const [searchRef, setSearchRef] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -69,8 +63,6 @@ export default function ReturnPage({ strategy, backPath, title, isPurchase }: Re
   const [returnItems, setReturnItems] = useState<ReturnItemState[]>([])
   const [refundMethod, setRefundMethod] = useState('cash')
   const [showConfirm, setShowConfirm] = useState(false)
-  const [showReceipt, setShowReceipt] = useState(false)
-  const [receiptRef, setReceiptRef] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [highlighted, setHighlighted] = useState(0)
   const [mobileOpenItems, setMobileOpenItems] = useState<Set<number>>(new Set())
@@ -183,42 +175,43 @@ export default function ReturnPage({ strategy, backPath, title, isPurchase }: Re
   const refundTotal = selectedItems.reduce((sum, r) => sum + r.originalPrice * r.returnQty, 0)
 
   const handleProcessReturn = useCallback(() => {
-    if (selectedItems.length === 0) return
+    if (selectedItems.length === 0 || !originalTx) return
 
-    const result = record({
-      strategy,
+    const tx = originalTx as any
+    const payload = {
+      reference_id: tx.id,
+      return_date: new Date().toISOString().split('T')[0],
+      contact_id: isPurchase ? tx.supplier_id : tx.customer_id,
+      contact_name: isPurchase ? tx.supplier_name : tx.customer_name,
+      reason_note: selectedItems.map((r) => r.reason).join(', '),
       items: selectedItems.map((r) => ({
-        id: `ret-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        productId: r.productId,
-        name: r.productName,
-        sellingUnitId: r.productId,
-        packagingName: r.unitName,
-        packagingQuantity: r.returnQty,
-        baseUnitQuantity: 1,
-        baseQuantity: r.returnQty,
-        unitPrice: r.originalPrice,
+        reference_item_id: Number(r.originalLineId),
+        reference_item_type: isPurchase ? 'purchase_bill_item' : 'sale_item',
+        product_id: Number(r.productId),
+        product_name: r.productName,
+        selling_unit_id: null,
+        packaging_name: r.unitName,
+        quantity: r.returnQty,
+        base_quantity: r.returnQty,
+        unit_price: r.originalPrice,
         total: r.originalPrice * r.returnQty,
-        category: '',
+        reason_id: null,
+        notes: null,
         restock: r.restock,
       })),
-      partyId: originalTx && 'supplierId' in originalTx ? (originalTx as PurchaseBill).supplierId
-        : originalTx && 'customerName' in originalTx ? null : null,
-      partyName: originalTx && 'supplierName' in originalTx ? (originalTx as PurchaseBill).supplierName
-        : originalTx && 'customerName' in originalTx ? (originalTx as Sale).customerName ?? '' : '',
-      discount: 0,
-      discountPct: 0,
-      paymentMethod: refundMethod,
-      amountPaid: String(refundTotal),
       subtotal: refundTotal,
-      grandTotal: refundTotal,
-      date: new Date().toISOString().split('T')[0],
-      createdBy: (inertiaProps as any).auth?.user?.name ?? 'System',
-    })
+      discount: 0,
+      grand_total: refundTotal,
+      refund_amount: refundTotal,
+      refund_method: refundMethod,
+      notes: null,
+    }
 
-    setReceiptRef(result.receipt.invoiceNumber)
-    setShowReceipt(true)
-    toast.success(`${title} recorded: ${result.receipt.invoiceNumber}`)
-  }, [selectedItems, strategy, originalTx, refundTotal, refundMethod, record, title])
+    router.post(isPurchase ? '/returns/purchase' : '/returns/sale', payload, {
+      preserveScroll: true,
+      onFinish: () => setShowConfirm(false),
+    })
+  }, [selectedItems, originalTx, refundTotal, refundMethod, isPurchase])
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
@@ -530,34 +523,13 @@ export default function ReturnPage({ strategy, backPath, title, isPurchase }: Re
         subtotal={refundTotal}
         grandTotal={refundTotal}
         amountPaid={String(refundTotal)}
-        partyName={isPurchase ? (originalTx as PurchaseBill)?.supplierName ?? null : (originalTx as Sale)?.customerName ?? null}
+        partyName={isPurchase ? (originalTx as any)?.supplier_name ?? null : (originalTx as any)?.customer_name ?? null}
         showParty={true}
         paymentMethod={refundMethod}
         title={isPurchase ? 'Confirm Purchase Return' : 'Confirm Sale Return'}
         actionLabel="Process Return"
         onConfirm={handleProcessReturn}
       />
-
-      {/* Receipt */}
-      <Dialog open={showReceipt} onOpenChange={(v) => { if (!v) setShowReceipt(false) }}>
-        <DialogContent className="sm:max-w-sm gap-0 p-0">
-          <DialogHeader className="p-5 pb-0">
-            <DialogTitle className="text-base">{title} Recorded</DialogTitle>
-          </DialogHeader>
-          <div className="p-5 space-y-4">
-            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-500/10 p-4 text-center">
-              <CheckCircle2 className="size-10 text-emerald-500 mx-auto mb-2" />
-              <p className="font-semibold text-foreground">{receiptRef}</p>
-              <p className="text-sm text-muted-foreground mt-1">
-                {selectedItems.length} item{selectedItems.length !== 1 ? 's' : ''} returned · {formatCurrency(refundTotal)} refund
-              </p>
-            </div>
-            <Button className="w-full gap-1" onClick={() => { setShowReceipt(false); router.visit(backPath) }}>
-              Done
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }

@@ -268,7 +268,11 @@ export default function SaleBillPage() {
       quantity: p.purchase_units[0].quantity || 1,
     } : undefined,
   }))
-  const posCustomers = (inertiaProps as any).customers || []
+  const posCustomers: POSCustomer[] = ((inertiaProps as any).customers || []).map((customer: any) => ({
+    id: String(customer.id),
+    name: customer.name,
+    phone: customer.phone || '',
+  }))
   const posSalesmen: { id: number; name: string }[] = (inertiaProps as any).salesmen || []
   const canAssignSalesman = (inertiaProps as any).canAssignSalesman === true
 
@@ -824,7 +828,7 @@ export default function SaleBillPage() {
         discount_pct: i.discountPct || 0,
         manual_price_override: priceOverrides[i.productId] !== undefined,
       })),
-      customer_id: customer.id === 'cust-0' ? null : customer.id,
+      customer_id: customer.id === 'cust-0' ? null : Number(customer.id),
       salesman_id: salesmanId ? Number(salesmanId) : null,
       discount,
       amount_paid: paid,
@@ -934,7 +938,7 @@ export default function SaleBillPage() {
             <span className="text-xs text-muted-foreground">
               Session #{sessionCount}
             </span>
-            <CustomerSelect value={customer} onChange={setCustomer} />
+            <CustomerSelect value={customer} customers={posCustomers} onChange={setCustomer} />
           </div>
         </div>
       </div>

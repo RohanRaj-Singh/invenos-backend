@@ -4,12 +4,12 @@ namespace App\Domains\Products\Services;
 
 use App\Domains\Company\Services\CompanyGuard;
 use App\Domains\Inventory\Services\CompanyStockService;
+use App\Domains\Inventory\Services\InventoryService;
 use App\Domains\Products\DTOs\CreateProductData;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductPackaging;
 use App\Models\SellingUnit;
-use App\Models\InventoryTransaction;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -54,40 +54,21 @@ class ProductService
                 app(CompanyGuard::class)->category($data->categoryId);
             }
 
-            // 1. Create the product record
-            $product = Product::create($data->toArray());
+            // 1. Create the product record with no stock. Inventory owns the
+            // opening movement and the resulting balance/status.
+            $attributes = $data->toArray();
+            $attributes['stock_quantity'] = 0;
+            $attributes['status'] = 'out-of-stock';
+            $product = Product::create($attributes);
 
-            if (app(\App\Domains\Company\Services\CompanyScope::class)->id() !== null) {
-                app(CompanyStockService::class)->hydrate($product);
-            }
-
-            // 2. Record opening stock as inventory transaction if > 0
-            if ($product->stock_quantity > 0) {
-                InventoryTransaction::create([
-                    'product_id' => $product->id,
-                    'type' => 'adjustment',
-                    'quantity' => $product->stock_quantity,
-                    'unit' => $product->base_unit_id,
-                    'date' => now()->format('Y-m-d'),
-                    'reference' => 'INITIAL',
-                    'notes' => 'Opening stock (initial)',
-                    'user' => $data->createdBy,
-                    'running_balance' => $product->stock_quantity,
-                    'reference_type' => 'product',
-                    'reference_id' => $product->id,
-                ]);
-            }
-
-            // 3. Update status based on opening stock
-            if ($product->stock_quantity <= 0) {
-                $product->status = 'out-of-stock';
-                $product->save();
-            } elseif ($product->stock_quantity <= $product->low_stock_threshold) {
-                $product->status = 'low-stock';
-                $product->save();
-            } else {
-                $product->status = 'in-stock';
-                $product->save();
+            if ($data->stockQuantity > 0) {
+                app(InventoryService::class)->recordOpeningStock(
+                    productId: $product->id,
+                    quantity: $data->stockQuantity,
+                    unitCost: $data->defaultPurchaseCost,
+                    user: $data->createdBy,
+                );
+                $product = $product->fresh();
             }
 
             // 4. Handle packaging levels (if provided)
@@ -172,18 +153,10 @@ class ProductService
                 $this->syncSellingUnits($product->id, $data['selling_units']);
             }
 
-            // Recalculate product status based on stock
+            // Inventory owns stock status. A threshold edit may change the
+            // status classification, so ask inventory to recalculate it.
             if ($recalculateStatus) {
-                if ($product->stock_quantity <= 0) {
-                    $product->status = 'out-of-stock';
-                    $product->save();
-                } elseif ($product->stock_quantity <= $product->low_stock_threshold) {
-                    $product->status = 'low-stock';
-                    $product->save();
-                } else {
-                    $product->status = 'in-stock';
-                    $product->save();
-                }
+                app(InventoryService::class)->recalculateStatus($product);
             }
 
             return $product->load('category', 'sellingUnits', 'packaging');

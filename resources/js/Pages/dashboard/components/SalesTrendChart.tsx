@@ -1,40 +1,41 @@
 import { useMemo, useState } from 'react'
 import { TrendingUp } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { allSales } from '@/data/sales'
-import { purchaseBills } from '@/data/purchases'
 import { cn } from '@/lib/utils'
 import type { DateRange } from '@/Pages/reports/components/ReportFilters'
 
-interface SalesTrendChartProps {
-  dateRange: DateRange
+interface TrendPoint {
+  date: string
+  sales: number
+  purchases: number
 }
 
-export default function SalesTrendChart({ dateRange }: SalesTrendChartProps) {
+interface SalesTrendChartProps {
+  dateRange: DateRange
+  data: TrendPoint[]
+}
+
+export default function SalesTrendChart({ dateRange, data }: SalesTrendChartProps) {
   const [mode, setMode] = useState<'sales' | 'purchases' | 'combined'>('sales')
 
   const days = useMemo(() => {
+    const byDate = new Map(data.map((point) => [point.date, point]))
     const from = new Date(dateRange.from)
     const to = new Date(dateRange.to)
     const daysArr: { label: string; sales: number; purchases: number }[] = []
     const d = new Date(from)
     while (d <= to) {
       const dateStr = d.toISOString().split('T')[0]
-      const salesTotal = allSales
-        .filter((s) => s.date === dateStr && !s.invoiceNumber.startsWith('RET-'))
-        .reduce((sum, s) => sum + s.grandTotal, 0)
-      const purchasesTotal = purchaseBills
-        .filter((b) => b.date === dateStr && !b.invoiceRef.startsWith('PRET-'))
-        .reduce((sum, b) => sum + b.totalAmount, 0)
+      const point = byDate.get(dateStr)
       daysArr.push({
         label: d.toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric' }),
-        sales: salesTotal,
-        purchases: purchasesTotal,
+        sales: point?.sales ?? 0,
+        purchases: point?.purchases ?? 0,
       })
       d.setDate(d.getDate() + 1)
     }
     return daysArr
-  }, [dateRange])
+  }, [dateRange, data])
 
   const maxVal = Math.max(...days.map((d) => (mode === 'sales' ? d.sales : mode === 'purchases' ? d.purchases : Math.max(d.sales, d.purchases))), 1)
 

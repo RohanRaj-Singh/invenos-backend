@@ -6,6 +6,7 @@ interface AuthContextType {
     user: User | null
     can: (module: string, action: string) => boolean
     canModule: (module: string) => boolean
+    hasCapability: (capability: string) => boolean
     canManageCatalog: boolean
     login: (username: string, password: string) => User | null
     loginAs: (userId: number | string) => boolean
@@ -42,10 +43,16 @@ export function useAuth(): AuthContextType {
         return !!group && Object.values(group).some(Boolean)
     }
 
+    const hasCapability = (capability: string): boolean => {
+        if (!user) return false
+        return (pageProps.companyCapabilities ?? []).includes(capability)
+    }
+
     return {
         user,
         can,
         canModule,
+        hasCapability,
         canManageCatalog: pageProps.catalogManage === true,
         login: () => null,
         loginAs: () => false,
