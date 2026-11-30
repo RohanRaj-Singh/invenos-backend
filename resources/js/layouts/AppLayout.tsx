@@ -26,12 +26,56 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
 
+  // One central keyboard-inset strategy for the whole app.
+  //
+  // On mobile the on-screen keyboard shrinks the *visual* viewport without
+  // changing the layout viewport, so 100vh/dvh never account for it. We publish
+  // the difference as --kb-inset so fixed bottom surfaces can lift themselves
+  // above the keyboard. Desktop and browsers without visualViewport report 0.
+  useEffect(() => {
+    const vv = window.visualViewport
+    const root = document.documentElement
+
+    if (!vv) {
+      root.style.setProperty('--kb-inset', '0px')
+      return
+    }
+
+    let frame = 0
+
+    const update = () => {
+      // Only the difference beyond a small threshold is a keyboard. Scroll and
+      // pinch zoom also change the visual viewport, so compare against the
+      // layout viewport's own height rather than the screen.
+      const inset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+
+      // Ignore sub-pixel noise and tiny toolbar shifts.
+      root.style.setProperty('--kb-inset', inset > 80 ? `${Math.round(inset)}px` : '0px')
+    }
+
+    const schedule = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(update)
+    }
+
+    update()
+    vv.addEventListener('resize', schedule)
+    vv.addEventListener('scroll', schedule)
+
+    return () => {
+      cancelAnimationFrame(frame)
+      vv.removeEventListener('resize', schedule)
+      vv.removeEventListener('scroll', schedule)
+      root.style.setProperty('--kb-inset', '0px')
+    }
+  }, [])
+
   return (
     <>
       <Head title={title ?? 'Invenos'} />
       <RouteProgress />
 
-      <div className="app-shell flex h-screen overflow-hidden bg-background">
+      <div className="app-shell flex overflow-hidden bg-background">
         {/* Mobile sidebar overlay */}
         {sidebarOpen && (
           <div

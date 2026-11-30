@@ -221,9 +221,11 @@ class SensitiveDataVisibilityTest extends CompanyTestCase
         $props = $this->props($this->actingInCompany($salesman, $company)->get('/')->assertOk());
 
         $this->assertFalse($props['canViewFinancial']);
-        $this->assertNull($props['financial']);
+        // The dashboard was redesigned: financial detail is withheld as a whole
+        // rather than shipped as separate `financial` / `profit` props.
         $this->assertNull($props['inventory']);
-        $this->assertNull($props['profit']);
+        $this->assertNull($props['receivables']);
+        $this->assertSame([], $props['paymentMix']);
         $this->assertSame(300.0, (float) $props['metrics']['today_sales']);
         $this->assertSame(0.0, (float) $props['metrics']['today_purchases']);
         $this->assertSame(0.0, (float) $props['metrics']['today_expenses']);

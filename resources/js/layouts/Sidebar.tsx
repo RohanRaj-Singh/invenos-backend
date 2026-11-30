@@ -104,7 +104,9 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
     <aside
       className={cn(
         mobile ? 'flex flex-col w-64' : 'hidden md:flex md:flex-col md:w-60 lg:w-64',
-        'h-screen border-r border-border bg-sidebar shrink-0',
+        // Fill the shell rather than the viewport: the parent is already sized
+        // to the visible area, and a second 100vh would overflow on mobile.
+        'h-full border-r border-border bg-sidebar shrink-0',
       )}
     >
       <div className="flex items-center gap-2.5 px-5 h-14 border-b border-border">

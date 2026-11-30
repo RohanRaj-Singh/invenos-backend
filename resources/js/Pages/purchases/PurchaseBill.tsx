@@ -718,7 +718,8 @@ export default function PurchaseBillPage() {
     </div> {/* end desktop hidden sm:block */}
 
       {/* ── Cart (mobile) ── */}
-      <div className="block sm:hidden" style={{height: 'calc(100vh - 250px)', overflowY: 'auto'}}>
+      {/* flex-1 + min-h-0 instead of calc(100vh - Npx); see SaleBill.tsx. */}
+      <div className="flex-1 min-h-0 overflow-y-auto sm:hidden">
         <div className="px-4 py-3 space-y-3">
           <MobileCartList
             items={cart.map((c) => {
@@ -752,25 +753,30 @@ export default function PurchaseBillPage() {
               if (item) handleChangeUnit(item.id, unitId)
             }}
           />
-          {cart.length > 0 && (
-            <div className="flex items-center justify-between px-1 py-3 border-t border-border">
-              <div>
-                <div className="text-xs text-muted-foreground">Total</div>
-                <div className="text-lg font-bold tabular-nums">{formatCurrency(grandTotal)}</div>
-              </div>
-              <button
-                onClick={() => {
-                  if (!supplier) { toast.error('Please select a supplier first'); return }
-                  setShowMobilePayment(true)
-                }}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold shadow-sm"
-              >
-                Proceed to Payment
-              </button>
-            </div>
-          )}
         </div>
       </div>
+
+      {/* Checkout stays outside the scrolling list; see SaleBill.tsx. */}
+      {cart.length > 0 && (
+        <div
+          className="flex items-center justify-between px-4 py-3 border-t border-border bg-background shrink-0 sm:hidden"
+          style={{ paddingBottom: 'calc(0.75rem + var(--kb-inset))' }}
+        >
+          <div>
+            <div className="text-xs text-muted-foreground">Total</div>
+            <div className="text-lg font-bold tabular-nums">{formatCurrency(grandTotal)}</div>
+          </div>
+          <button
+            onClick={() => {
+              if (!supplier) { toast.error('Please select a supplier first'); return }
+              setShowMobilePayment(true)
+            }}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold shadow-sm"
+          >
+            Proceed to Payment
+          </button>
+        </div>
+      )}
 
       {/* ── Payment Bar (desktop) ── */}
       <div className="hidden sm:block sm:shrink-0">

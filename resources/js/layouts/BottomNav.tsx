@@ -66,7 +66,7 @@ export default function BottomNav() {
 
   return (
     <>
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background border-t border-border safe-area-bottom">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background border-t border-border pb-safe">
         <div className="flex items-center justify-around h-16 px-2">
           {visibleMobileNav.map((item) => {
             const Icon = item.icon
@@ -113,7 +113,10 @@ export default function BottomNav() {
           })}
         </div>
       </nav>
-      <div className="md:hidden h-16" />
+      {/* Reserves the nav's height (plus the home-indicator inset) so page
+          content is never hidden behind the fixed bar. h-nav-safe rather than a
+          fixed h-16 because border-box would otherwise absorb the inset. */}
+      <div className="md:hidden h-nav-safe" />
     </>
   )
 }

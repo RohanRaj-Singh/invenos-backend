@@ -43,7 +43,12 @@
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
     --scrollbar-thumb: oklch(0.556 0 0 / 45%);
-    --scrollbar-thumb-hover: oklch(0.371 0 0 / 65%)}
+    --scrollbar-thumb-hover: oklch(0.371 0 0 / 65%);
+    /* Height of the on-screen keyboard, maintained by AppLayout via
+       visualViewport. 0 on desktop and whenever no keyboard is showing. */
+    --kb-inset: 0px;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px)}
   .dark {
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
@@ -136,5 +141,45 @@
   .no-scrollbar::-webkit-scrollbar,
   .scrollbar-none::-webkit-scrollbar {
     display: none;
+  }
+
+  /* ─── Mobile viewport & safe areas ─────────────────────────────── */
+
+  /* The app shell fills the *visible* viewport. 100vh is wrong on mobile
+     browsers because it includes the space behind the collapsing URL bar /
+     toolbar, which pushes content out of reach. dvh tracks the visible area;
+     the vh fallback covers older Android WebViews that don't know dvh. */
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  /* Safe-area padding. Defined here rather than via a Tailwind plugin so the
+     utilities work in any markup without extra build config. */
+  .pb-safe {
+    padding-bottom: var(--safe-bottom);
+  }
+
+  .pt-safe {
+    padding-top: var(--safe-top);
+  }
+
+  /* For a fixed surface anchored to the bottom edge, keep its content above the
+     home indicator without moving the surface itself off-screen. */
+  .safe-area-bottom {
+    padding-bottom: var(--safe-bottom);
+  }
+
+  /* Bottom padding that accounts for both the fixed nav and the safe area, for
+     scrolling page content that must not end underneath the nav. */
+  .pb-nav-safe {
+    padding-bottom: calc(4rem + var(--safe-bottom));
+  }
+
+  /* Height of the nav plus the home-indicator inset. Used by the spacer that
+     reserves room for the fixed bottom navigation: a plain h-16 would not grow
+     with the inset because border-box counts padding inside the height. */
+  .h-nav-safe {
+    height: calc(4rem + var(--safe-bottom));
   }
 }
