@@ -163,6 +163,10 @@ class PaymentIntegrityTest extends CompanyTestCase
         ]);
 
         $this->adopt($company, $product);
+        \App\Models\CompanyProductStock::query()->updateOrCreate(
+            ['company_id' => $company->id, 'product_id' => $product->id],
+            ['stock_quantity' => 10, 'uncosted_qty' => 0, 'status' => 'in-stock'],
+        );
 
         $this->actingInCompany($user, $company)->post('/sales', [
             'checkout_idempotency_key' => (string) \Illuminate\Support\Str::uuid(),

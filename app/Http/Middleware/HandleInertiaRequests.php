@@ -98,23 +98,30 @@ class HandleInertiaRequests extends Middleware
                 ? app(AuthorizationService::class)->companyDiscountLimit($user, $company)
                 : null,
             'settings' => fn () => app(SettingService::class)->get(),
+            'notifications' => fn () => app(\App\Domains\Warehouse\Services\NotificationInboxService::class)
+                ->forUser($user, $company),
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'warning' => fn () => $request->session()->get('warning'),
                 'info' => fn () => $request->session()->get('info'),
-                'invitation_url' => fn () => $request->session()->get('invitation_url'),
+                'initial_credentials' => fn () => $request->session()->get('initial_credentials'),
             ],
         ];
     }
 
     private function companyPayload(Company $company): array
     {
+        $businessTypes = app(\App\Domains\Company\Services\BusinessTypeRegistry::class);
+        $businessType = $company->business_type ?: $businessTypes->default();
+
         return [
             'id' => $company->id,
             'name' => $company->name,
             'code' => $company->code,
             'status' => $company->status,
+            'business_type' => $businessType,
+            'business_type_label' => $businessTypes->label($businessType),
             'organization' => [
                 'id' => $company->organization->id,
                 'name' => $company->organization->name,

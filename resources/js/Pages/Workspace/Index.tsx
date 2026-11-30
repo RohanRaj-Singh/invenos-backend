@@ -20,7 +20,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { clearCompanyScopedClientState } from '@/features/company/client-state'
-import type { PageProps } from '@/types'
+import type { BusinessTypeOption, PageProps } from '@/types'
 
 interface CompanyMember {
     id: number
@@ -35,7 +35,11 @@ interface ManagedCompany {
     code: string
     legal_name: string | null
     status: 'active' | 'inactive'
+    business_type: string
+    business_type_label: string
+    can_change_business_type: boolean
     is_member: boolean
+    my_role: string | null
     is_current: boolean
     members: CompanyMember[]
 }
@@ -55,9 +59,13 @@ interface RoleOption {
 
 interface HubProps {
     organization: { id: number; name: string; code: string } | null
+    accessibleOrganizations: { id: number; name: string; code: string }[]
+    canCreateOrganization: boolean
+    canSelectOrganization: boolean
     managedCompanies: ManagedCompany[]
     users: UserOption[]
     roles: RoleOption[]
+    businessTypes: BusinessTypeOption[]
     currentCompanyId: number | null
     canCreateCompany: boolean
     canManageCompanyAccess: boolean
@@ -83,14 +91,18 @@ export default function WorkspaceHubPage() {
 
     const [editing, setEditing] = useState<ManagedCompany | null>(null)
     const [showCompanyForm, setShowCompanyForm] = useState(false)
+    const [showOrganizationForm, setShowOrganizationForm] = useState(false)
     const [accessCompany, setAccessCompany] = useState<ManagedCompany | null>(null)
+
+    const organizationForm = useForm<{ name: string; code: string }>({ name: '', code: '' })
 
     const companyForm = useForm<{
         name: string
         code: string
         legal_name: string
         status: 'active' | 'inactive'
-    }>({ name: '', code: '', legal_name: '', status: 'active' })
+        business_type: string
+    }>({ name: '', code: '', legal_name: '', status: 'active', business_type: 'retail' })
 
     const memberForm = useForm<{ members: MemberSelection[] }>({ members: [] })
 
@@ -109,9 +121,26 @@ export default function WorkspaceHubPage() {
         router.post('/company/switch', { company_id: companyId })
     }
 
+    const startOrganization = () => {
+        organizationForm.setData({ name: '', code: '' })
+        organizationForm.clearErrors()
+        setShowOrganizationForm(true)
+    }
+
+    const submitOrganization = (event: React.FormEvent) => {
+        event.preventDefault()
+        organizationForm.post('/workspace/organization', {
+            preserveScroll: true,
+            onSuccess: () => {
+                setShowOrganizationForm(false)
+                organizationForm.reset()
+            },
+        })
+    }
+
     const startCreate = () => {
         setEditing(null)
-        companyForm.setData({ name: '', code: '', legal_name: '', status: 'active' })
+        companyForm.setData({ name: '', code: '', legal_name: '', status: 'active', business_type: 'retail' })
         companyForm.clearErrors()
         setShowCompanyForm(true)
     }
@@ -123,6 +152,7 @@ export default function WorkspaceHubPage() {
             code: company.code,
             legal_name: company.legal_name ?? '',
             status: company.status,
+            business_type: company.business_type,
         })
         companyForm.clearErrors()
         setShowCompanyForm(true)
@@ -200,12 +230,14 @@ export default function WorkspaceHubPage() {
                         </div>
                         <div>
                             <h1 className="text-2xl font-semibold tracking-tight">
-                                {page.organization?.name ?? 'Your business'}
+                                {page.organization?.name ?? 'Set up your business'}
                             </h1>
                             <p className="mt-1 text-sm text-muted-foreground">
-                                {companies.length === 0
-                                    ? 'No companies yet.'
-                                    : `${companies.length} ${companies.length === 1 ? 'company' : 'companies'}`}
+                                {!page.organization
+                                    ? 'Create your business, then add your first company.'
+                                    : companies.length === 0
+                                      ? 'No companies yet.'
+                                      : `${companies.length} ${companies.length === 1 ? 'company' : 'companies'}`}
                                 {currentCompany ? ` · working in ${currentCompany.name}` : ''}
                             </p>
                         </div>
@@ -219,7 +251,50 @@ export default function WorkspaceHubPage() {
                     )}
                 </div>
 
-                {companies.length === 0 ? (
+                {!page.organization ? (
+                    <Card>
+                        <CardContent className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+                            <div className="flex size-11 items-center justify-center rounded-xl bg-muted">
+                                <Building2 className="size-5 text-muted-foreground" />
+                            </div>
+
+                            {page.canCreateOrganization ? (
+                                <>
+                                    <div className="space-y-1">
+                                        <h2 className="text-sm font-semibold">Create your business</h2>
+                                        <p className="max-w-md text-sm text-muted-foreground">
+                                            An organization is your business. You will add your first company next.
+                                        </p>
+                                    </div>
+                                    <Button className="gap-2" onClick={startOrganization}>
+                                        <Plus className="size-4" />
+                                        Create business
+                                    </Button>
+                                </>
+                            ) : page.canSelectOrganization ? (
+                                <>
+                                    <div className="space-y-1">
+                                        <h2 className="text-sm font-semibold">Choose a business</h2>
+                                        <p className="max-w-md text-sm text-muted-foreground">
+                                            You have access to more than one business. Choose one to continue.
+                                        </p>
+                                    </div>
+                                    <Button className="gap-2" onClick={() => router.visit('/organization/select')}>
+                                        <ArrowRight className="size-4" />
+                                        Choose business
+                                    </Button>
+                                </>
+                            ) : (
+                                <div className="space-y-1">
+                                    <h2 className="text-sm font-semibold">No business access yet</h2>
+                                    <p className="max-w-md text-sm text-muted-foreground">
+                                        Ask an administrator to invite you to a business.
+                                    </p>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                ) : companies.length === 0 ? (
                     <Card>
                         <CardContent className="flex flex-col items-center gap-3 px-6 py-12 text-center">
                             <div className="flex size-11 items-center justify-center rounded-xl bg-muted">
@@ -229,9 +304,9 @@ export default function WorkspaceHubPage() {
                             {page.canCreateCompany ? (
                                 <>
                                     <div className="space-y-1">
-                                        <h2 className="text-sm font-semibold">No companies yet</h2>
+                                        <h2 className="text-sm font-semibold">Create your first company</h2>
                                         <p className="max-w-md text-sm text-muted-foreground">
-                                            Add your first company to start using Invenos.
+                                            Your business is ready. Add a company to enter the operational workspace.
                                         </p>
                                     </div>
                                     <Button className="gap-2" onClick={startCreate}>
@@ -266,6 +341,14 @@ export default function WorkspaceHubPage() {
                                                 <Badge variant="outline" className="border-amber-200 text-[10px] text-amber-700">
                                                     Inactive
                                                 </Badge>
+                                            )}
+                                            <Badge variant="secondary" className="text-[10px]">
+                                                {company.business_type_label}
+                                            </Badge>
+                                            {company.my_role && (
+                                                <span className="text-[10px] text-muted-foreground">
+                                                    You: {roleLabel(company.my_role)}
+                                                </span>
                                             )}
                                         </div>
                                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -389,6 +472,49 @@ export default function WorkspaceHubPage() {
                 )}
             </div>
 
+            <Dialog open={showOrganizationForm} onOpenChange={setShowOrganizationForm}>
+                <DialogContent className="sm:max-w-md">
+                    <form onSubmit={submitOrganization} className="space-y-4 p-1">
+                        <div>
+                            <h2 className="text-base font-semibold">Create your business</h2>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                                This is your organization. You can add your first company immediately after.
+                            </p>
+                        </div>
+
+                        <Field label="Business name" htmlFor="organization-name" error={organizationForm.errors.name}>
+                            <Input
+                                id="organization-name"
+                                value={organizationForm.data.name}
+                                onChange={(event) => organizationForm.setData('name', event.target.value)}
+                                placeholder="e.g. Invenos Retail"
+                                autoFocus
+                            />
+                        </Field>
+
+                        <Field label="Short code (optional)" htmlFor="organization-code" error={organizationForm.errors.code}>
+                            <Input
+                                id="organization-code"
+                                value={organizationForm.data.code}
+                                onChange={(event) => organizationForm.setData('code', event.target.value.toUpperCase())}
+                                placeholder="Generated from the name if empty"
+                                className="font-mono"
+                            />
+                        </Field>
+
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={() => setShowOrganizationForm(false)}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" disabled={organizationForm.processing} className="gap-2">
+                                <Plus className="size-4" />
+                                {organizationForm.processing ? 'Creating…' : 'Create business'}
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
             <Dialog open={showCompanyForm} onOpenChange={(open) => { if (!open) closeCompanyForm() }}>
                 <DialogContent className="sm:max-w-lg">
                     <form onSubmit={submitCompany} className="space-y-4 p-1">
@@ -432,16 +558,37 @@ export default function WorkspaceHubPage() {
                                 />
                             </Field>
 
-                            <Field label="Status" htmlFor="company-status" error={companyForm.errors.status}>
+                            {editing && (
+                                <Field label="Status" htmlFor="company-status" error={companyForm.errors.status}>
+                                    <select
+                                        id="company-status"
+                                        value={companyForm.data.status}
+                                        onChange={(event) => companyForm.setData('status', event.target.value as 'active' | 'inactive')}
+                                        className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring"
+                                    >
+                                        <option value="active">Active</option>
+                                        <option value="inactive">Inactive</option>
+                                    </select>
+                                </Field>
+                            )}
+
+                            <Field label="Business type" htmlFor="company-business-type" error={companyForm.errors.business_type}>
                                 <select
-                                    id="company-status"
-                                    value={companyForm.data.status}
-                                    onChange={(event) => companyForm.setData('status', event.target.value as 'active' | 'inactive')}
-                                    className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring"
+                                    id="company-business-type"
+                                    value={companyForm.data.business_type}
+                                    onChange={(event) => companyForm.setData('business_type', event.target.value)}
+                                    disabled={!!editing && !editing.can_change_business_type}
+                                    className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring disabled:opacity-50"
                                 >
-                                    <option value="active">Active</option>
-                                    <option value="inactive">Inactive</option>
+                                    {page.businessTypes.map((type) => (
+                                        <option key={type.value} value={type.value}>{type.label}</option>
+                                    ))}
                                 </select>
+                                {!!editing && !editing.can_change_business_type && (
+                                    <p className="mt-1 text-[11px] text-muted-foreground">
+                                        Business type is locked after operational documents exist.
+                                    </p>
+                                )}
                             </Field>
                         </div>
 

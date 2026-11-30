@@ -110,6 +110,10 @@ class CheckoutReceiptTest extends CompanyTestCase
             'is_default' => true,
         ]);
         $this->adopt($company, $product);
+        \App\Models\CompanyProductStock::query()->updateOrCreate(
+            ['company_id' => $company->id, 'product_id' => $product->id],
+            ['stock_quantity' => 10, 'uncosted_qty' => 0, 'status' => 'in-stock'],
+        );
 
         return [$company, $user, $product, $unit, $customer];
     }

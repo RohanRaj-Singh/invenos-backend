@@ -179,7 +179,7 @@ interface PersistedSale {
   outstanding_balance: number
   payment_status: 'paid' | 'partial' | 'unpaid'
   payment_method: PaymentMethod | null
-  customer: { id: number | null; name: string | null }
+  customer: { id: number | null; name: string | null; phone?: string | null; whatsapp?: string | null }
   items: {
     id: number
     product_id: number
@@ -222,7 +222,8 @@ function receiptFromSale(sale: PersistedSale): ReceiptData {
     customer: {
       id: sale.customer.id ? String(sale.customer.id) : 'cust-0',
       name: sale.customer.name || 'Walk-in Customer',
-      phone: '',
+      phone: sale.customer.phone || '',
+      whatsapp: sale.customer.whatsapp || null,
     },
   }
 }
@@ -273,8 +274,6 @@ export default function SaleBillPage() {
     name: customer.name,
     phone: customer.phone || '',
   }))
-  const posSalesmen: { id: number; name: string }[] = (inertiaProps as any).salesmen || []
-  const canAssignSalesman = (inertiaProps as any).canAssignSalesman === true
 
   function filterPOSProducts(query: string): any[] {
     if (!query.trim()) return []
@@ -305,7 +304,6 @@ export default function SaleBillPage() {
   const [showMobilePayment, setShowMobilePayment] = useState(false)
   const [showClearConfirm, setShowClearConfirm] = useState(false)
   const [checkoutKey, setCheckoutKey] = useState<string | null>(null)
-  const [salesmanId, setSalesmanId] = useState<string>('')
   const [submitting, setSubmitting] = useState(false)
 
   // Low stock warning state
@@ -829,7 +827,6 @@ export default function SaleBillPage() {
         manual_price_override: priceOverrides[i.productId] !== undefined,
       })),
       customer_id: customer.id === 'cust-0' ? null : Number(customer.id),
-      salesman_id: salesmanId ? Number(salesmanId) : null,
       discount,
       amount_paid: paid,
       payment_method: paymentMethod,
@@ -922,19 +919,6 @@ export default function SaleBillPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
-            {canAssignSalesman && posSalesmen.length > 0 && (
-              <select
-                value={salesmanId}
-                onChange={(e) => setSalesmanId(e.target.value)}
-                title="Credit this sale to"
-                className="h-8 rounded-md border border-input bg-background px-2 text-xs"
-              >
-                <option value="">Me</option>
-                {posSalesmen.map((member) => (
-                  <option key={member.id} value={member.id}>{member.name}</option>
-                ))}
-              </select>
-            )}
             <span className="text-xs text-muted-foreground">
               Session #{sessionCount}
             </span>

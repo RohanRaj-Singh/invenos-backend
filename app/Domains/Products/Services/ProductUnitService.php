@@ -337,6 +337,26 @@ class ProductUnitService
     // ─────────────────────────────────────────────────────────
 
     /**
+     * How many $toUnit make one $fromUnit (same measurement type only).
+     * Returns null when the units are incompatible or unknown.
+     */
+    public function conversionFactor(?string $fromUnit, ?string $toUnit): ?float
+    {
+        $from = strtolower(trim((string) $fromUnit));
+        $to = strtolower(trim((string) $toUnit));
+
+        if ($from === '' || $to === '') {
+            return null;
+        }
+
+        if ($from === $to) {
+            return 1.0;
+        }
+
+        return $this->getConversionFactor($from, $to);
+    }
+
+    /**
      * Get the conversion factor from one unit to another within the same type.
      * Returns how many of $toUnit are in 1 $fromUnit.
      */

@@ -17,6 +17,7 @@ import {
   Archive,
   ArchiveRestore,
   AlertTriangle,
+  Factory,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -53,9 +54,36 @@ interface BackendProduct {
   created_at: string
 }
 
+interface ProductionEntry {
+  id: number
+  entry_number: string
+  production_date: string
+  quantity: number
+  entered_quantity?: number | null
+  entered_unit_name?: string | null
+  total_cost: number
+  unit_cost: number
+  status: string
+  created_by?: string | null
+}
+
+interface ProductionData {
+  can_view: boolean
+  can_create: boolean
+  summary: {
+    total_entries: number
+    total_quantity: number
+    last_production_date?: string | null
+    latest_unit_cost?: number | null
+    stock_unit_name?: string
+  }
+  entries: ProductionEntry[]
+}
+
 export default function ProductDetailsPage() {
   const { props, url } = usePage()
   const { product, movements, purchases, sales } = props as unknown as { product: BackendProduct | null; movements?: any[]; purchases?: any[]; sales?: any[] }
+  const production = ((props as any).production ?? { can_view: false, can_create: false, summary: {}, entries: [] }) as ProductionData
   const catalogMode = (props as any).catalogMode === true
   const catalogBasePath = (props as any).basePath || '/workspace/catalog/products'
   const id = url.split('/').pop() || ''
@@ -94,7 +122,7 @@ export default function ProductDetailsPage() {
   if (blocker?.purchases) usageParts.push(`${blocker.purchases} purchase${blocker.purchases === 1 ? '' : 's'}`)
   const usageText = usageParts.join(' and ')
 
-  const costPrice = product ? (product.last_purchase_cost ?? product.default_purchase_cost ?? 0) : 0
+  const costPrice = product ? (product.default_purchase_cost ?? product.last_purchase_cost ?? 0) : 0
   const unitName = (product as any).base_unit_name || product?.base_unit_id || 'Unit'
   const sellingPrice = product && product.selling_units?.length > 0
     ? Math.min(...product.selling_units.map((u: any) => u.sale_price || 0))
@@ -157,6 +185,12 @@ export default function ProductDetailsPage() {
 
         {/* Actions — only the ones that apply to this product's current state. */}
         <div className="flex flex-wrap items-center gap-2">
+          {!catalogMode && production.can_create && (
+            <Button variant="outline" size="sm" onClick={() => router.visit(`/warehouse/production/create?product_id=${product.id}`)} className="gap-1.5">
+              <Factory className="size-3.5" />
+              Record production
+            </Button>
+          )}
           {canAdjustStock && (
             <Button variant="outline" size="sm" onClick={() => setShowAdjust(true)} className="gap-1.5">
               <Plus className="size-3.5" />
@@ -217,6 +251,7 @@ export default function ProductDetailsPage() {
           { id: 'transactions', label: 'Stock Movements', icon: BarChart3 },
           ...(canViewPurchases ? [{ id: 'purchases', label: 'Purchase History', icon: ShoppingCart }] : []),
           ...(canViewSales ? [{ id: 'sales', label: 'Sales History', icon: ClipboardList }] : []),
+          ...(production.can_view ? [{ id: 'production', label: 'Production', icon: Factory }] : []),
         ]).map((tab) => {
           const Icon = tab.icon
           return (
@@ -310,7 +345,7 @@ export default function ProductDetailsPage() {
             <CardContent className="space-y-3">
               {!catalogMode && canViewCost && (
                 <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Cost Price</span>
+                  <span className="text-muted-foreground">Purchase Price / Stock Unit</span>
                   <span className="font-medium">{formatCurrency(costPrice || 0)}</span>
                 </div>
               )}
@@ -415,6 +450,56 @@ export default function ProductDetailsPage() {
             )}
           </CardContent>
         </Card>
+      )}
+
+      {/* Production History tab */}
+      {activeSection === 'production' && production.can_view && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <Card size="sm"><CardContent className="p-4"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Entries</div><div className="mt-1 text-lg font-bold tabular-nums">{production.summary.total_entries ?? 0}</div></CardContent></Card>
+            <Card size="sm"><CardContent className="p-4"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Produced</div><div className="mt-1 text-lg font-bold tabular-nums">{Number(production.summary.total_quantity ?? 0).toLocaleString()} {production.summary.stock_unit_name}</div></CardContent></Card>
+            <Card size="sm"><CardContent className="p-4"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Latest stock cost</div><div className="mt-1 text-lg font-bold tabular-nums">{production.summary.latest_unit_cost != null ? formatCurrency(production.summary.latest_unit_cost) : '—'}</div></CardContent></Card>
+            <Card size="sm"><CardContent className="p-4"><div className="text-[10px] uppercase tracking-wider text-muted-foreground">Latest production</div><div className="mt-1 text-sm font-bold">{production.summary.last_production_date ? formatDate(production.summary.last_production_date) : '—'}</div></CardContent></Card>
+          </div>
+
+          <Card>
+            <CardHeader className="flex-row items-center justify-between">
+              <CardTitle className="text-sm">Production history</CardTitle>
+              {production.can_create && (
+                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => router.visit(`/warehouse/production/create?product_id=${product.id}`)}>
+                  <Factory className="size-3.5" /> Record production
+                </Button>
+              )}
+            </CardHeader>
+            <CardContent>
+              {production.entries.length === 0 ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">No production entries for this product yet.</p>
+              ) : (
+                <div className="space-y-1">
+                  {production.entries.map((entry) => (
+                    <button key={entry.id} onClick={() => router.visit(`/warehouse/production/${entry.id}`)} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-muted/50">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Factory className="size-4" /></div>
+                        <div className="min-w-0">
+                          <div className="font-mono text-xs font-medium">{entry.entry_number}</div>
+                          <div className="text-[11px] text-muted-foreground">{entry.production_date ? formatDate(entry.production_date) : '—'}{entry.created_by ? ` · ${entry.created_by}` : ''}</div>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="text-sm font-semibold tabular-nums">{entry.quantity.toLocaleString()} {production.summary.stock_unit_name}</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {entry.entered_quantity != null && entry.entered_unit_name ? `${entry.entered_quantity.toLocaleString()} ${entry.entered_unit_name} · ` : ''}
+                          {formatCurrency(entry.unit_cost)} / unit
+                        </div>
+                        <Badge variant="outline" className="mt-1 text-[10px]">{entry.status}</Badge>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       )}
 
       {/* Adjust Stock Dialog */}

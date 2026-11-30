@@ -176,20 +176,27 @@ export default function ProductForm({ mode, categories = [], product = null, gen
     }
   }, [category, skuSequence, isEditing])
 
-  // When base unit changes: update the default selling unit name.
+  // When base unit changes: realign the default unit and drop any selling unit
+  // that belonged to the previous unit system (e.g. "Piece" after switching to
+  // kg). Count units never convert into weight, volume or length.
   useEffect(() => {
     const unit = getUnit(baseUnitId)
-    if (unit) {
-      setSellingUnits((prev) => {
-        const def = prev.find((su) => su.isDefault)
-        if (def) {
-          return prev.map((su) =>
-            su.isDefault ? { ...su, name: unit.name, unitId: baseUnitId, quantity: 1 } : su
-          )
-        }
-        return prev
+    if (!unit) return
+
+    setSellingUnits((prev) => {
+      const keep = prev.filter((su) => {
+        if (su.isDefault || su.packagingId) return true
+
+        const candidate = getUnit(su.unitId)
+        if (!candidate) return false
+
+        return candidate.measurementType === unit.measurementType
       })
-    }
+
+      return keep.map((su) =>
+        su.isDefault ? { ...su, name: unit.name, unitId: baseUnitId, quantity: 1 } : su
+      )
+    })
   }, [baseUnitId])
 
   // ── Cost per base unit ──
@@ -402,34 +409,18 @@ export default function ProductForm({ mode, categories = [], product = null, gen
             />
           </div>
 
-          {!catalogMode && !isEditing && (
-            <label className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={addToCatalog}
-                onChange={(e) => setAddToCatalog(e.target.checked)}
-                className="mt-0.5 size-4 rounded border-input"
-              />
-              <span>
-                <span className="font-medium block">Add to shared catalog</span>
-                <span className="text-xs text-muted-foreground">
-                  Saves a reusable template other companies can import. This product stays independent — editing it later won't change the template.
-                </span>
-              </span>
-            </label>
-          )}
-
           {/* Cost Price + Selling Price */}
           <div className={cn('grid grid-cols-1 gap-4', catalogMode ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
             {!catalogMode && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-foreground">Your Cost (Rs.)</label>
+              <label className="block text-xs font-medium text-foreground">Purchase Price per Stock Unit (Rs.)</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">Rs.</span>
                 <input type="number" placeholder="0" value={purchaseCost}
                   onChange={(e) => setPurchaseCost(e.target.value)}
                   className="w-full h-10 pl-10 pr-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" step="0.01" />
               </div>
+              <p className="text-[11px] text-muted-foreground">Stored per stock unit. Production may update this when the company enables production pricing.</p>
             </div>
             )}
             <div className="space-y-1.5">
@@ -550,7 +541,7 @@ export default function ProductForm({ mode, categories = [], product = null, gen
                     className="size-4 rounded border-gray-300 accent-primary focus:ring-primary/30" />
                   <div>
                     <span className="text-sm font-medium text-foreground">Allow Negative Stock</span>
-                    <p className="text-[11px] text-muted-foreground">Permit sales when stock is insufficient.</p>
+                    <p className="text-[11px] text-muted-foreground">Only applies when the company policy permits negative stock.</p>
                   </div>
                 </label>
                 </>
@@ -564,6 +555,24 @@ export default function ProductForm({ mode, categories = [], product = null, gen
                     onChange={(e) => setDescription(e.target.value)} rows={2}
                     className="w-full px-3 py-2 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 resize-none" />
                 </div>
+
+                {/* ── Shared catalogue ── */}
+                {!catalogMode && !isEditing && canManageCatalog && (
+                <>
+                <SectionDivider />
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={addToCatalog}
+                    onChange={(e) => setAddToCatalog(e.target.checked)}
+                    className="size-3.5 rounded border-input accent-primary"
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    Add this product to the shared catalogue
+                  </span>
+                </label>
+                </>
+                )}
               </div>
             )}
           </section>

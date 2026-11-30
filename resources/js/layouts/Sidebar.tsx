@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, usePage, router } from '@inertiajs/react'
 import { Box, ChevronDown, ChevronRight } from 'lucide-react'
 import { useAuth } from '@/features/auth/AuthContext'
-import { accountNavigation, companyNavigation, visibleNavigation, type NavigationItem } from '@/features/navigation/registry'
+import { accountNavigation, companyNavigation, navigationLabel, visibleNavigation, type NavigationItem } from '@/features/navigation/registry'
 import { cn } from '@/lib/utils'
 
 interface SidebarProps {
@@ -14,7 +14,8 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
   const { url, props: pageProps } = usePage()
   const { user, can, canModule, hasCapability } = useAuth()
   const company = (pageProps as any).company ?? null
-  const auth = { can, canModule, hasCapability }
+  const businessType = company?.business_type as string | undefined
+  const auth = { can, canModule, hasCapability, businessType }
   const navigation = visibleNavigation(companyNavigation, auth)
   const account = visibleNavigation(accountNavigation, auth)
   const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
@@ -62,7 +63,7 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
       return (
         <Link key={item.key} href={item.href ?? '/'} onClick={onClose} className={navLinkClass(item.href ?? '/')}>
           <Icon className="size-4 shrink-0" />
-          <span>{item.label}</span>
+          <span>{navigationLabel(item, businessType)}</span>
         </Link>
       )
     }
@@ -78,7 +79,7 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
         >
           <span className="flex items-center gap-3">
             <Icon className="size-4 shrink-0" />
-            <span>{item.label}</span>
+            <span>{navigationLabel(item, businessType)}</span>
           </span>
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
@@ -90,7 +91,7 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
                 onClick={() => handleNav(child.href ?? '/')}
                 className={subLinkClass(child.href ?? '/', child.href === item.href)}
               >
-                {child.label}
+                {navigationLabel(child, businessType)}
               </button>
             ))}
           </div>

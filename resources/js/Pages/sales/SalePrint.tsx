@@ -38,6 +38,7 @@ export default function SalePrintPage() {
         total={s.grand_total || 0}
         outstanding={s.outstanding_balance || 0}
         pdfUrl={`/sales/${s.id}/pdf`}
+        whatsappNumber={customer.whatsapp ?? null}
       />
 
       <PrintLayout>

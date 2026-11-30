@@ -24,6 +24,13 @@ final class CompanyRolePermissionMap
         'settings' => ['view', 'manage'],
         'employees' => ['manage'],
         'commissions' => ['view', 'manage', 'payout'],
+        'warehouse' => [
+            'view',
+            'production.view', 'production.create', 'production.reverse',
+            'transfers.view', 'transfers.create', 'transfers.dispatch',
+            'transfers.receive', 'transfers.cancel', 'transfers.reverse',
+            'reports.view',
+        ],
         'lifecycle' => ['viewRecycleBin', 'restore', 'permanentDelete'],
     ];
 

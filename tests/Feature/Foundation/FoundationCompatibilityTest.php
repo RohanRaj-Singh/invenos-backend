@@ -35,6 +35,8 @@ class FoundationCompatibilityTest extends TestCase
 
     public function test_the_login_page_still_renders(): void
     {
+        $this->user('salesman');
+
         $this->get('/login')->assertOk();
     }
 

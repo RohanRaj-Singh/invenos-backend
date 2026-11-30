@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Domains\Company\CompanyContext;
 use App\Domains\Company\Enums\CompanyRole;
+use App\Domains\Company\Services\BusinessTypeRegistry;
+use App\Domains\Company\Services\CompanyBusinessTypeService;
 use App\Domains\Organization\Enums\OrganizationRole;
 use App\Domains\Organization\OrganizationContext;
 use App\Domains\Organization\Services\OrganizationAuditService;
@@ -22,6 +24,8 @@ class CompanyManagementController extends Controller
     public function __construct(
         private readonly OrganizationAuditService $audit,
         private readonly WorkspaceController $hub,
+        private readonly BusinessTypeRegistry $businessTypes,
+        private readonly CompanyBusinessTypeService $businessTypeChanges,
     ) {}
 
     /**
@@ -41,6 +45,7 @@ class CompanyManagementController extends Controller
         abort_unless($organization !== null, 403, 'No active organization context.');
 
         $data = $this->validated($request, $organization->id);
+        $isFirstCompany = $organization->companies()->count() === 0;
 
         $company = DB::transaction(function () use ($data, $organization, $request) {
             $company = $organization->companies()->create([
@@ -48,6 +53,7 @@ class CompanyManagementController extends Controller
                 'code' => $data['code'],
                 'legal_name' => $data['legal_name'] ?? null,
                 'status' => $data['status'],
+                'business_type' => $data['business_type'] ?? $this->businessTypes->default(),
             ]);
 
             $user = $request->user();
@@ -76,6 +82,15 @@ class CompanyManagementController extends Controller
             $company,
         );
 
+        if ($isFirstCompany) {
+            $request->session()->put('active_company_id', $company->id);
+            $request->session()->put('active_organization_id', $organization->id);
+            $request->session()->regenerate();
+
+            return redirect()->route('dashboard')
+                ->with('success', "Welcome to {$company->name}. Your workspace is ready.");
+        }
+
         return back()->with('success', "Company '{$company->name}' created.");
     }
 
@@ -93,11 +108,20 @@ class CompanyManagementController extends Controller
             ]);
         }
 
+        $newBusinessType = $data['business_type'] ?? $company->business_type ?? $this->businessTypes->default();
+
+        if (! $this->businessTypeChanges->canChange($company, $newBusinessType)) {
+            throw ValidationException::withMessages([
+                'business_type' => 'The business type cannot be changed after operational documents exist.',
+            ]);
+        }
+
         $company->update([
             'name' => $data['name'],
             'code' => $data['code'],
             'legal_name' => $data['legal_name'] ?? null,
             'status' => $data['status'],
+            'business_type' => $newBusinessType,
         ]);
 
         $this->audit->log(
@@ -188,6 +212,7 @@ class CompanyManagementController extends Controller
             ],
             'legal_name' => ['nullable', 'string', 'max:255'],
             'status' => ['required', Rule::in(['active', 'inactive'])],
+            'business_type' => ['nullable', 'string', Rule::in(array_keys($this->businessTypes->all()))],
         ]);
     }
 

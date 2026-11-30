@@ -1,246 +1,279 @@
-import { useState, useMemo } from 'react'
 import { router, usePage } from '@inertiajs/react'
-import {
-  ShoppingCart,
-  ShoppingBag,
-  PackagePlus,
-  Banknote,
-  RotateCcw,
-  DollarSign,
-  TrendingUp,
-  Wallet,
-  Sparkles,
-} from 'lucide-react'
-import { Card, CardContent } from '@/components/ui/card'
-import StatsCard from './components/StatsCard'
-import RecentActivity from './components/RecentActivity'
-import LowStockSummary from './components/LowStockSummary'
-import SalesTrendChart from './components/SalesTrendChart'
-import { formatCurrency } from '@/lib/format'
+import { Plus, ShoppingBag, Wallet } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { useAuth } from '@/features/auth/AuthContext'
+import { MetricStrip, type Metric } from '@/features/dashboard/MetricStrip'
+import { Section, SectionLink } from '@/features/dashboard/Section'
+import { DataTable, type Column } from '@/features/dashboard/DataTable'
+import { ActionRequired } from '@/features/dashboard/ActionRequired'
+import { RevenueTrendChart } from '@/features/dashboard/RevenueTrendChart'
+import { CategoryBarChart } from '@/features/dashboard/CategoryBarChart'
+import { DateRangeControl, type DashboardPeriod } from '@/features/dashboard/DateRangeControl'
+import { formatCurrency, formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-function getGreeting(): string {
-  const hour = new Date().getHours()
-  if (hour < 12) return 'Good Morning'
-  if (hour < 17) return 'Good Afternoon'
-  return 'Good Evening'
+interface SaleRow {
+  id: number
+  invoice_number: string
+  customer_name: string | null
+  date: string
+  grand_total: number
+  payment_status: string
 }
 
-const QUICK_ACTIONS = [
-  { id: 'new-sale', label: 'New Sale', desc: 'Start a POS transaction', icon: ShoppingCart, href: '/sales/pos', color: 'blue' },
-  { id: 'new-purchase', label: 'New Purchase', desc: 'Record supplier order', icon: ShoppingBag, href: '/purchases/new', color: 'amber' },
-  { id: 'add-product', label: 'Add Product', desc: 'Add to inventory', icon: PackagePlus, href: '/inventory/add', color: 'purple' },
-  { id: 'payment-in', label: 'Payment In', desc: 'Receive payment', icon: Banknote, href: '/payments', color: 'green' },
-  { id: 'add-expense', label: 'Add Expense', desc: 'Record expense', icon: Wallet, href: '/expenses/new', color: 'red' },
-  { id: 'process-return', label: 'Process Return', desc: 'Sale or purchase return', icon: RotateCcw, href: '/sales/returns', color: 'orange' },
-]
-
-const ACTION_COLORS: Record<string, { bg: string; icon: string; hover: string }> = {
-  blue: { bg: 'bg-blue-50 dark:bg-blue-500/10', icon: 'text-blue-600 dark:text-blue-400', hover: 'hover:border-blue-200 dark:hover:border-blue-800' },
-  amber: { bg: 'bg-amber-50 dark:bg-amber-500/10', icon: 'text-amber-600 dark:text-amber-400', hover: 'hover:border-amber-200 dark:hover:border-amber-800' },
-  purple: { bg: 'bg-purple-50 dark:bg-purple-500/10', icon: 'text-purple-600 dark:text-purple-400', hover: 'hover:border-purple-200 dark:hover:border-purple-800' },
-  green: { bg: 'bg-emerald-50 dark:bg-emerald-500/10', icon: 'text-emerald-600 dark:text-emerald-400', hover: 'hover:border-emerald-200 dark:hover:border-emerald-800' },
-  red: { bg: 'bg-red-50 dark:bg-red-500/10', icon: 'text-red-600 dark:text-red-400', hover: 'hover:border-red-200 dark:hover:border-red-800' },
-  orange: { bg: 'bg-orange-50 dark:bg-orange-500/10', icon: 'text-orange-600 dark:text-orange-400', hover: 'hover:border-orange-200 dark:hover:border-orange-800' },
+interface LowStockRow {
+  id: number
+  name: string
+  sku: string
+  stock_quantity: number
+  base_unit_name?: string | null
 }
 
-type DateMode = 'today' | 'yesterday' | 'last7' | 'thisMonth' | 'custom'
+interface DashboardProps {
+  period: DashboardPeriod
+  metrics: any
+  inventory: {
+    total_value: number
+    total_products: number
+    low_stock: number
+    out_of_stock: number
+    by_category: { label: string; value: number }[]
+  } | null
+  receivables: number | null
+  trend: { date: string; sales: number; purchases: number }[]
+  paymentMix: { label: string; value: number }[]
+  lowStock: LowStockRow[]
+  transferSummary: { sent: number } | null
+  canViewFinancial: boolean
+  canViewCost: boolean
+  showPaymentMix: boolean
+  showPurchasesLine: boolean
+}
 
-function getDateRange(mode: DateMode): { from: string; to: string } {
-  const now = new Date()
-  const today = now.toISOString().split('T')[0]
-  const yesterday = new Date(now.getTime() - 86400000).toISOString().split('T')[0]
-
-  switch (mode) {
-    case 'today': return { from: today, to: today }
-    case 'yesterday': return { from: yesterday, to: yesterday }
-    case 'last7': {
-      const d = new Date(now.getTime() - 6 * 86400000)
-      return { from: d.toISOString().split('T')[0], to: today }
-    }
-    case 'thisMonth': {
-      const d = new Date(now.getFullYear(), now.getMonth(), 1)
-      return { from: d.toISOString().split('T')[0], to: today }
-    }
-    case 'custom': return { from: today, to: today }
-  }
+const statusTone: Record<string, string> = {
+  paid: 'text-emerald-600 dark:text-emerald-400',
+  partial: 'text-amber-600 dark:text-amber-400',
+  unpaid: 'text-red-600 dark:text-red-400',
 }
 
 export default function DashboardPage() {
-  const { props } = usePage()
-  const { metrics, financial, inventory, profit } = props as any
-  const canViewFinancial = (props as any).canViewFinancial === true
+  const { props } = usePage() as unknown as { props: DashboardProps & { company?: { name?: string } } }
+  const {
+    period, metrics, inventory, receivables, trend, paymentMix, lowStock,
+    transferSummary, canViewFinancial, showPaymentMix, showPurchasesLine,
+  } = props
   const auth = useAuth()
-  const businessName = (props as any).company?.name ?? 'Invenos'
-  const quickActions = QUICK_ACTIONS.filter((action) => {
-    if (action.href === '/inventory/add') return auth.canManageCatalog
-    if (action.href === '/purchases/new') return auth.can('purchases', 'create')
-    if (action.href === '/payments') return auth.can('payments', 'create')
-    if (action.href === '/expenses/new') return auth.can('expenses', 'create')
-    if (action.href === '/sales/returns') return auth.can('returns', 'manage')
-    if (action.href === '/sales/pos') return auth.can('sales', 'create')
-    return true
-  })
-  const [dateMode, setDateMode] = useState<DateMode>('today')
-  const [customFrom, setCustomFrom] = useState('')
-  const [customTo, setCustomTo] = useState('')
+  const companyName = props.company?.name ?? 'Invenos'
 
-  const dateRange = useMemo(() => {
-    if (dateMode === 'custom') return { from: customFrom || new Date().toISOString().split('T')[0], to: customTo || new Date().toISOString().split('T')[0] }
-    return getDateRange(dateMode)
-  }, [dateMode, customFrom, customTo])
+  const periodLabel = period.from === period.to
+    ? formatDate(period.from)
+    : `${formatDate(period.from)} – ${formatDate(period.to)}`
 
-  // Real backend metrics
-  const todayMetrics = {
-    salesTotal: metrics?.today_sales ?? 0,
-    returnsTotal: metrics?.today_returns ?? 0,
-    netSales: metrics?.today_net_sales ?? 0,
-    purchasesTotal: metrics?.today_purchases ?? 0,
-    expensesTotal: metrics?.today_expenses ?? 0,
-    monthSales: metrics?.month_sales ?? 0,
-    monthExpenses: metrics?.month_expenses ?? 0,
-    lowStockItems: metrics?.low_stock_items ?? 0,
-    outstandingReceivables: metrics?.outstanding_receivables ?? 0,
+  // Only headline numbers. Everything else lives in the sections below.
+  const kpis: Metric[] = [
+    {
+      label: 'Sales',
+      value: formatCurrency(metrics?.today_sales ?? 0),
+      hint: periodLabel,
+    },
+    {
+      label: 'Returns',
+      value: formatCurrency(metrics?.today_returns ?? 0),
+      hint: 'In this period',
+    },
+  ]
+
+  if (canViewFinancial) {
+    kpis.push(
+      { label: 'Purchases', value: formatCurrency(metrics?.today_purchases ?? 0) },
+      { label: 'Expenses', value: formatCurrency(metrics?.today_expenses ?? 0) },
+      {
+        label: 'Receivables',
+        value: formatCurrency(receivables ?? 0),
+        tone: (receivables ?? 0) > 0 ? 'warning' : 'default',
+        hint: 'Outstanding from customers',
+      },
+    )
+  } else {
+    kpis.push({ label: 'Low stock', value: String(metrics?.low_stock_items ?? 0) })
   }
 
+  const saleColumns: Column<SaleRow>[] = [
+    {
+      key: 'invoice',
+      header: 'Invoice',
+      render: (row) => <span className="font-mono text-xs text-foreground">{row.invoice_number}</span>,
+    },
+    {
+      key: 'customer',
+      header: 'Customer',
+      render: (row) => (
+        <span className="block max-w-[150px] truncate text-xs text-foreground">
+          {row.customer_name || 'Walk-in'}
+        </span>
+      ),
+    },
+    {
+      key: 'date',
+      header: 'Date',
+      hideOnMobile: true,
+      render: (row) => <span className="text-xs text-muted-foreground">{formatDate(row.date)}</span>,
+    },
+    {
+      key: 'total',
+      header: 'Total',
+      numeric: true,
+      render: (row) => <span className="text-xs font-medium text-foreground">{formatCurrency(row.grand_total)}</span>,
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      hideOnMobile: true,
+      render: (row) => (
+        <span className={cn('text-xs capitalize', statusTone[row.payment_status] ?? 'text-muted-foreground')}>
+          {row.payment_status}
+        </span>
+      ),
+    },
+  ]
+
+  const lowStockColumns: Column<LowStockRow>[] = [
+    {
+      key: 'product',
+      header: 'Product',
+      render: (row) => (
+        <div className="min-w-0">
+          <div className="max-w-[170px] truncate text-xs font-medium text-foreground">{row.name}</div>
+          <div className="font-mono text-[10px] text-muted-foreground">{row.sku}</div>
+        </div>
+      ),
+    },
+    {
+      key: 'stock',
+      header: 'In stock',
+      numeric: true,
+      render: (row) => (
+        <span className={cn('text-xs font-medium', row.stock_quantity <= 0 ? 'text-red-600' : 'text-amber-600')}>
+          {row.stock_quantity} {row.base_unit_name || 'units'}
+        </span>
+      ),
+    },
+  ]
+
+  const actionItems = [
+    lowStock.length > 0
+      ? { label: 'Products at or below minimum stock', href: '/inventory', count: lowStock.length, tone: 'warning' as const }
+      : null,
+    transferSummary && Number(transferSummary.sent ?? 0) > 0
+      ? { label: 'Incoming transfers awaiting confirmation', href: '/transfers', count: Number(transferSummary.sent), tone: 'warning' as const }
+      : null,
+  ].filter(Boolean) as { label: string; href: string; count: number; tone?: 'warning' | 'negative' }[]
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5">
-      {/* Header */}
-      <div className="space-y-3 mb-2">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-lg sm:text-xl font-semibold flex items-center gap-2">
-              {getGreeting()}, {auth.user?.name || businessName}
-              <Sparkles className="size-4 text-amber-400" />
-            </h1>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              {new Date().toLocaleDateString('en-PK', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-            </p>
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6 lg:p-8">
+      {/* Header: identity + actions. No hero card, no decorative pills. */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h1 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">{companyName}</h1>
+            <Badge variant="secondary" className="shrink-0 text-[10px]">Retail</Badge>
           </div>
-          <span className="hidden sm:flex items-center gap-1.5 text-[10px] text-emerald-600 bg-emerald-50 dark:bg-emerald-500/10 px-2 py-1 rounded-full font-medium">
-            <div className="size-1.5 rounded-full bg-emerald-500" />
-            Live
-          </span>
+          <p className="mt-0.5 text-xs text-muted-foreground">{periodLabel}</p>
         </div>
 
-        {/* Date range selector */}
-        <div className="flex items-center gap-1.5 flex-wrap">
-          {(['today', 'yesterday', 'last7', 'thisMonth', 'custom'] as const).map((mode) => (
-            <button
-              key={mode}
-              onClick={() => setDateMode(mode)}
-              className={cn(
-                'text-[11px] font-medium px-3 py-1.5 rounded-lg border transition-colors',
-                dateMode === mode
-                  ? 'bg-foreground text-background border-foreground'
-                  : 'bg-background text-muted-foreground border-border hover:text-foreground',
-              )}
-              >
-                {mode === 'today' ? 'Today' : mode === 'yesterday' ? 'Yesterday' : mode === 'last7' ? '7 Days' : mode === 'thisMonth' ? 'Month' : 'Custom'}
-              </button>
-            ))}
-            {dateMode === 'custom' && (
-              <div className="flex items-center gap-1.5">
-                <input type="date" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)}
-                  className="h-7 px-2 rounded border border-input bg-background text-[11px] outline-none" />
-                <span className="text-[11px] text-muted-foreground">to</span>
-                <input type="date" value={customTo} onChange={(e) => setCustomTo(e.target.value)}
-                  className="h-7 px-2 rounded border border-input bg-background text-[11px] outline-none" />
-              </div>
-            )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {auth.can('sales', 'create') && (
+            <Button size="sm" className="h-8 gap-1.5" onClick={() => router.visit('/sales/pos')}>
+              <Plus className="size-3.5" /> New sale
+            </Button>
+          )}
+          {auth.can('purchases', 'create') && (
+            <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => router.visit('/purchases/new')}>
+              <ShoppingBag className="size-3.5" /> Purchase
+            </Button>
+          )}
+          {auth.canManageCatalog && (
+            <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => router.visit('/inventory/add')}>
+              <Plus className="size-3.5" /> Product
+            </Button>
+          )}
+          {auth.can('expenses', 'create') && (
+            <Button variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => router.visit('/expenses/new')}>
+              <Wallet className="size-3.5" /> Expense
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="space-y-5">
-        {/* Quick Actions */}
-        <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {quickActions.map((action) => {
-            const Icon = action.icon
-            const colors = ACTION_COLORS[action.color]
-            return (
-              <button
-                key={action.id}
-                onClick={() => router.visit(action.href)}
-                className={cn(
-                  'flex flex-col items-center justify-center gap-1.5 sm:gap-2',
-                  'p-3 sm:p-4 rounded-2xl border border-border transition-all active:scale-[0.97]',
-                  'sm:hover:shadow-sm sm:hover:border-primary/20',
-                  colors.hover,
-                )}
-                title={action.desc}
-              >
-                <div className={cn('flex items-center justify-center size-10 sm:size-12 rounded-xl', colors.bg, colors.icon)}>
-                  <Icon className="size-5 sm:size-6" />
-                </div>
-                <span className="text-[11px] text-center font-medium text-foreground leading-tight">{action.label}</span>
-              </button>
-            )
-          })}
-        </div>
+      {/* The period selector re-queries the server, so every number below moves. */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border py-1.5">
+        <DateRangeControl period={period} url="/" />
+        <SectionLink href="/reports">Reports</SectionLink>
+      </div>
 
-        {/* Today's Business KPIs */}
-        <div>
-          <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">
-            Today's Business
-            <span className="font-normal lowercase ml-1 text-muted-foreground/60">
-              · {dateMode === 'today' ? 'Today' : dateRange.from === dateRange.to ? dateRange.from : `${dateRange.from} to ${dateRange.to}`}
-            </span>
-          </h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <StatsCard label="Sales" value={formatCurrency(todayMetrics.salesTotal)} icon={<DollarSign className="size-4" />} trendLabel="Today" accentClass="text-blue-600" />
-            {canViewFinancial && <StatsCard label="Purchases" value={formatCurrency(todayMetrics.purchasesTotal)} icon={<ShoppingBag className="size-4" />} trendLabel="Today" accentClass="text-amber-600" />}
-            {canViewFinancial && <StatsCard label="Returns" value={formatCurrency(todayMetrics.returnsTotal)} icon={<RotateCcw className="size-4" />} trendLabel="Today" accentClass="text-orange-600" />}
-            {canViewFinancial && <StatsCard label="Expenses" value={formatCurrency(todayMetrics.expensesTotal)} icon={<Wallet className="size-4" />} trendLabel="Today" accentClass="text-red-600" />}
-          </div>
-        </div>
+      <MetricStrip metrics={kpis} />
 
-        {/* Business Overview */}
-        {canViewFinancial && (
-        <div>
-          <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Business Overview</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Card size="sm">
-              <CardContent className="p-4">
-                <div className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Total Revenue</div>
-                <div className="text-xl font-bold tracking-tight text-emerald-600">{formatCurrency(todayMetrics.monthSales)}</div>
-                <div className="text-[11px] text-muted-foreground mt-1">Net of returns: {formatCurrency(todayMetrics.monthSales - todayMetrics.returnsTotal)}</div>
-              </CardContent>
-            </Card>
-            <Card size="sm">
-              <CardContent className="p-4">
-                <div className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Inventory Value</div>
-                <div className="text-xl font-bold tracking-tight">{formatCurrency(inventory?.total_value ?? 0)}</div>
-                <div className="text-[11px] text-muted-foreground mt-1">{inventory?.total_products ?? 0} products</div>
-              </CardContent>
-            </Card>
-            <Card size="sm">
-              <CardContent className="p-4">
-                <div className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">Pending Payments</div>
-                <div className="text-xl font-bold tracking-tight text-amber-600">{formatCurrency(financial?.outstanding_receivables ?? 0)}</div>
-                <div className="text-[11px] text-muted-foreground mt-1">Outstanding receivables</div>
-              </CardContent>
-            </Card>
-            <Card size="sm">
-              <CardContent className="p-4">
-                <div className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">This Month</div>
-                <div className="text-xl font-bold tracking-tight">{formatCurrency(todayMetrics.monthExpenses)}</div>
-                <div className="text-[11px] text-muted-foreground mt-1">Expenses this month</div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+      <ActionRequired items={actionItems} />
+
+      {/* Performance: one chart, plus a second only when the data supports it. */}
+      <div className={cn('grid gap-4', showPaymentMix ? 'lg:grid-cols-3' : 'grid-cols-1')}>
+        <Section
+          title="Revenue"
+          className={showPaymentMix ? 'lg:col-span-2' : undefined}
+          bodyClassName="p-2 sm:p-3"
+          action={<SectionLink href="/reports/sales">Sales report</SectionLink>}
+        >
+          <RevenueTrendChart data={trend} showPurchases={showPurchasesLine} />
+        </Section>
+
+        {showPaymentMix && (
+          <Section title="Collected by method" bodyClassName="p-2 sm:p-3">
+            <CategoryBarChart data={paymentMix} />
+          </Section>
         )}
-
-        {/* Low Stock + Recent Activity (side by side on desktop) */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <LowStockSummary lowStock={props.lowStock as any[]} />
-          <RecentActivity recentSales={metrics?.recent_sales as any[]} />
-        </div>
-
-        {/* Sales Trend */}
-        <SalesTrendChart dateRange={dateRange} data={(props as any).trend ?? []} />
       </div>
+
+      {/* Operational lists — compact tables, not statistic cards. */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Section
+          title="Recent sales"
+          action={<SectionLink href="/sales">All sales</SectionLink>}
+          bodyClassName="px-4 pb-2 pt-1"
+        >
+          <DataTable
+            columns={saleColumns}
+            rows={(metrics?.recent_sales ?? []) as SaleRow[]}
+            rowKey={(row) => row.id}
+            rowHref={(row) => `/sales/${row.id}`}
+            empty="No sales in this period."
+          />
+        </Section>
+
+        <Section
+          title="Low stock"
+          action={<SectionLink href="/inventory">Inventory</SectionLink>}
+          bodyClassName="px-4 pb-2 pt-1"
+        >
+          <DataTable
+            columns={lowStockColumns}
+            rows={lowStock}
+            rowKey={(row) => row.id}
+            rowHref={(row) => `/inventory/product/${row.id}`}
+            empty="All products are above their minimum stock."
+          />
+        </Section>
+      </div>
+
+      {inventory && inventory.by_category.length > 0 && (
+        <Section
+          title={`Stock value by category · ${formatCurrency(inventory.total_value)}`}
+          bodyClassName="p-2 sm:p-3"
+          action={<SectionLink href="/reports/stock">Stock report</SectionLink>}
+        >
+          <CategoryBarChart data={inventory.by_category} />
+        </Section>
+      )}
     </div>
   )
 }

@@ -99,6 +99,13 @@ class SettingService
                 'allow_backdated_purchases' => false,
                 'require_supplier' => true,
             ],
+            'production' => [
+                'update_purchase_price_from_cost' => false,
+            ],
+            'accounting' => [
+                'non_restocking_return_cogs' => 'retain',
+                'positive_adjustment_valuation' => 'average',
+            ],
             'commission' => [
                 'enabled' => true,
                 'approval_required' => true,

@@ -16,9 +16,9 @@ interface SelectOrganizationProps {
 }
 
 /**
- * Compatibility screen for an account that administers more than one business.
- * The workspace experience is single-business, so this is only reached when the
- * backend cannot resolve one; it is not linked from the hub.
+ * Organization picker for a user with more than one accessible business and no
+ * active organization context. Ordinary members may use this to reach companies
+ * they are authorized to access; organization administration remains admin-only.
  */
 export default function SelectOrganizationPage({
     organizations,

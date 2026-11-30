@@ -14,6 +14,10 @@ use Illuminate\Support\Collection;
  */
 class CompanyCapabilityService
 {
+    public function __construct(
+        private readonly BusinessTypeRegistry $businessTypes,
+    ) {}
+
     /**
      * @return array<string, array{label: string, depends: string[]}>
      */
@@ -42,6 +46,18 @@ class CompanyCapabilityService
         return array_values(config("capabilities.profiles.{$profile}", []));
     }
 
+    public function businessType(Company $company): string
+    {
+        $type = $company->business_type ?: $this->businessTypes->default();
+
+        return $this->businessTypes->exists($type) ? $type : $this->businessTypes->default();
+    }
+
+    public function profileForCompany(Company $company): string
+    {
+        return $this->businessTypes->profile($this->businessType($company));
+    }
+
     public function isEnabled(Company $company, string $capability): bool
     {
         if (! $this->isDefined($capability)) {
@@ -52,7 +68,9 @@ class CompanyCapabilityService
             ->where('capability', $capability)
             ->first();
 
-        $enabled = $row ? (bool) $row->enabled : in_array($capability, $this->profileDefaults(), true);
+        $enabled = $row
+            ? (bool) $row->enabled
+            : in_array($capability, $this->profileDefaults($this->profileForCompany($company)), true);
 
         if (! $enabled) {
             return false;

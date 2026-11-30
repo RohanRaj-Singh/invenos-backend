@@ -248,6 +248,10 @@ class CompanySettingsTest extends CompanyTestCase
         ]);
 
         $this->adopt($company, $product);
+        \App\Models\CompanyProductStock::query()->updateOrCreate(
+            ['company_id' => $company->id, 'product_id' => $product->id],
+            ['stock_quantity' => 10, 'uncosted_qty' => 0, 'status' => 'in-stock'],
+        );
 
         $this->actingInCompany($user, $company)
             ->post('/sales', [
@@ -266,6 +270,96 @@ class CompanySettingsTest extends CompanyTestCase
             ->assertRedirect();
 
         $this->assertStringStartsWith('SALE-', Sale::latest('id')->firstOrFail()->invoice_number);
+    }
+
+    public function test_production_purchase_price_setting_defaults_off_and_is_company_scoped(): void
+    {
+        $organization = $this->organization('ORG-PROD');
+        $first = $this->company($organization, 'PROD1');
+        $second = $this->company($organization, 'PROD2');
+        $admin = $this->user('salesman');
+        $this->member($admin, $first, CompanyRole::Admin);
+
+        $service = app(CompanySettingService::class);
+        $this->assertFalse($service->get($first)['production']['update_purchase_price_from_cost']);
+
+        $this->actingInCompany($admin, $first)
+            ->put('/company/settings', [
+                'production' => ['update_purchase_price_from_cost' => true],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertTrue($service->get($first)['production']['update_purchase_price_from_cost']);
+        $this->assertFalse($service->get($second)['production']['update_purchase_price_from_cost']);
+    }
+
+    public function test_accounting_return_policy_defaults_and_is_company_scoped(): void
+    {
+        $organization = $this->organization('ORG-ACC');
+        $first = $this->company($organization, 'ACC1');
+        $second = $this->company($organization, 'ACC2');
+        $admin = $this->user('salesman');
+        $this->member($admin, $first, CompanyRole::Admin);
+        $service = app(CompanySettingService::class);
+
+        $this->assertSame('retain', $service->get($first)['accounting']['non_restocking_return_cogs']);
+
+        $this->actingInCompany($admin, $first)
+            ->put('/company/settings', [
+                'accounting' => ['non_restocking_return_cogs' => 'reverse'],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('reverse', $service->get($first)['accounting']['non_restocking_return_cogs']);
+        $this->assertSame('retain', $service->get($second)['accounting']['non_restocking_return_cogs']);
+    }
+
+    public function test_positive_adjustment_valuation_defaults_and_is_company_scoped(): void
+    {
+        $organization = $this->organization('ORG-POSADJ');
+        $first = $this->company($organization, 'POSADJ1');
+        $second = $this->company($organization, 'POSADJ2');
+        $admin = $this->user('salesman');
+        $this->member($admin, $first, CompanyRole::Admin);
+        $service = app(CompanySettingService::class);
+
+        $this->assertSame('average', $service->get($first)['accounting']['positive_adjustment_valuation']);
+
+        $this->actingInCompany($admin, $first)
+            ->put('/company/settings', [
+                'accounting' => ['positive_adjustment_valuation' => 'enter_cost'],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('enter_cost', $service->get($first)['accounting']['positive_adjustment_valuation']);
+        $this->assertSame('average', $service->get($second)['accounting']['positive_adjustment_valuation']);
+    }
+
+    public function test_invalid_accounting_policy_is_rejected(): void
+    {
+        $organization = $this->organization('ORG-ACC-BAD');
+        $company = $this->company($organization, 'ACC-BAD');
+        $admin = $this->user('salesman');
+        $this->member($admin, $company, CompanyRole::Admin);
+
+        $this->actingInCompany($admin, $company)
+            ->put('/company/settings', [
+                'accounting' => ['non_restocking_return_cogs' => 'invent-a-policy'],
+            ])
+            ->assertSessionHasErrors('accounting.non_restocking_return_cogs');
+
+        $this->actingInCompany($admin, $company)
+            ->put('/company/settings', [
+                'accounting' => ['positive_adjustment_valuation' => 'invent-a-policy'],
+            ])
+            ->assertSessionHasErrors('accounting.positive_adjustment_valuation');
+
+        $settings = app(CompanySettingService::class)->get($company);
+        $this->assertSame('retain', $settings['accounting']['non_restocking_return_cogs']);
+        $this->assertSame('average', $settings['accounting']['positive_adjustment_valuation']);
     }
 
     public function test_company_settings_are_isolated_per_company(): void

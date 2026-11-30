@@ -149,7 +149,6 @@ class AuthorizationServiceTest extends CompanyTestCase
             'organization.view',
             'organization.update',
             'organization.members.view',
-            'organization.members.invite',
             'organization.members.manage',
             'organization.companies.view',
             'organization.companies.create',

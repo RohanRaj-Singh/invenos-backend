@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { router } from '@inertiajs/react'
-import { Moon, Sun, Search, Bell, Menu, Plus, ShoppingCart, Package, Receipt } from 'lucide-react'
+import { Moon, Sun, Search, Menu, Plus, ShoppingCart, Package, Receipt } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import CompanySwitcher from '@/components/CompanySwitcher'
+import NotificationMenu from '@/features/navigation/NotificationMenu'
 import UserMenu from '@/features/navigation/UserMenu'
 import { useAuth } from '@/features/auth/AuthContext'
 import { cn } from '@/lib/utils'
@@ -116,10 +117,7 @@ export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderPr
           )}
         </div>
 
-        <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
-          <Bell className="size-4" />
-          <span className="absolute top-2 right-2 size-1.5 rounded-full bg-primary" />
-        </Button>
+        <NotificationMenu />
         <Button variant="ghost" size="icon" onClick={onToggleDark} aria-label="Toggle dark mode">
           {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
         </Button>

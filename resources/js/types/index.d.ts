@@ -14,7 +14,15 @@ export interface CompanySummary {
     name: string;
     code: string;
     status: 'active' | 'inactive';
+    business_type: string;
+    business_type_label: string;
     organization: OrganizationSummary;
+}
+
+export interface BusinessTypeOption {
+    value: string;
+    label: string;
+    description: string;
 }
 
 export interface User {
@@ -54,6 +62,7 @@ export type PageProps<
     permissions: PermissionMap;
     catalogManage: boolean;
     capabilities: string[];
+    companyCapabilities: string[];
     settings?: Record<string, unknown>;
     flash: FlashMessages;
 };

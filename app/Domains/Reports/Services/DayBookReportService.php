@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\DB;
 
 class DayBookReportService
 {
+    public function __construct(
+        private readonly CogsReportService $cogsReport,
+    ) {}
+
     /**
      * Generate the complete day book — the daily executive report.
      *
@@ -208,16 +212,10 @@ class DayBookReportService
         $totalPaymentsReceived = collect($financialEvents)->where('category', 'Payment')->where('type', 'Payment Received')->sum('amount');
         $totalPaymentsMade = collect($financialEvents)->where('category', 'Payment')->where('type', 'Payment Made')->sum('amount');
 
-        // COGS from sale_items.cost_price
+        // Net COGS from historical sale-item costs, reduced by completed returns.
         $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
 
-        $cogs = (float) DB::table('sale_items')
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->whereNull('sales.deleted_at')
-            ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
-            ->whereBetween('sales.date', [$from, $to])
-            ->select(DB::raw('SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)) as cogs'))
-            ->value('cogs') ?? 0;
+        $cogs = $this->cogsReport->netCogs($from, $to);
 
         $netSales = $totalSales - $totalSaleReturns;
         $netPurchases = $totalPurchases - $totalPurchaseReturns;

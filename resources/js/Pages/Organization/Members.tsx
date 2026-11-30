@@ -5,7 +5,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
-import type { PageProps } from '@/types'
 
 interface MemberCompany {
   id: number
@@ -40,6 +39,7 @@ interface MembersProps {
   statuses: Option[]
   currentUserId: number | null
   canTransferOwner: boolean
+  canCreateMember: boolean
 }
 
 const roleLabel = (value: string) => {
@@ -60,11 +60,7 @@ const statusLabel = (value: string) => {
 
 export default function OrganizationMembersPage(props: MembersProps) {
   const { props: pageProps } = usePage()
-  const page = pageProps as unknown as PageProps
-  const organizationPermissions = page.organizationPermissions ?? []
-  const canInvite =
-    organizationPermissions.includes('organization.members.invite')
-    || (page.organizationAdmin && organizationPermissions.length === 0)
+  const credentials = (pageProps as any).flash?.initial_credentials
   const [transferTo, setTransferTo] = useState('')
   const activeMembers = props.members.filter(
     (member) => member.status === 'active' && member.id !== props.currentUserId,
@@ -100,13 +96,29 @@ export default function OrganizationMembersPage(props: MembersProps) {
           </div>
         </div>
 
-        {canInvite && (
-          <Button className="gap-2" onClick={() => router.visit('/organization/invitations')}>
+        {props.canCreateMember && (
+          <Button className="gap-2" onClick={() => router.visit('/organization/members/create')}>
             <UserPlus className="size-4" />
-            Invite person
+            Add person
           </Button>
         )}
       </div>
+
+      {credentials && (
+        <Card className="border-emerald-200 bg-emerald-50/60">
+          <CardContent className="space-y-2 p-4">
+            <h2 className="text-sm font-semibold text-emerald-900">Account created</h2>
+            <p className="text-xs text-emerald-800">
+              Share these credentials privately. The password is shown once and is not stored in plain text.
+            </p>
+            <div className="grid grid-cols-1 gap-2 text-xs text-emerald-900 sm:grid-cols-3">
+              <span><strong>Email:</strong> {credentials.email}</span>
+              <span><strong>Username:</strong> {credentials.username}</span>
+              <span><strong>Password:</strong> <code className="rounded bg-white/70 px-1 py-0.5">{credentials.password}</code></span>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="space-y-3">
         {props.members.map((member) => (

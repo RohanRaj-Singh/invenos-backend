@@ -17,21 +17,34 @@ class EmployeeManagementTest extends CompanyTestCase
         return $user;
     }
 
-    public function test_admin_can_invite_a_company_employee(): void
+    public function test_admin_can_create_a_company_employee(): void
     {
         $organization = $this->organization('EMP');
         $company = $this->company($organization, 'EMPCO');
         $admin = $this->companyAdmin($company);
 
         $this->actingInCompany($admin, $company)
-            ->post('/company/employees', ['email' => 'new@example.com', 'role' => 'salesman'])
-            ->assertRedirect();
+            ->post('/company/employees', [
+                'name' => 'New Employee',
+                'email' => 'new@example.com',
+                'role' => 'salesman',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('initial_credentials');
 
-        $this->assertDatabaseHas('invitations', [
-            'company_id' => $company->id,
-            'email' => 'new@example.com',
-            'company_role' => 'salesman',
+        $employee = \App\Models\User::where('email', 'new@example.com')->firstOrFail();
+
+        $this->assertDatabaseHas('organization_user', [
+            'organization_id' => $organization->id,
+            'user_id' => $employee->id,
+            'role' => 'member',
         ]);
+        $this->assertDatabaseHas('company_user', [
+            'company_id' => $company->id,
+            'user_id' => $employee->id,
+            'role' => 'salesman',
+        ]);
+        $this->assertDatabaseMissing('audit_logs', ['description' => $employee->password]);
     }
 
     public function test_employee_role_can_be_changed(): void
@@ -116,14 +129,14 @@ class EmployeeManagementTest extends CompanyTestCase
         $this->member($employee, $company, CompanyRole::Salesman);
 
         $this->actingInCompany($admin, $company)
-            ->post("/company/employees/{$employee->id}/password", ['password' => 'newpass'])
+            ->post("/company/employees/{$employee->id}/password", ['password' => 'newpassword'])
             ->assertRedirect()
             ->assertSessionHas('success');
 
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('newpass', $employee->fresh()->password));
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('newpassword', $employee->fresh()->password));
     }
 
-    public function test_employee_password_must_be_at_least_four_characters(): void
+    public function test_employee_password_must_meet_the_minimum_length(): void
     {
         $organization = $this->organization('EMP7S');
         $company = $this->company($organization, 'EMP7SCO');
@@ -138,24 +151,21 @@ class EmployeeManagementTest extends CompanyTestCase
         $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password', $employee->fresh()->password));
     }
 
-    public function test_admin_can_revoke_a_company_invitation(): void
+    public function test_admin_can_remove_company_membership(): void
     {
-        \Illuminate\Support\Facades\Mail::fake();
-
         $organization = $this->organization('EMP8');
         $company = $this->company($organization, 'EMP8CO');
         $admin = $this->companyAdmin($company);
+        $employee = $this->user('salesman');
+        $this->member($employee, $company, CompanyRole::Salesman);
 
         $this->actingInCompany($admin, $company)
-            ->post('/company/employees', ['email' => 'pending@example.com', 'role' => 'salesman'])
+            ->delete("/company/employees/{$employee->id}")
             ->assertRedirect();
 
-        $invitation = \App\Models\Invitation::query()->where('email', 'pending@example.com')->firstOrFail();
-
-        $this->actingInCompany($admin, $company)
-            ->post("/company/invitations/{$invitation->id}/revoke")
-            ->assertRedirect();
-
-        $this->assertNotNull($invitation->fresh()->revoked_at);
+        $this->assertDatabaseMissing('company_user', [
+            'company_id' => $company->id,
+            'user_id' => $employee->id,
+        ]);
     }
 }

@@ -130,9 +130,9 @@ class OrganizationAdministrationTest extends CompanyTestCase
             ['put', '/organization'],
             ['get', '/organization/audit'],
             ['get', '/organization/members'],
+            ['get', '/organization/members/create'],
+            ['post', '/organization/members'],
             ['post', '/organization/owner'],
-            ['get', '/organization/invitations'],
-            ['post', '/organization/invitations'],
             ['get', '/organization/companies'],
             ['post', '/organization/companies'],
         ];

@@ -105,7 +105,7 @@ export default function ProductCardView({ products, catalogMode = false, detailB
                 <div className="flex items-center justify-between">
                   {!catalogMode && canViewCost && (
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <span>Cost: {formatCurrency(product.last_purchase_cost ?? product.default_purchase_cost ?? 0)}</span>
+                      <span>Purchase: {formatCurrency(product.default_purchase_cost ?? product.last_purchase_cost ?? 0)}</span>
                     </div>
                   )}
                   <div className="flex items-center gap-1.5">

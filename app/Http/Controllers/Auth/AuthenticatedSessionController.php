@@ -3,9 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Domains\Company\Services\CompanyResolver;
-use App\Domains\Organization\Services\OrganizationResolver;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,8 +18,12 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(): Response
+    public function create(): Response|RedirectResponse
     {
+        if (User::withTrashed()->doesntExist()) {
+            return redirect()->route('setup');
+        }
+
         return Inertia::render('Auth/Login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => session('status'),
@@ -31,6 +35,10 @@ class AuthenticatedSessionController extends Controller
      */
     public function store(LoginRequest $request): RedirectResponse
     {
+        if (User::withTrashed()->doesntExist()) {
+            return redirect()->route('setup');
+        }
+
         $request->authenticate();
 
         $request->session()->regenerate();
@@ -55,12 +63,9 @@ class AuthenticatedSessionController extends Controller
             return route('dashboard', absolute: false);
         }
 
-        if ($user->isAdmin()
-            || app(OrganizationResolver::class)->adminOrganizations($user)->isNotEmpty()) {
-            return route('workspace.index', absolute: false);
-        }
-
-        return route('dashboard', absolute: false);
+        // No company access is an onboarding/selection state, not a dashboard
+        // state. Workspace owns company creation and organization selection.
+        return route('workspace.index', absolute: false);
     }
 
     /**

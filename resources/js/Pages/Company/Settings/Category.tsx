@@ -16,6 +16,8 @@ interface CompanySettingsProps {
     inventory: Record<string, any>
     sales: Record<string, any>
     purchases: Record<string, any>
+    production: Record<string, any>
+    accounting: Record<string, any>
   }
 }
 
@@ -50,6 +52,8 @@ export default function CompanySettingsCategoryPage({ category, company, company
     inventory: { ...companySettings.inventory },
     sales: { ...companySettings.sales },
     purchases: { ...companySettings.purchases },
+    production: { ...companySettings.production },
+    accounting: { ...companySettings.accounting },
   })
 
   const setBusiness = (key: string, value: any) =>
@@ -70,7 +74,13 @@ export default function CompanySettingsCategoryPage({ category, company, company
   const setPurchases = (key: string, value: any) =>
     form.setData('purchases', { ...form.data.purchases, [key]: value })
 
-  const error = (group: 'business' | 'receipt' | 'pos' | 'inventory' | 'sales' | 'purchases', key: string) =>
+  const setProduction = (key: string, value: any) =>
+    form.setData('production', { ...form.data.production, [key]: value })
+
+  const setAccounting = (key: string, value: any) =>
+    form.setData('accounting', { ...form.data.accounting, [key]: value })
+
+  const error = (group: 'business' | 'receipt' | 'pos' | 'inventory' | 'sales' | 'purchases' | 'accounting', key: string) =>
     (form.errors as Record<string, string>)[`${group}.${key}`]
 
   const submit = (event: React.FormEvent) => {
@@ -232,13 +242,64 @@ export default function CompanySettingsCategoryPage({ category, company, company
         )}
 
         {category === 'inventory' && (
-          <Section title="Stock preferences" description="How stock is handled for this company.">
-            <Card>
-              <CardContent className="p-5">
-                <Check label="Allow stock to go below zero" checked={form.data.inventory.allow_negative_stock === true} onChange={(value) => setInventory('allow_negative_stock', value)} />
-              </CardContent>
-            </Card>
-          </Section>
+          <>
+            <Section title="Stock preferences" description="How stock is handled for this company.">
+              <Card>
+                <CardContent className="p-5">
+                  <Check label="Allow stock to go below zero" checked={form.data.inventory.allow_negative_stock === true} onChange={(value) => setInventory('allow_negative_stock', value)} />
+                </CardContent>
+              </Card>
+            </Section>
+
+            <Section title="Returns & accounting" description="How returned goods affect cost of goods sold.">
+              <Card>
+                <CardContent className="space-y-2 p-5">
+                  <Field label="Non-restocking return COGS" error={error('accounting', 'non_restocking_return_cogs')}>
+                    <select
+                      value={form.data.accounting.non_restocking_return_cogs ?? 'retain'}
+                      onChange={(event) => setAccounting('non_restocking_return_cogs', event.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring"
+                    >
+                      <option value="retain">Retain original COGS</option>
+                      <option value="reverse">Reverse original COGS</option>
+                    </select>
+                  </Field>
+                  <p className="text-xs text-muted-foreground">
+                    Saleable returns always reverse their original sale cost. Non-restocking or damaged returns can retain that cost or reverse it. The policy is snapshotted on each completed return, so changing it does not rewrite history.
+                  </p>
+                  <Field label="Positive stock adjustment valuation" error={error('accounting', 'positive_adjustment_valuation')}>
+                    <select
+                      value={form.data.accounting.positive_adjustment_valuation ?? 'average'}
+                      onChange={(event) => setAccounting('positive_adjustment_valuation', event.target.value)}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring"
+                    >
+                      <option value="average">Inherit current average cost</option>
+                      <option value="enter_cost">Require operator-entered cost</option>
+                      <option value="uncosted">Keep quantity uncosted</option>
+                    </select>
+                  </Field>
+                  <p className="text-xs text-muted-foreground">
+                    For positive adjustments, inherit the existing average, require an acquisition cost, or leave the added quantity pending valuation. Negative adjustments are unchanged.
+                  </p>
+                </CardContent>
+              </Card>
+            </Section>
+
+            <Section title="Production & costing" description="How completed production entries affect product pricing.">
+              <Card>
+                <CardContent className="space-y-2 p-5">
+                  <Check
+                    label="Automatically update purchase price from production cost"
+                    checked={form.data.production.update_purchase_price_from_cost === true}
+                    onChange={(value) => setProduction('update_purchase_price_from_cost', value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    When a production entry is successfully posted, set the product purchase price to the calculated cost per stock unit. Disabling this preserves the existing purchase price.
+                  </p>
+                </CardContent>
+              </Card>
+            </Section>
+          </>
         )}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

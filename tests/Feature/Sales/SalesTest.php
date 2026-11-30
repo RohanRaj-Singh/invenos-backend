@@ -53,7 +53,7 @@ class SalesTest extends TestCase
     public function test_insufficient_stock_rejected(): void
     {
         $p = $this->product(3);
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(\InvalidArgumentException::class);
         app(SaleService::class)->create(new CreateSaleData('INV-NO-' . uniqid(), $this->customer()->id, 'C1', '2026-07-26',
             [new SaleItemData($p->id, 'Test', 10, 1, 10, 100, 1000, 'Piece', 0, 'General')],
             0, 1000, 'cash', 'paid', 'pos', null, 'Test'));

@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react'
-import { KeyRound, Mail, Settings2, Trash2, UserPlus } from 'lucide-react'
+import { KeyRound, Settings2, Trash2, UserPlus } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -22,12 +22,17 @@ interface Employee {
 export default function EmployeesPage() {
   const { props } = usePage<any>()
   const employees: Employee[] = props.employees ?? []
-  const invitations = props.invitations ?? []
   const roles = props.roles ?? []
   const statuses: string[] = props.statuses ?? []
   const company = props.company
+  const credentials = props.flash?.initial_credentials
 
-  const form = useForm<{ email: string; role: string }>({ email: '', role: 'salesman' })
+  const form = useForm<{ name: string; email: string; username: string; role: string }>({
+    name: '',
+    email: '',
+    username: '',
+    role: 'salesman',
+  })
   const [error, setError] = useState<string | null>(null)
   const [passwordEmployee, setPasswordEmployee] = useState<Employee | null>(null)
   const [password, setPassword] = useState('')
@@ -71,9 +76,13 @@ export default function EmployeesPage() {
     return matchesSearch && matchesRole && matchesStatus
   })
 
-  const invite = (event: React.FormEvent) => {
+  const createEmployee = (event: React.FormEvent) => {
     event.preventDefault()
-    form.post('/company/employees', { preserveScroll: true, onSuccess: () => form.reset(), onError: (e) => setError(Object.values(e)[0] ?? 'Could not invite') })
+    form.post('/company/employees', {
+      preserveScroll: true,
+      onSuccess: () => form.reset(),
+      onError: (errors) => setError(Object.values(errors)[0] ?? 'Could not create the account.'),
+    })
   }
 
   return (
@@ -96,17 +105,51 @@ export default function EmployeesPage() {
           </div>
         </div>
 
+        {credentials && (
+          <Card className="border-emerald-200 bg-emerald-50/60">
+            <CardContent className="space-y-2 p-4">
+              <h2 className="text-sm font-semibold text-emerald-900">Account created</h2>
+              <p className="text-xs text-emerald-800">
+                Share these credentials privately. The password is shown once and is not stored in plain text.
+              </p>
+              <div className="grid grid-cols-1 gap-2 text-xs text-emerald-900 sm:grid-cols-3">
+                <span><strong>Email:</strong> {credentials.email}</span>
+                <span><strong>Username:</strong> {credentials.username}</span>
+                <span><strong>Password:</strong> <code className="rounded bg-white/70 px-1 py-0.5">{credentials.password}</code></span>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <Card>
           <CardContent className="space-y-3 p-4">
-            <h2 className="text-sm font-semibold">Invite an employee</h2>
-            <form onSubmit={invite} className="flex flex-col gap-2 sm:flex-row">
+            <div>
+              <h2 className="text-sm font-semibold">Add an employee</h2>
+              <p className="text-xs text-muted-foreground">
+                Creates an active account for this company. A password is generated once.
+              </p>
+            </div>
+            <form onSubmit={createEmployee} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <input
+                required
+                value={form.data.name}
+                onChange={(e) => form.setData('name', e.target.value)}
+                placeholder="Full name"
+                className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+              />
               <input
                 type="email"
                 required
                 value={form.data.email}
                 onChange={(e) => form.setData('email', e.target.value)}
                 placeholder="employee@example.com"
-                className="h-9 flex-1 rounded-lg border border-input bg-background px-3 text-sm"
+                className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+              />
+              <input
+                value={form.data.username}
+                onChange={(e) => form.setData('username', e.target.value)}
+                placeholder="Username (optional)"
+                className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
               />
               <select
                 value={form.data.role}
@@ -117,12 +160,16 @@ export default function EmployeesPage() {
                   <option key={role.value} value={role.value}>{role.label}</option>
                 ))}
               </select>
-              <Button type="submit" disabled={form.processing} className="gap-1.5">
-                <Mail className="size-4" /> Send invite
-              </Button>
+              <div className="sm:col-span-2 flex justify-end">
+                <Button type="submit" disabled={form.processing} className="gap-1.5">
+                  <UserPlus className="size-4" /> Create account
+                </Button>
+              </div>
             </form>
             {error && <p className="text-xs text-red-500">{error}</p>}
+            {form.errors.name && <p className="text-xs text-red-500">{form.errors.name}</p>}
             {form.errors.email && <p className="text-xs text-red-500">{form.errors.email}</p>}
+            {form.errors.username && <p className="text-xs text-red-500">{form.errors.username}</p>}
           </CardContent>
         </Card>
 
@@ -220,25 +267,6 @@ export default function EmployeesPage() {
           </CardContent>
         </Card>
 
-        {invitations.length > 0 && (
-          <Card>
-            <CardContent className="p-4">
-              <h2 className="mb-2 text-sm font-semibold">Pending invitations</h2>
-              <div className="divide-y divide-border">
-                {invitations.map((invitation: any) => (
-                  <div key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                    <span>{invitation.email}</span>
-                    <span className="text-xs text-muted-foreground">{invitation.company_role} · expires {invitation.expires_at}</span>
-                    <span className="flex gap-1">
-                      <Button variant="outline" size="sm" onClick={() => router.post(`/company/invitations/${invitation.id}/resend`, {}, { preserveScroll: true })}>Resend</Button>
-                      <Button variant="outline" size="sm" className="text-red-600" onClick={() => router.post(`/company/invitations/${invitation.id}/revoke`, {}, { preserveScroll: true })}>Revoke</Button>
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
       </div>
 
       <Dialog open={passwordEmployee !== null} onOpenChange={(open) => { if (!open) setPasswordEmployee(null) }}>
@@ -247,7 +275,7 @@ export default function EmployeesPage() {
             <div>
               <h2 className="text-base font-semibold">Set password</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                New password for {passwordEmployee?.name}. Minimum 4 characters.
+                New password for {passwordEmployee?.name}. Minimum 8 characters.
               </p>
             </div>
 
@@ -257,7 +285,7 @@ export default function EmployeesPage() {
                 type="password"
                 autoFocus
                 required
-                minLength={4}
+                minLength={8}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-ring"
@@ -269,7 +297,7 @@ export default function EmployeesPage() {
               <Button type="button" variant="outline" onClick={() => setPasswordEmployee(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={savingPassword || password.length < 4}>
+              <Button type="submit" disabled={savingPassword || password.length < 8}>
                 {savingPassword ? 'Saving…' : 'Save password'}
               </Button>
             </div>

@@ -122,7 +122,19 @@ class ProductService
                 app(CompanyGuard::class)->category((int) $data['category_id']);
             }
 
+            $previousBaseUnit = $product->base_unit_id;
+
             $product->update($data);
+
+            // A base-unit change leaves custom selling units pointing at the old
+            // unit, which then shows up as a bogus entry option. Reset them to
+            // the new stock unit so the product has one consistent unit system.
+            if (array_key_exists('base_unit_id', $data)
+                && ($data['base_unit_id'] ?: 'piece') !== ($previousBaseUnit ?: 'piece')
+                && ! array_key_exists('selling_units', $data)
+                && ! array_key_exists('packaging', $data)) {
+                $this->realignSellingUnitsToBaseUnit($product);
+            }
 
             // If packaging levels were provided, update them and re-derive
             if (array_key_exists('packaging', $data)) {
@@ -269,6 +281,28 @@ class ProductService
             $target->barcode = $unit['barcode'] ?? $target->barcode;
             $target->sku = $unit['sku'] ?? $target->sku;
             $target->save();
+        }
+    }
+
+    /**
+     * Point custom selling units at the product's new stock unit.
+     *
+     * Their quantity factors are reset to 1 because the old factors described
+     * the previous unit system, not the new one.
+     */
+    private function realignSellingUnitsToBaseUnit(Product $product): void
+    {
+        $baseUnitId = $product->base_unit_id ?: 'piece';
+        $unitName = app(ProductUnitService::class)->resolveDisplayUnit($baseUnitId);
+
+        $units = SellingUnit::where('product_id', $product->id)->get();
+
+        foreach ($units as $unit) {
+            $unit->update([
+                'unit_id' => $baseUnitId,
+                'quantity' => 1,
+                'name' => $unit->packaging_id === null ? $unitName : $unit->name,
+            ]);
         }
     }
 

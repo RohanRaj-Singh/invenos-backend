@@ -49,6 +49,7 @@ export default function PlatformUsersPage() {
                   <th className="px-4 py-2 font-medium">Organizations</th>
                   <th className="px-4 py-2 font-medium">Companies</th>
                   <th className="px-4 py-2 font-medium">Role</th>
+                  <th className="px-4 py-2 font-medium text-right">Account</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -66,10 +67,22 @@ export default function PlatformUsersPage() {
                         {!user.active && <Badge variant="secondary">Inactive</Badge>}
                       </div>
                     </td>
+                    <td className="px-4 py-3 text-right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (user.active && !window.confirm(`Deactivate ${user.name}? They will be signed out and unable to log in.`)) return
+                          router.put(`/platform/users/${user.id}`, { active: !user.active }, { preserveScroll: true })
+                        }}
+                      >
+                        {user.active ? 'Deactivate' : 'Activate'}
+                      </Button>
+                    </td>
                   </tr>
                 ))}
                 {rows.length === 0 && (
-                  <tr><td colSpan={4} className="px-4 py-8 text-center text-muted-foreground">No users found.</td></tr>
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">No users found.</td></tr>
                 )}
               </tbody>
             </table>

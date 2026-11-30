@@ -19,7 +19,7 @@ class ReturnModel extends Model
         'company_id', 'return_number', 'type',
         'reference_type', 'reference_id',
         'contact_id', 'return_date', 'reason_id', 'reason_note',
-        'status',
+        'status', 'non_restock_cogs_treatment',
         'subtotal', 'discount', 'grand_total',
         'refund_amount', 'refund_method',
         'effects_applied_at', 'reversal_of_id',

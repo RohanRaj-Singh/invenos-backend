@@ -48,7 +48,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     description: 'Stock behaviour and inventory defaults for this company.',
     href: '/company/settings/inventory',
     icon: Package,
-    sections: ['Stock preferences'],
+    sections: ['Stock preferences', 'Returns & accounting', 'Production & costing'],
     visible: (can) => can('settings', 'view'),
   },
   {

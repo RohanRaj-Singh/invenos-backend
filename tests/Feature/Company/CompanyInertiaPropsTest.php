@@ -67,6 +67,8 @@ class CompanyInertiaPropsTest extends CompanyTestCase
 
     public function test_guest_receives_empty_company_props(): void
     {
+        $this->user('salesman');
+
         $this->get('/login')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page

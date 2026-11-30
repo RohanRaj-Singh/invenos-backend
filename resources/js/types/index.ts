@@ -14,7 +14,15 @@ export interface CompanySummary {
   name: string
   code: string
   status: 'active' | 'inactive'
+  business_type: string
+  business_type_label: string
   organization: OrganizationSummary
+}
+
+export interface BusinessTypeOption {
+  value: string
+  label: string
+  description: string
 }
 
 export interface User {
@@ -341,6 +349,8 @@ export interface CartItem {
 
 export interface POSCustomer {
   id: string; name: string; phone: string
+  /** Normalized WhatsApp destination supplied by the backend. */
+  whatsapp?: string | null
 }
 
 export type PaymentMethod = 'cash' | 'card' | 'transfer' | 'easypaisa' | 'jazzcash'

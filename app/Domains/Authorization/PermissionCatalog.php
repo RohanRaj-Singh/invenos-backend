@@ -42,7 +42,6 @@ final class PermissionCatalog
             'organization.view',
             'organization.update',
             'organization.members.view',
-            'organization.members.invite',
             'organization.members.manage',
             'organization.companies.view',
             'organization.companies.create',
@@ -69,6 +68,11 @@ final class PermissionCatalog
             'contacts.view', 'contacts.create', 'contacts.edit', 'contacts.delete', 'contacts.view_balance',
             'settings.view', 'settings.manage',
             'employees.manage', 'commissions.manage', 'commissions.payout', 'commissions.view',
+            'warehouse.view',
+            'warehouse.production.view', 'warehouse.production.create', 'warehouse.production.reverse',
+            'warehouse.transfers.view', 'warehouse.transfers.create', 'warehouse.transfers.dispatch',
+            'warehouse.transfers.receive', 'warehouse.transfers.cancel', 'warehouse.transfers.reverse',
+            'warehouse.reports.view',
         ];
     }
 

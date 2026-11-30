@@ -43,7 +43,7 @@ function getSalePrice(p: BackendProduct): number {
 }
 
 function getCostPrice(p: BackendProduct): number {
-  return p.last_purchase_cost ?? p.default_purchase_cost ?? 0
+  return p.default_purchase_cost ?? p.last_purchase_cost ?? 0
 }
 
 export default function ProductTable({ products, catalogMode = false, detailBasePath = '/inventory/product' }: ProductTableProps) {

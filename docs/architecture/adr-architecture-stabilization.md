@@ -69,3 +69,11 @@
 **Reason:** Prevents core from depending on Warehouse and preserves multi-business support.
 
 **Consequences:** Warehouse implementation waits for capability registry, inventory ownership and notification/event boundaries.
+
+## ADR-012 — Business types select capability profiles
+
+**Decision:** Add a validated `companies.business_type` string (`retail`, `warehouse`) and resolve its default capabilities from `config/business_types.php` and `config/capabilities.php`. Company overrides remain authoritative and are never erased by a profile change. Business type is not a permission and does not create controller-level branching.
+
+**Reason:** Warehouse needs a reusable business identity without a parallel feature-flag system or duplicate shared modules.
+
+**Consequences:** Existing companies default to Retail; new business types are configuration additions; controlled type changes are blocked after operational history.

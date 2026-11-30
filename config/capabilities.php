@@ -9,6 +9,8 @@ return [
     | runtime business-type branch. Companies may override individual keys.
     */
     'profiles' => [
+        // Kept as an alias for older deployments/tests. New companies use the
+        // retail business type, which resolves to the same core profile.
         'standard' => [
             'contacts.core',
             'products.core',
@@ -21,9 +23,38 @@ return [
             'commission.core',
             'reports.core',
         ],
+        'retail' => [
+            'contacts.core',
+            'products.core',
+            'inventory.core',
+            'purchasing.core',
+            'sales.core',
+            'payments.core',
+            'expenses.core',
+            'returns.core',
+            'commission.core',
+            'reports.core',
+            'warehouse.transfers.receive',
+        ],
+        'warehouse' => [
+            'contacts.core',
+            'products.core',
+            'inventory.core',
+            'purchasing.core',
+            'sales.core',
+            'payments.core',
+            'expenses.core',
+            'returns.core',
+            'reports.core',
+            'warehouse.core',
+            'warehouse.production',
+            'warehouse.transfers',
+            'warehouse.transfers.receive',
+            'warehouse.wholesale',
+        ],
     ],
 
-    'default_profile' => 'standard',
+    'default_profile' => 'retail',
 
     /*
     |--------------------------------------------------------------------------
@@ -42,5 +73,18 @@ return [
         'returns.core' => ['label' => 'Returns', 'depends' => ['sales.core', 'purchasing.core']],
         'commission.core' => ['label' => 'Commission', 'depends' => ['sales.core']],
         'reports.core' => ['label' => 'Reports', 'depends' => []],
+
+        // Warehouse extension capabilities. They enable extension workflows,
+        // never permissions; the permission catalog remains authoritative.
+        'warehouse.core' => ['label' => 'Warehouse', 'depends' => [
+            'contacts.core', 'products.core', 'inventory.core',
+            'purchasing.core', 'sales.core', 'reports.core',
+        ]],
+        'warehouse.production' => ['label' => 'Warehouse production', 'depends' => ['warehouse.core']],
+        'warehouse.transfers' => ['label' => 'Stock transfers', 'depends' => ['warehouse.core']],
+        'warehouse.transfers.receive' => ['label' => 'Incoming stock transfers', 'depends' => [
+            'inventory.core', 'products.core', 'contacts.core',
+        ]],
+        'warehouse.wholesale' => ['label' => 'Wholesale selling', 'depends' => ['warehouse.core']],
     ],
 ];

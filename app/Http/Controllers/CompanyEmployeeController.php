@@ -4,19 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Domains\Company\CompanyContext;
 use App\Domains\Company\Enums\CompanyRole;
-use App\Domains\Organization\Enums\OrganizationRole;
-use App\Mail\OrganizationInvitationMail;
+use App\Domains\Organization\Services\UserProvisioningService;
 use App\Models\CommissionRule;
-use App\Models\Invitation;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -44,26 +41,9 @@ class CompanyEmployeeController extends Controller
             ])
             ->values();
 
-        $invitations = Invitation::query()
-            ->where('organization_id', $company->organization_id)
-            ->where('company_id', $company->id)
-            ->whereNull('accepted_at')
-            ->whereNull('revoked_at')
-            ->where('expires_at', '>', now())
-            ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (Invitation $invitation) => [
-                'id' => $invitation->id,
-                'email' => $invitation->email,
-                'company_role' => $invitation->company_role,
-                'expires_at' => $invitation->expires_at,
-            ])
-            ->values();
-
         return Inertia::render('Company/Employees', [
             'company' => $company->only(['id', 'name', 'code']),
             'employees' => $members,
-            'invitations' => $invitations,
             'roles' => collect(CompanyRole::assignable())
                 ->map(fn (CompanyRole $role) => ['value' => $role->value, 'label' => $role->label()])
                 ->values(),
@@ -71,59 +51,33 @@ class CompanyEmployeeController extends Controller
         ]);
     }
 
-    public function store(Request $request, CompanyContext $context): RedirectResponse
+    public function store(Request $request, CompanyContext $context, UserProvisioningService $provisioning): RedirectResponse
     {
         $company = $context->requireCompany();
 
         $data = $request->validate([
-            'email' => ['required', 'email', 'max:255'],
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'username' => [
+                'nullable',
+                'string',
+                'max:100',
+                'regex:/^[A-Za-z0-9._-]+$/',
+                'unique:users,username',
+            ],
             'role' => ['required', Rule::in(array_map(fn (CompanyRole $r) => $r->value, CompanyRole::assignable()))],
         ]);
 
-        $email = Str::lower(trim($data['email']));
-
-        $existing = User::query()->where('email', $email)->first();
-
-        if ($existing !== null && DB::table('company_user')
-            ->where('company_id', $company->id)
-            ->where('user_id', $existing->id)
-            ->exists()) {
-            throw ValidationException::withMessages(['email' => 'This person already belongs to the company.']);
-        }
-
-        $pending = Invitation::query()->pending()
-            ->where('organization_id', $company->organization_id)
-            ->where('company_id', $company->id)
-            ->where('email', $email)
-            ->exists();
-
-        if ($pending) {
-            throw ValidationException::withMessages(['email' => 'A pending invitation already exists for this email.']);
-        }
-
-        $token = Str::random(60);
-
-        $invitation = Invitation::create([
-            'organization_id' => $company->organization_id,
-            'company_id' => $company->id,
-            'email' => $email,
-            'role' => OrganizationRole::Member->value,
-            'company_role' => $data['role'],
-            'token_hash' => hash('sha256', $token),
-            'invited_by_user_id' => $request->user()->id,
-            'expires_at' => now()->addDays(7),
-        ]);
-
-        try {
-            Mail::to($email)->send(new OrganizationInvitationMail($invitation->load('organization', 'company', 'invitedBy'), $token));
-            $invitation->forceFill(['sent_at' => now()])->save();
-        } catch (\Throwable $exception) {
-            Log::warning('Company invitation email could not be sent.', ['invitation_id' => $invitation->id, 'error' => $exception->getMessage()]);
-        }
+        $result = $provisioning->provisionCompanyEmployee($request->user(), $company, $data);
 
         return back()
-            ->with('success', "Invitation sent to {$email}.")
-            ->with('invitation_url', route('invitations.accept', ['token' => $token]));
+            ->with('success', "Account created for {$result['user']->name}.")
+            ->with('initial_credentials', [
+                'name' => $result['user']->name,
+                'email' => $result['user']->email,
+                'username' => $result['user']->username,
+                'password' => $result['password'],
+            ]);
     }
 
     public function update(Request $request, User $user, CompanyContext $context): RedirectResponse
@@ -189,49 +143,6 @@ class CompanyEmployeeController extends Controller
         return back()->with('success', "{$user->name} was removed from the company.");
     }
 
-    public function resendInvitation(Request $request, int $invitation, CompanyContext $context): RedirectResponse
-    {
-        $company = $context->requireCompany();
-        $model = Invitation::query()->where('company_id', $company->id)->findOrFail($invitation);
-
-        if ($model->accepted_at !== null || $model->revoked_at !== null) {
-            throw ValidationException::withMessages(['invitation' => 'This invitation is no longer pending.']);
-        }
-
-        $token = Str::random(60);
-
-        $model->forceFill([
-            'token_hash' => hash('sha256', $token),
-            'expires_at' => now()->addDays(7),
-            'sent_at' => null,
-        ])->save();
-
-        try {
-            Mail::to($model->email)->send(new OrganizationInvitationMail($model->load('organization', 'company', 'invitedBy'), $token));
-            $model->forceFill(['sent_at' => now()])->save();
-        } catch (\Throwable $exception) {
-            Log::warning('Company invitation resend failed.', ['invitation_id' => $model->id, 'error' => $exception->getMessage()]);
-        }
-
-        return back()
-            ->with('success', "Invitation resent to {$model->email}.")
-            ->with('invitation_url', route('invitations.accept', ['token' => $token]));
-    }
-
-    public function revokeInvitation(Request $request, int $invitation, CompanyContext $context): RedirectResponse
-    {
-        $company = $context->requireCompany();
-        $model = Invitation::query()->where('company_id', $company->id)->findOrFail($invitation);
-
-        if ($model->accepted_at !== null || $model->revoked_at !== null) {
-            throw ValidationException::withMessages(['invitation' => 'This invitation is no longer revocable.']);
-        }
-
-        $model->forceFill(['revoked_at' => now()])->save();
-
-        return back()->with('success', 'Invitation revoked.');
-    }
-
     public function resetPassword(Request $request, User $user, CompanyContext $context): RedirectResponse
     {
         $company = $context->requireCompany();
@@ -244,7 +155,7 @@ class CompanyEmployeeController extends Controller
         abort_unless($isMember, 404);
 
         $data = $request->validate([
-            'password' => ['required', 'string', 'min:4', 'max:255'],
+            'password' => ['required', 'string', 'max:255', Rules\Password::defaults()],
         ]);
 
         $user->forceFill([

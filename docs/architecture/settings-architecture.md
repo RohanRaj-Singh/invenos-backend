@@ -33,7 +33,7 @@
 | General | `/company/settings/general` | `business` | `settings.view` |
 | Sales & POS | `/company/settings/sales` | `pos`, `receipt`, `sales` | `settings.view` |
 | Purchases | `/company/settings/purchases` | `purchases` | `settings.view` |
-| Inventory | `/company/settings/inventory` | `inventory` | `settings.view` |
+| Inventory | `/company/settings/inventory` | `inventory`, `accounting`, `production` | `settings.view` |
 | Employees & Access | `/company/settings/employees` → `/company/employees` | employee management + capabilities | `employees.manage` |
 | Commissions | `/company/settings/commissions` | `commission` + link to commission rules | `commissions.manage` |
 
@@ -44,7 +44,7 @@ The landing page itself is available when the user has any of `settings.view`, `
 - **General:** business name, phone, email, website, address, description, currency, currency symbol, timezone, date format, time format.
 - **Sales & POS:** default payment method, hold sales, sale/purchase receipt titles, paper size, header/footer/terms, receipt party visibility, sale number prefix.
 - **Purchases:** purchase number prefix.
-- **Inventory:** allow negative stock.
+- **Inventory:** allow negative stock; non-restocking return COGS policy; positive-adjustment valuation; automatic production purchase-price update.
 - **Employees & Access:** existing invite/role/suspend/remove, password set, capabilities.
 - **Commissions:** enable commission, require approval, commission rules link, commission workspace link.
 
@@ -105,6 +105,14 @@ Company and platform settings never share a destination:
 - `receipt.show_business_name`, `receipt.show_phone`, `receipt.show_business_address`
 
 Category forms submit the complete loaded settings object, so saving one category does not erase other groups.
+
+### Accounting and production
+
+- `accounting.non_restocking_return_cogs` (`retain` default, `reverse`) controls non-restocking/damaged return COGS. The value is snapshotted on `returns.non_restock_cogs_treatment` at completion so later setting changes cannot rewrite historical reports.
+- `accounting.positive_adjustment_valuation` (`average` default, `enter_cost`, `uncosted`) controls how positive stock adjustments affect valuation. It affects new adjustments only; the resulting average and movement are persisted at completion.
+- `production.update_purchase_price_from_cost` (false default) controls whether successful production updates the product's purchase price.
+- Saleable return COGS is fixed to original sale-item cost and is not configurable.
+- The return accounting-date policy and cash-basis profit view remain deferred.
 
 ### Commission
 

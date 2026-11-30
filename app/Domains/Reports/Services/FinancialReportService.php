@@ -13,6 +13,10 @@ use Illuminate\Support\Facades\DB;
 
 class FinancialReportService
 {
+    public function __construct(
+        private readonly CogsReportService $cogsReport,
+    ) {}
+
     /**
      * Business Financial Overview — not a true accounting report,
      * but a comprehensive view of where the business's money is.
@@ -52,13 +56,7 @@ class FinancialReportService
             ->whereBetween('date', [$from, $to])
             ->sum('amount');
 
-        $cogs = (float) DB::table('sale_items')
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->whereNull('sales.deleted_at')
-            ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
-            ->whereBetween('sales.date', [$from, $to])
-            ->select(DB::raw('SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)) as cogs'))
-            ->value('cogs') ?? 0;
+        $cogs = $this->cogsReport->netCogs($from, $to);
 
         $grossProfit = $netSales - $cogs;
         $netProfit = $grossProfit - $totalExpenses - $commissionExpense;
@@ -204,13 +202,7 @@ class FinancialReportService
             ->where('return_date', '<=', $asOf)->sum('grand_total');
         $companyId ??= app(\App\Domains\Company\Services\CompanyScope::class)->id();
 
-        $cogsUpTo = (float) DB::table('sale_items')
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->whereNull('sales.deleted_at')
-            ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
-            ->where('sales.date', '<=', $asOf)
-            ->selectRaw('COALESCE(SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)), 0) as v')
-            ->value('v');
+        $cogsUpTo = $this->cogsReport->cogsUpTo($asOf);
         $expensesUpTo = (float) Expense::where('date', '<=', $asOf)->sum('amount');
         $commission = app(\App\Domains\Commission\Services\CommissionAccountingService::class);
         $commissionExpenseUpTo = $commission->expenseBetween((int) $inventoryCompanyId, '2000-01-01', $asOf);

@@ -1,8 +1,10 @@
-import { useState } from 'react'
-import { Printer, Share2, ChevronDown, ExternalLink, MessageCircle, FileDown, X } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { Printer, Share2, ChevronDown, ExternalLink, Loader2, FileDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { shareInvoice } from '@/lib/share-invoice'
+import { whatsappUrl } from '@/lib/whatsapp'
 
 interface DocumentActionsProps {
   title: string
@@ -12,32 +14,56 @@ interface DocumentActionsProps {
   outstanding: number
   currency?: string
   pdfUrl?: string
+  /** Backend-normalized WhatsApp destination for the document's party. */
+  whatsappNumber?: string | null
 }
 
 /** Toolbar above the invoice paper — Print button + Share dropdown */
 export default function DocumentActions({
-  title, invoiceNumber, partyName, total, outstanding, currency = 'Rs.', pdfUrl,
+  title, invoiceNumber, partyName, total, outstanding, currency = 'Rs.', pdfUrl, whatsappNumber,
 }: DocumentActionsProps) {
   const [shareOpen, setShareOpen] = useState(false)
+  const [sharing, setSharing] = useState(false)
 
-  const whatsappMessage = encodeURIComponent(
+  const whatsappMessage =
     `*${title}*\n\n` +
     `Invoice: ${invoiceNumber}\n` +
     `Party: ${partyName}\n` +
     `Total: ${currency} ${total.toLocaleString()}` +
     (outstanding > 0 ? `\nOutstanding: ${currency} ${outstanding.toLocaleString()}` : '') +
     `\n\nThank you for your business.`
-  )
+
+  const share = useCallback(async () => {
+    if (sharing) return
+
+    // Documents without a generated PDF (purchase bills, payment receipts) keep
+    // their original behaviour: send the prefilled message only.
+    if (!pdfUrl) {
+      window.open(whatsappUrl(whatsappNumber, whatsappMessage), '_blank', 'noopener')
+      setShareOpen(false)
+      return
+    }
+
+    setSharing(true)
+    setShareOpen(false)
+    try {
+      await shareInvoice({
+        pdfUrl,
+        filename: `${invoiceNumber}.pdf`,
+        message: whatsappMessage,
+        whatsappNumber,
+      })
+    } finally {
+      setSharing(false)
+    }
+  }, [pdfUrl, sharing, invoiceNumber, whatsappNumber, whatsappMessage])
 
   const shareActions = [
     {
-      label: 'WhatsApp',
-      icon: MessageCircle,
+      label: pdfUrl ? 'Share Invoice' : 'Send on WhatsApp',
+      icon: Share2,
       primary: true,
-      onClick: () => {
-        window.open(`https://wa.me/?text=${whatsappMessage}`, '_blank')
-        setShareOpen(false)
-      },
+      onClick: share,
     },
     {
       label: 'Copy Link',
@@ -53,7 +79,7 @@ export default function DocumentActions({
       icon: FileDown,
       disabled: !pdfUrl,
       onClick: () => {
-        if (pdfUrl) window.open(pdfUrl, '_blank')
+        if (pdfUrl) window.open(pdfUrl, '_blank', 'noopener')
         else toast.info('PDF export is not available for this document')
         setShareOpen(false)
       },
@@ -79,11 +105,12 @@ export default function DocumentActions({
           <Button
             variant="outline"
             onClick={() => setShareOpen(!shareOpen)}
+            disabled={sharing}
             className="gap-2"
           >
-            <Share2 className="size-4" />
-            <span>Share</span>
-            <ChevronDown className="size-3.5 text-gray-400" />
+            {sharing ? <Loader2 className="size-4 animate-spin" /> : <Share2 className="size-4" />}
+            <span>{sharing ? 'Preparing…' : 'Share'}</span>
+            {!sharing && <ChevronDown className="size-3.5 text-gray-400" />}
           </Button>
 
           {shareOpen && (

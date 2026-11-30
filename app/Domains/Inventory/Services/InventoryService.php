@@ -3,6 +3,7 @@
 namespace App\Domains\Inventory\Services;
 
 use App\Domains\Company\CompanyContext;
+use App\Domains\Company\Services\CompanyScope;
 use App\Domains\Contracts\InventoryOperations;
 use App\Domains\Settings\Services\CompanySettingService;
 use App\Models\CompanyProductStock;
@@ -127,6 +128,20 @@ class InventoryService implements InventoryOperations
         ?string $user = null,
         ?string $documentDate = null,
     ): InventoryTransaction {
+        if ($quantity > 0) {
+            $product = Product::withArchived()->lockForUpdate()->findOrFail($productId);
+            app(CompanyStockService::class)->hydrate($product);
+
+            if ($unitCost !== null && $unitCost > 0) {
+                $this->applyIncomingCost($product, $quantity, $unitCost);
+            } else {
+                // Unknown opening stock must not masquerade as fully costed.
+                $product->uncosted_qty = (float) ($product->uncosted_qty ?? 0) + $quantity;
+            }
+
+            $product->save();
+        }
+
         return $this->applyMovement(
             productId: $productId,
             type: 'adjustment',
@@ -183,31 +198,295 @@ class InventoryService implements InventoryOperations
             $product->default_purchase_cost = $unitCost;
         }
 
-        if ($costPerBase === null) {
-            $product->save();
-            return;
+        if ($costPerBase !== null) {
+            $this->applyIncomingCost($product, $baseQuantity, $costPerBase);
         }
 
+        $product->save();
+    }
+
+    /**
+     * Apply an incoming quantity at an explicit cost using the established
+     * weighted-average policy. Both purchases and production use this method.
+     */
+    private function applyIncomingCost(Product $product, float $incomingQty, float $costPerBase): void
+    {
         $qtyOnHand = (float) $product->stock_quantity;
         $uncosted = (float) ($product->uncosted_qty ?? 0);
         $oldAvg = $product->average_cost ?? $product->opening_cost;
-        $inQty = $baseQuantity;
 
         if ($oldAvg === null) {
             // Existing stock has no reliable cost: keep it uncosted rather than
-            // pretending it was bought at this price.
+            // pretending it was bought/produced at this price.
             if ($qtyOnHand > 0) {
                 $product->uncosted_qty = $uncosted + $qtyOnHand;
             }
             $product->average_cost = $costPerBase;
-        } else {
-            $costedQty = max(0, $qtyOnHand - $uncosted);
-            $product->average_cost = ($costedQty + $inQty) > 0
-                ? (($costedQty * $oldAvg) + ($inQty * $costPerBase)) / ($costedQty + $inQty)
-                : $costPerBase;
+            return;
         }
 
+        $costedQty = max(0, $qtyOnHand - $uncosted);
+        $product->average_cost = ($costedQty + $incomingQty) > 0
+            ? (($costedQty * $oldAvg) + ($incomingQty * $costPerBase)) / ($costedQty + $incomingQty)
+            : $costPerBase;
+    }
+
+    /**
+     * Receive finished production stock at an explicit unit cost.
+     *
+     * @return array{transaction: InventoryTransaction, previous_stock_quantity: float, previous_average_cost: ?float, previous_uncosted_qty: float}
+     */
+    public function receiveProduction(
+        int $productId,
+        float $quantity,
+        float $unitCost,
+        ?string $reference = null,
+        ?string $user = null,
+        ?string $documentDate = null,
+        ?string $idempotencyKey = null,
+    ): array {
+        if ($quantity <= 0 || $unitCost <= 0) {
+            throw new \InvalidArgumentException('Production quantity and unit cost must be greater than zero.');
+        }
+
+        if ($idempotencyKey !== null) {
+            $existing = InventoryTransaction::forCompany((int) app(CompanyScope::class)->requireId())
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing !== null) {
+                return [
+                    'transaction' => $existing,
+                    'previous_stock_quantity' => (float) ($existing->previous_balance ?? 0),
+                    'previous_average_cost' => null,
+                    'previous_uncosted_qty' => 0.0,
+                ];
+            }
+        }
+
+        $product = Product::withArchived()->lockForUpdate()->findOrFail($productId);
+        app(CompanyStockService::class)->hydrate($product);
+        $previousStock = (float) $product->stock_quantity;
+        $previousAverage = $product->average_cost === null ? null : (float) $product->average_cost;
+        $previousUncosted = (float) ($product->uncosted_qty ?? 0);
+
+        $this->applyIncomingCost($product, $quantity, $unitCost);
         $product->save();
+
+        $transaction = $this->applyMovement(
+            productId: $productId,
+            type: 'production',
+            quantity: $quantity,
+            reference: $reference,
+            notes: 'Production receipt',
+            user: $user,
+            referenceType: 'production',
+            unitCost: $unitCost,
+            documentDate: $documentDate,
+            idempotencyKey: $idempotencyKey,
+        );
+
+        return [
+            'transaction' => $transaction,
+            'previous_stock_quantity' => $previousStock,
+            'previous_average_cost' => $previousAverage,
+            'previous_uncosted_qty' => $previousUncosted,
+        ];
+    }
+
+    public function reverseProduction(
+        int $productId,
+        float $quantity,
+        int $productionInventoryTransactionId,
+        ?float $restoreAverageCost,
+        float $restoreUncostedQty,
+        ?string $reference = null,
+        ?string $notes = null,
+        ?string $user = null,
+        ?string $idempotencyKey = null,
+    ): InventoryTransaction {
+        if ($quantity <= 0) {
+            throw new \InvalidArgumentException('Production reversal quantity must be positive.');
+        }
+
+        if ($idempotencyKey !== null) {
+            $existing = InventoryTransaction::forCompany((int) app(CompanyScope::class)->requireId())
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
+
+        $product = Product::withArchived()->lockForUpdate()->findOrFail($productId);
+        app(CompanyStockService::class)->hydrate($product);
+
+        if ((float) $product->stock_quantity < $quantity) {
+            throw new \InvalidArgumentException('Insufficient stock to reverse this production entry.');
+        }
+
+        $laterMovement = InventoryTransaction::where('product_id', $productId)
+            ->where('id', '>', $productionInventoryTransactionId)
+            ->exists();
+
+        if ($laterMovement) {
+            throw new \InvalidArgumentException(
+                'Production cannot be reversed after later stock movements for this product.'
+            );
+        }
+
+        $oldStock = (float) $product->stock_quantity;
+        $product->stock_quantity = max(0, $oldStock - $quantity);
+        $product->uncosted_qty = max(0, $restoreUncostedQty);
+        $product->average_cost = $restoreAverageCost;
+        $product->status = app(CompanyStockService::class)->statusFor(
+            (float) $product->stock_quantity,
+            $product,
+        );
+        $product->save();
+
+        return InventoryTransaction::create([
+            'product_id' => $productId,
+            'type' => 'production-reversal',
+            'quantity' => -$quantity,
+            'unit_cost' => null,
+            'unit' => $product->base_unit_id,
+            'date' => now()->format('Y-m-d'),
+            'reference' => $reference ?? 'REV-PROD-' . $productionInventoryTransactionId,
+            'notes' => $notes ?? 'Production entry reversed',
+            'user' => $user,
+            'running_balance' => $product->stock_quantity,
+            'previous_balance' => $oldStock,
+            'reference_type' => 'production',
+            'reference_id' => $productionInventoryTransactionId,
+            'idempotency_key' => $idempotencyKey,
+        ]);
+    }
+
+    public function recordTransferOut(
+        int $productId,
+        float $quantity,
+        int $transferId,
+        int $transferItemId,
+        float $unitCost,
+        ?string $reference = null,
+        ?string $notes = null,
+        ?string $user = null,
+        ?string $idempotencyKey = null,
+    ): InventoryTransaction {
+        if ($quantity <= 0) {
+            throw new \InvalidArgumentException('Transfer-out quantity must be positive.');
+        }
+
+        return $this->applyMovement(
+            productId: $productId,
+            type: 'transfer-out',
+            quantity: -$quantity,
+            reference: $reference,
+            notes: $notes,
+            user: $user,
+            referenceType: 'warehouse_transfer',
+            referenceId: $transferId,
+            unitCost: $unitCost,
+            idempotencyKey: $idempotencyKey,
+            transferId: $transferId,
+            transferItemId: $transferItemId,
+        );
+    }
+
+    public function recordTransferIn(
+        int $productId,
+        float $quantity,
+        float $unitCost,
+        int $transferId,
+        int $transferItemId,
+        int $receiptId,
+        ?string $reference = null,
+        ?string $notes = null,
+        ?string $user = null,
+        ?string $idempotencyKey = null,
+    ): InventoryTransaction {
+        if ($quantity <= 0 || $unitCost <= 0) {
+            throw new \InvalidArgumentException('Transfer-in quantity and unit cost must be positive.');
+        }
+
+        if ($idempotencyKey !== null) {
+            $existing = InventoryTransaction::forCompany((int) app(CompanyScope::class)->requireId())
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
+
+        $product = Product::withArchived()->lockForUpdate()->findOrFail($productId);
+        app(CompanyStockService::class)->hydrate($product);
+        $this->applyIncomingCost($product, $quantity, $unitCost);
+        $product->save();
+
+        return $this->applyMovement(
+            productId: $productId,
+            type: 'transfer-in',
+            quantity: $quantity,
+            reference: $reference,
+            notes: $notes,
+            user: $user,
+            referenceType: 'warehouse_transfer',
+            referenceId: $transferId,
+            unitCost: $unitCost,
+            idempotencyKey: $idempotencyKey,
+            transferId: $transferId,
+            transferItemId: $transferItemId,
+            transferReceiptId: $receiptId,
+        );
+    }
+
+    public function recordTransferCancel(
+        int $productId,
+        float $quantity,
+        float $unitCost,
+        int $transferId,
+        int $transferItemId,
+        ?string $reference = null,
+        ?string $notes = null,
+        ?string $user = null,
+        ?string $idempotencyKey = null,
+    ): InventoryTransaction {
+        if ($quantity <= 0 || $unitCost < 0) {
+            throw new \InvalidArgumentException('Transfer-cancel quantity and cost are invalid.');
+        }
+
+        if ($idempotencyKey !== null) {
+            $existing = InventoryTransaction::forCompany((int) app(CompanyScope::class)->requireId())
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
+
+        $product = Product::withArchived()->lockForUpdate()->findOrFail($productId);
+        app(CompanyStockService::class)->hydrate($product);
+        $this->applyIncomingCost($product, $quantity, $unitCost);
+        $product->save();
+
+        return $this->applyMovement(
+            productId: $productId,
+            type: 'transfer-cancel',
+            quantity: $quantity,
+            reference: $reference,
+            notes: $notes,
+            user: $user,
+            referenceType: 'warehouse_transfer',
+            referenceId: $transferId,
+            unitCost: $unitCost,
+            idempotencyKey: $idempotencyKey,
+            transferId: $transferId,
+            transferItemId: $transferItemId,
+        );
     }
 
     /**
@@ -323,7 +602,42 @@ class InventoryService implements InventoryOperations
         ?string $user = null,
         ?float $unitCost = null,
         ?string $documentDate = null,
+        ?string $idempotencyKey = null,
+        ?string $valuationPolicy = null,
     ): InventoryTransaction {
+        if ($idempotencyKey !== null) {
+            $existing = InventoryTransaction::forCompany((int) app(CompanyScope::class)->requireId())
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
+
+        if ($valuationPolicy !== null && $quantity > 0 && $type === 'adjustment') {
+            if (! in_array($valuationPolicy, ['average', 'enter_cost', 'uncosted'], true)) {
+                throw new \InvalidArgumentException('Unknown positive adjustment valuation policy.');
+            }
+
+            $product = Product::withArchived()->lockForUpdate()->findOrFail($productId);
+            app(CompanyStockService::class)->hydrate($product);
+
+            if ($valuationPolicy === 'uncosted' || ($valuationPolicy === 'average' && $product->average_cost === null)) {
+                $product->uncosted_qty = (float) ($product->uncosted_qty ?? 0) + $quantity;
+                $product->save();
+            } elseif ($valuationPolicy === 'enter_cost') {
+                if ($unitCost === null || $unitCost <= 0) {
+                    throw new \InvalidArgumentException('A positive unit cost is required for this adjustment policy.');
+                }
+                $this->applyIncomingCost($product, $quantity, $unitCost);
+                $product->save();
+            } else {
+                // Existing average is retained; record it for an explainable movement.
+                $unitCost = $unitCost ?? (float) $product->average_cost;
+            }
+        }
+
         return $this->applyMovement(
             productId: $productId,
             type: $type,
@@ -337,6 +651,7 @@ class InventoryService implements InventoryOperations
             user: $user,
             unitCost: $unitCost,
             documentDate: $documentDate,
+            idempotencyKey: $idempotencyKey,
         );
     }
 
@@ -357,28 +672,46 @@ class InventoryService implements InventoryOperations
         bool $bypassStockCheck = false,
         ?float $unitCost = null,
         ?string $documentDate = null,
+        ?string $idempotencyKey = null,
+        ?int $transferId = null,
+        ?int $transferItemId = null,
+        ?int $transferReceiptId = null,
     ): InventoryTransaction {
+        if ($idempotencyKey !== null) {
+            $existing = InventoryTransaction::forCompany((int) app(CompanyScope::class)->requireId())
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
+
         // Lock the product row for concurrency safety and hydrate the active
         // company's stock values before applying the movement.
         $product = Product::withArchived()->lockForUpdate()->findOrFail($productId);
         app(CompanyStockService::class)->hydrate($product);
 
-        // Determine if this is a reversal transaction (reference prefixed with REV- should always be allowed)
-        $isReversal = $reference !== null && str_starts_with($reference, 'REV-');
         // Determine if negative stock is allowed for this product
         $companyAllowsNegative = null;
         if ($company = app(CompanyContext::class)->company()) {
             $companyAllowsNegative = app(CompanySettingService::class)->get($company)['inventory']['allow_negative_stock'] ?? null;
         }
-        // Only an explicit product value overrides the company setting; the
-        // model's fallback default is not a user choice.
-        $productAllowsNegative = $product->getRawOriginal('allow_negative_stock');
-        $productAllowsNegative = $productAllowsNegative === null
-            ? ($companyAllowsNegative ?? app(\App\Domains\Settings\Services\SettingService::class)->get()['inventory']['allow_negative_stock'] ?? true)
-            : (bool) $productAllowsNegative;
+        // Company policy is authoritative. A product may further restrict
+        // negative stock, but it can never permit it when the company blocks it.
+        $companyAllowsNegative = $companyAllowsNegative
+            ?? app(\App\Domains\Settings\Services\SettingService::class)->get()['inventory']['allow_negative_stock']
+            ?? false;
+        $productAllowsNegative = $companyAllowsNegative === true
+            ? (($product->getRawOriginal('allow_negative_stock') === null)
+                ? true
+                : (bool) $product->getRawOriginal('allow_negative_stock'))
+            : false;
 
-        // Prevent negative stock for sales (unless allowed or bypassed by user confirmation)
-        if ($quantity < 0 && $product->stock_quantity + $quantity < 0 && !$isReversal && !$productAllowsNegative && !($product->track_inventory === false) && !$bypassStockCheck) {
+        // Prevent negative stock unless the company permits it. Reversal
+        // references do not bypass this guard; lifecycle policies must prove
+        // that a reversal is safe before calling Inventory.
+        if ($quantity < 0 && $product->stock_quantity + $quantity < 0 && !$productAllowsNegative && !($product->track_inventory === false) && !$bypassStockCheck) {
             throw new \InvalidArgumentException("Insufficient stock for product '{$product->name}' (available: {$product->stock_quantity}, requested: " . abs($quantity) . ")");
         }
 
@@ -390,7 +723,7 @@ class InventoryService implements InventoryOperations
         if ($newStock <= 0) {
             $product->status = 'out-of-stock';
             // Only clamp to 0 if negative stock is NOT allowed
-            if (!$productAllowsNegative && !$isReversal) {
+            if (!$productAllowsNegative) {
                 $product->stock_quantity = max(0, $newStock);
             }
         } elseif ($newStock <= $product->low_stock_threshold) {
@@ -414,8 +747,13 @@ class InventoryService implements InventoryOperations
             'notes' => $notes,
             'user' => $user,
             'running_balance' => $product->stock_quantity,
+            'previous_balance' => $oldStock,
             'reference_type' => $referenceType ?? 'manual',
             'reference_id' => $referenceId,
+            'idempotency_key' => $idempotencyKey,
+            'transfer_id' => $transferId,
+            'transfer_item_id' => $transferItemId,
+            'transfer_receipt_id' => $transferReceiptId,
         ]);
     }
 

@@ -16,10 +16,10 @@ class OrganizationSwitchController extends Controller
 {
     public function select(Request $request, OrganizationResolver $resolver): Response|RedirectResponse
     {
-        $organizations = $resolver->adminOrganizations($request->user());
+        $organizations = $resolver->accessibleOrganizations($request->user());
 
         if ($organizations->isEmpty()) {
-            abort(403, 'You do not have organization administration access.');
+            abort(403, 'You do not have organization access.');
         }
 
         if ($organizations->count() === 1) {
@@ -44,12 +44,12 @@ class OrganizationSwitchController extends Controller
             'organization_id' => ['required', 'integer'],
         ]);
 
-        $organization = $resolver->adminOrganizations($request->user())
+        $organization = $resolver->accessibleOrganizations($request->user())
             ->firstWhere('id', (int) $data['organization_id']);
 
         if ($organization === null) {
             throw ValidationException::withMessages([
-                'organization_id' => 'You do not have organization administration access.',
+                'organization_id' => 'You do not have access to that organization.',
             ]);
         }
 

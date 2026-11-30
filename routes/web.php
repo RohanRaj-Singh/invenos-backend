@@ -25,14 +25,13 @@ use App\Http\Controllers\PlatformOrganizationController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocumentPdfController;
-use App\Http\Controllers\InvitationAcceptanceController;
-use App\Http\Controllers\OrganizationInvitationController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductExportController;
 use App\Http\Controllers\ProductImportController;
+use App\Http\Controllers\ProductionController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\RecycleBinController;
@@ -42,20 +41,26 @@ use App\Http\Controllers\ReturnWorkflowController;
 use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\SetupController;
 use App\Http\Controllers\SystemHealthController;
+use App\Http\Controllers\TransferController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\UserAdministrationController;
+use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WorkspaceController;
 use App\Models\PurchaseBill;
 use App\Models\Sale;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-// Public invitation acceptance. The token is the authorization boundary.
-Route::get('/invitations/{token}', [InvitationAcceptanceController::class, 'show'])->name('invitations.accept');
-Route::post('/invitations/{token}', [InvitationAcceptanceController::class, 'store']);
+// First-run setup is public but only works while the installation has no users.
+Route::get('/setup', [SetupController::class, 'show'])->name('setup');
+Route::post('/setup', [SetupController::class, 'store']);
 
 Route::middleware('auth')->group(function () {
     Route::get('/workspace', [WorkspaceController::class, 'index'])->name('workspace.index');
+    Route::post('/workspace/organization', [WorkspaceController::class, 'storeOrganization'])
+        ->name('workspace.organization.store');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
@@ -86,21 +91,18 @@ Route::middleware(['auth', 'organization.required', 'organization.admin'])
         Route::get('/members', [OrganizationMemberController::class, 'index'])
             ->middleware('organization.permission:organization.members.view')
             ->name('organization.members.index');
+        Route::get('/members/create', [OrganizationMemberController::class, 'create'])
+            ->middleware('organization.permission:organization.members.manage')
+            ->name('organization.members.create');
+        Route::post('/members', [OrganizationMemberController::class, 'store'])
+            ->middleware('organization.permission:organization.members.manage')
+            ->name('organization.members.store');
         Route::put('/members/{user}', [OrganizationMemberController::class, 'update'])
             ->middleware('organization.permission:organization.members.manage')
             ->name('organization.members.update');
         Route::post('/owner', [OrganizationMemberController::class, 'transferOwner'])
             ->middleware('organization.permission:organization.ownership.transfer')
             ->name('organization.owner.transfer');
-        Route::get('/invitations', [OrganizationInvitationController::class, 'index'])
-            ->middleware('organization.permission:organization.members.view')
-            ->name('organization.invitations.index');
-        Route::post('/invitations', [OrganizationInvitationController::class, 'store'])
-            ->middleware('organization.permission:organization.members.invite')
-            ->name('organization.invitations.store');
-        Route::post('/invitations/{invitation}/revoke', [OrganizationInvitationController::class, 'revoke'])
-            ->middleware('organization.permission:organization.members.manage')
-            ->name('organization.invitations.revoke');
         Route::get('/companies', [CompanyManagementController::class, 'index'])
             ->middleware('organization.permission:organization.companies.view')
             ->name('organization.companies.index');
@@ -231,6 +233,9 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/returns', [PurchaseReturnController::class, 'index'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('purchases.returns.index');
         Route::get('/returns/{id}', [PurchaseReturnController::class, 'show'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('purchases.returns.show');
         Route::get('/{id}/print', [PurchaseController::class, 'printBill'])->middleware('company.permission:purchases,print')->name('purchases.print');
+        // Bulk routes must precede the {id} routes or "bulk" is parsed as an id.
+        Route::post('/bulk/pdf', [DocumentPdfController::class, 'purchaseBills'])->middleware('company.permission:purchases,print')->name('purchases.bulk.pdf');
+        Route::post('/bulk/delete', [PurchaseController::class, 'bulkDestroy'])->middleware('company.permission:purchases,delete')->name('purchases.bulk.destroy');
         Route::get('/{id}', [PurchaseController::class, 'show'])->name('purchases.show');
         Route::delete('/{id}', [PurchaseController::class, 'destroy'])->middleware('company.permission:purchases,delete')->name('purchases.destroy');
     });
@@ -243,6 +248,9 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/returns/{id}', [SaleReturnController::class, 'show'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('sales.returns.show');
         Route::get('/{id}/print', [SaleController::class, 'printInvoice'])->middleware('company.permission:sales,printInvoice')->name('sales.print');
         Route::get('/{id}/pdf', [DocumentPdfController::class, 'invoice'])->middleware('company.permission:sales,printInvoice')->name('sales.pdf');
+        // Bulk routes must precede /{id} or "bulk" is parsed as an id.
+        Route::post('/bulk/pdf', [DocumentPdfController::class, 'invoices'])->middleware('company.permission:sales,printInvoice')->name('sales.bulk.pdf');
+        Route::post('/bulk/delete', [SaleController::class, 'bulkDestroy'])->middleware('company.permission:sales,delete')->name('sales.bulk.destroy');
         Route::get('/{id}', [SaleController::class, 'show'])->name('sales.show');
         Route::get('/{id}/receipt', [SaleController::class, 'receipt'])->name('sales.receipt');
         Route::delete('/{id}', [SaleController::class, 'destroy'])->middleware('company.permission:sales,delete')->name('sales.destroy');
@@ -324,6 +332,83 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::post('/{id}/reverse', [ReturnWorkflowController::class, 'reverse'])->middleware('company.permission:returns,manage')->name('returns.reverse');
     });
 
+    // Warehouse operational shell. The extension owns only these routes; shared
+    // inventory, purchasing, sales and reporting remain their domain services.
+    Route::prefix('warehouse')
+        ->middleware(['company.capability:warehouse.core', 'company.permission:warehouse,view'])
+        ->group(function () {
+            Route::get('/', [WarehouseController::class, 'index'])->name('warehouse.index');
+            Route::get('/reports', [WarehouseController::class, 'reports'])
+                ->middleware([
+                    'company.capability:reports.core',
+                    'company.permission:reports,view',
+                    'company.permission:warehouse,reports.view',
+                ])
+                ->name('warehouse.reports');
+            Route::get('/adjustments', [WarehouseController::class, 'adjustments'])
+                ->middleware('company.permission:inventory,adjustStock')
+                ->name('warehouse.adjustments');
+            Route::post('/adjustments', [WarehouseController::class, 'storeAdjustment'])
+                ->middleware('company.permission:inventory,adjustStock')
+                ->name('warehouse.adjustments.store');
+
+            Route::prefix('production')
+                ->middleware('company.capability:warehouse.production')
+                ->group(function () {
+                    Route::get('/', [ProductionController::class, 'index'])
+                        ->middleware('company.permission:warehouse,production.view')
+                        ->name('warehouse.production.index');
+                    Route::get('/create', [ProductionController::class, 'create'])
+                        ->middleware('company.permission:warehouse,production.create')
+                        ->name('warehouse.production.create');
+                    Route::post('/', [ProductionController::class, 'store'])
+                        ->middleware('company.permission:warehouse,production.create')
+                        ->name('warehouse.production.store');
+                    Route::get('/{production}', [ProductionController::class, 'show'])
+                        ->middleware('company.permission:warehouse,production.view')
+                        ->name('warehouse.production.show');
+                    Route::post('/{production}/reverse', [ProductionController::class, 'reverse'])
+                        ->middleware('company.permission:warehouse,production.reverse')
+                        ->name('warehouse.production.reverse');
+                });
+        });
+
+    // Sending stock is Warehouse-only. Retail can only view and confirm.
+    Route::prefix('transfers')
+        ->name('transfers.')
+        ->middleware(['company.capability:warehouse.core', 'company.capability:warehouse.transfers'])
+        ->group(function () {
+            Route::get('/create', [TransferController::class, 'create'])
+                ->middleware('company.permission:warehouse,transfers.create')
+                ->name('create');
+            Route::post('/', [TransferController::class, 'store'])
+                ->middleware('company.permission:warehouse,transfers.create')
+                ->name('store');
+            Route::post('/{transfer}/cancel', [TransferController::class, 'cancel'])
+                ->middleware('company.permission:warehouse,transfers.cancel')
+                ->name('cancel');
+        });
+
+    Route::prefix('transfers')
+        ->name('transfers.')
+        ->middleware('company.capability:warehouse.transfers.receive')
+        ->group(function () {
+            Route::get('/', [TransferController::class, 'index'])
+                ->middleware('company.permission:warehouse,transfers.view')
+                ->name('index');
+            Route::get('/{transfer}', [TransferController::class, 'show'])
+                ->middleware('company.permission:warehouse,transfers.view')
+                ->name('show');
+            Route::post('/{transfer}/confirm', [TransferController::class, 'confirm'])
+                ->middleware('company.permission:warehouse,transfers.receive')
+                ->name('confirm');
+        });
+
+    Route::prefix('notifications')->name('notifications.')->group(function () {
+        Route::post('/{notification}/read', [NotificationController::class, 'read'])->name('read');
+        Route::post('/read-all', [NotificationController::class, 'readAll'])->name('read-all');
+    });
+
     // Reports
     Route::prefix('reports')->middleware(['company.capability:reports.core', 'company.permission:reports,view'])->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('reports.index');
@@ -386,8 +471,6 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::put('/company/employees/{user}', [CompanyEmployeeController::class, 'update'])->name('company.employees.update');
         Route::delete('/company/employees/{user}', [CompanyEmployeeController::class, 'destroy'])->name('company.employees.destroy');
         Route::post('/company/employees/{user}/password', [CompanyEmployeeController::class, 'resetPassword'])->name('company.employees.password');
-        Route::post('/company/invitations/{invitation}/resend', [CompanyEmployeeController::class, 'resendInvitation'])->name('company.invitations.resend');
-        Route::post('/company/invitations/{invitation}/revoke', [CompanyEmployeeController::class, 'revokeInvitation'])->name('company.invitations.revoke');
         Route::get('/company/employees/{user}/capabilities', [EmployeeCapabilityController::class, 'show'])->name('company.employees.capabilities');
         Route::put('/company/employees/{user}/capabilities', [EmployeeCapabilityController::class, 'update'])->name('company.employees.capabilities.update');
     });
@@ -427,6 +510,7 @@ Route::middleware(['auth', 'can:platform.admin'])
     ->group(function () {
         Route::get('/companies', [GlobalCompanyController::class, 'index'])->name('platform.companies.index');
         Route::get('/users', [GlobalUserController::class, 'index'])->name('platform.users.index');
+        Route::put('/users/{user}', [GlobalUserController::class, 'update'])->name('platform.users.update');
         Route::get('/admins', [PlatformAdminController::class, 'index'])->name('platform.admins.index');
         Route::post('/admins', [PlatformAdminController::class, 'store'])->name('platform.admins.store');
         Route::delete('/admins/{admin}', [PlatformAdminController::class, 'destroy'])->name('platform.admins.destroy');

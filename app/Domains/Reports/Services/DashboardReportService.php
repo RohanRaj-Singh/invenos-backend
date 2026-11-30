@@ -105,25 +105,93 @@ class DashboardReportService
     }
 
     /**
-     * Quick comparison: today vs yesterday.
+     * Cash collected per payment method over a period.
+     *
+     * Built on the cash ledger rather than `sales`, because a sale can be split
+     * across methods and only the ledger records what actually moved.
+     *
+     * @return array<int, array{label: string, value: float}>
      */
-    public function trends(): array
+    public function paymentMix(string $from, string $to): array
     {
-        $today = now()->format('Y-m-d');
-        $yesterday = now()->subDay()->format('Y-m-d');
+        $rows = app(\App\Domains\Ledger\CashLedgerService::class)
+            ->cashQuery()
+            ->where('direction', 'in')
+            ->whereBetween('date', [$from, $to])
+            ->selectRaw('method, SUM(amount) as total')
+            ->groupBy('method')
+            ->pluck('total', 'method');
 
-        $todaySales = Sale::whereDate('date', $today)->sum('grand_total');
-        $yesterdaySales = Sale::whereDate('date', $yesterday)->sum('grand_total');
-
-        $changePct = $yesterdaySales > 0
-            ? round((($todaySales - $yesterdaySales) / $yesterdaySales) * 100, 1)
-            : 0;
-
-        return [
-            'today_sales' => round($todaySales),
-            'yesterday_sales' => round($yesterdaySales),
-            'change_pct' => $changePct,
-            'trend' => $changePct >= 0 ? 'up' : 'down',
+        $labels = [
+            'cash' => 'Cash',
+            'card' => 'Card',
+            'transfer' => 'Bank transfer',
+            'easypaisa' => 'Easypaisa',
+            'jazzcash' => 'JazzCash',
         ];
+
+        return $rows
+            ->map(fn ($total, $method) => [
+                'label' => $labels[$method] ?? ucfirst((string) $method),
+                'value' => round((float) $total, 2),
+            ])
+            ->filter(fn (array $row) => $row['value'] > 0)
+            ->sortByDesc('value')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Stock in vs stock out per day, for the warehouse dashboard.
+     *
+     * Uses the same sign convention as InventoryReportService::stockMovement():
+     * sale and return movements are stored signed, so the chart reports the
+     * absolute outflow rather than a negative bar.
+     *
+     * @return array<int, array{date: string, in: float, out: float}>
+     */
+    public function movementTrend(string $from, string $to): array
+    {
+        $inTypes = ['purchase', 'sale-return', 'production', 'transfer-in'];
+        $outTypes = ['sale', 'purchase-return', 'damage', 'consumption', 'transfer-out'];
+
+        $rows = \App\Models\InventoryTransaction::query()
+            ->whereBetween('date', [$from, $to])
+            ->selectRaw('DATE(date) as day, type, SUM(quantity) as total')
+            ->groupByRaw('DATE(date), type')
+            ->get();
+
+        $byDay = [];
+
+        foreach ($rows as $row) {
+            $day = (string) $row->day;
+            $quantity = (float) $row->total;
+
+            if (in_array($row->type, $inTypes, true)) {
+                $byDay[$day]['in'] = ($byDay[$day]['in'] ?? 0) + abs($quantity);
+            } elseif (in_array($row->type, $outTypes, true)) {
+                $byDay[$day]['out'] = ($byDay[$day]['out'] ?? 0) + abs($quantity);
+            } elseif ($row->type === 'adjustment') {
+                // Adjustments move either way; fold them into the matching side.
+                $key = $quantity >= 0 ? 'in' : 'out';
+                $byDay[$day][$key] = ($byDay[$day][$key] ?? 0) + abs($quantity);
+            }
+        }
+
+        $series = [];
+        $cursor = \Illuminate\Support\Carbon::parse($from);
+        $end = \Illuminate\Support\Carbon::parse($to);
+
+        while ($cursor->lte($end)) {
+            $day = $cursor->format('Y-m-d');
+            $series[] = [
+                'date' => $day,
+                'in' => round($byDay[$day]['in'] ?? 0, 2),
+                'out' => round($byDay[$day]['out'] ?? 0, 2),
+            ];
+            $cursor->addDay();
+        }
+
+        return $series;
     }
 }

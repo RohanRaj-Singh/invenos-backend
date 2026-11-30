@@ -1,12 +1,19 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useCallback } from 'react'
 import { router, usePage } from '@inertiajs/react'
-import { ShoppingBag, Search, Plus, ArrowRight, RotateCcw, ChevronRight, Store } from 'lucide-react'
+import { ShoppingBag, Search, Plus, ArrowRight, RotateCcw, ChevronRight, Store, Printer, Share2, Trash2, Loader2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { usePermission } from '@/features/auth/PermissionGuard'
 import DateFilter, { type DateFilterValue } from '@/features/shared/DateFilter'
+import { BulkActionBar } from '@/features/shared/BulkActionBar'
+import { ConfirmActionDialog } from '@/features/shared/ConfirmActionDialog'
+import { useRowSelection } from '@/features/shared/use-row-selection'
+import { fetchPdfPost, openPdfBlob } from '@/lib/open-pdf'
+import { shareInvoiceFile } from '@/lib/share-invoice'
+import { toast } from 'sonner'
 
 const payBadge: Record<string, string> = {
   paid: 'text-emerald-600 dark:text-emerald-400',
@@ -17,6 +24,13 @@ const payBadge: Record<string, string> = {
 const statusBadge: Record<string, string> = {
   received: 'bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400',
   pending: 'bg-slate-50 text-slate-700 dark:bg-slate-500/10 dark:text-slate-400',
+}
+
+// Mobile tiles already have their own surface; a background class there would
+// paint a full-width block with no padding.
+const statusText: Record<string, string> = {
+  received: 'text-blue-700 dark:text-blue-400',
+  pending: 'text-slate-700 dark:text-slate-400',
 }
 
 export default function PurchasesListPage() {
@@ -49,6 +63,62 @@ export default function PurchasesListPage() {
   }, [list, search, filterStatus])
 
   const totalAmount = useMemo(() => filtered.reduce((s: number, x: any) => s + (x.total_amount || 0), 0), [filtered])
+
+  // ── Bulk actions ──
+  const selection = useRowSelection(filtered)
+  const canDelete = usePermission('purchases', 'delete')
+  const isPlatformAdmin = (props as any).auth?.user?.is_platform_admin === true
+  const canBulkDelete = isPlatformAdmin && canDelete
+  const [busy, setBusy] = useState<'print' | 'share' | null>(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  const selectedBills = useMemo(
+    () => filtered.filter((b: any) => selection.selected.includes(b.id)),
+    [filtered, selection.selected]
+  )
+
+  const handleBulkPrint = async () => {
+    if (busy) return
+    setBusy('print')
+    try {
+      openPdfBlob(await fetchPdfPost('/purchases/bulk/pdf', selection.selected))
+    } catch {
+      toast.error('Could not prepare the PDF.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleBulkShare = async () => {
+    if (busy) return
+    setBusy('share')
+    try {
+      const blob = await fetchPdfPost('/purchases/bulk/pdf', selection.selected)
+      const file = new File([blob], `purchase-bills-${selection.selected.length}.pdf`, { type: 'application/pdf' })
+      const total = selectedBills.reduce((sum: number, b: any) => sum + (b.total_amount || 0), 0)
+
+      await shareInvoiceFile({
+        file,
+        message: `*Purchase Bills*\n\n${selection.selected.length} document${selection.selected.length > 1 ? 's' : ''}\nTotal: ${formatCurrency(total)}`,
+        onFallback: () => openPdfBlob(file),
+      })
+    } catch {
+      toast.error('Could not prepare the PDF.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const handleBulkDelete = () => {
+    router.post('/purchases/bulk/delete', { ids: selection.selected }, {
+      preserveScroll: true,
+      onSuccess: () => {
+        setConfirmOpen(false)
+        selection.clear()
+      },
+      onError: () => toast.error('Could not delete the selected purchases.'),
+    })
+  }
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5">
@@ -115,11 +185,40 @@ export default function PurchasesListPage() {
         )}
       </div>
 
+      <BulkActionBar count={selection.selected.length} onClear={selection.clear}>
+        <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={handleBulkPrint} disabled={busy !== null}>
+          {busy === 'print' ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
+          Print
+        </Button>
+        <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={handleBulkShare} disabled={busy !== null}>
+          {busy === 'share' ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />}
+          Share
+        </Button>
+        {canBulkDelete && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-1.5 h-8 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-red-800 dark:hover:bg-red-950/20"
+            onClick={() => setConfirmOpen(true)}
+            disabled={busy !== null}
+          >
+            <Trash2 className="size-3.5" /> Delete
+          </Button>
+        )}
+      </BulkActionBar>
+
       {/* ── Desktop Table ── */}
       <div className="hidden md:block rounded-xl border border-border overflow-hidden">
         <table className="w-full">
           <thead>
             <tr className="border-b border-border bg-muted/30">
+              <Th className="w-10">
+                <Checkbox
+                  checked={selection.allSelected}
+                  onCheckedChange={selection.toggleAll}
+                  aria-label="Select all purchases on this page"
+                />
+              </Th>
               <Th>Supplier</Th>
               <Th>Invoice</Th>
               <Th>Status</Th>
@@ -133,7 +232,7 @@ export default function PurchasesListPage() {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} className="text-center py-16 text-sm text-muted-foreground">
+                <td colSpan={9} className="text-center py-16 text-sm text-muted-foreground">
                   <div className="flex flex-col items-center gap-2">
                     <ShoppingBag className="size-8 text-muted-foreground/50" />
                     <span>No purchases found.</span>
@@ -149,6 +248,13 @@ export default function PurchasesListPage() {
                     className="border-b border-border last:border-b-0 hover:bg-muted/30 transition-colors group cursor-pointer"
                     onClick={() => router.visit(`/purchases/${bill.id}`)}
                   >
+                    <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                      <Checkbox
+                        checked={selection.isSelected(bill.id)}
+                        onCheckedChange={() => selection.toggle(bill.id)}
+                        aria-label={`Select ${bill.invoice_ref}`}
+                      />
+                    </td>
                     <td className="px-4 py-3.5">
                       <span className="text-sm font-medium text-foreground">{bill.supplier_name}</span>
                     </td>
@@ -185,7 +291,7 @@ export default function PurchasesListPage() {
           {filtered.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-border bg-muted/20">
-                <td colSpan={3} className="px-4 py-3 text-sm font-medium text-foreground">
+                <td colSpan={4} className="px-4 py-3 text-sm font-medium text-foreground">
                   {filtered.length} purchase{filtered.length !== 1 ? 's' : ''}
                 </td>
                 <td className="px-4 py-3 text-right">
@@ -207,15 +313,25 @@ export default function PurchasesListPage() {
           </div>
         ) : (
           filtered.map((bill: any) => {
-            const sCls = statusBadge[bill.status] || statusBadge.received
             const pCls = payBadge[bill.payment_status] || payBadge.paid
             return (
-              <button key={bill.id} onClick={() => router.visit(`/purchases/${bill.id}`)} className="w-full text-left group">
-                <Card className="transition-all hover:shadow-md active:scale-[0.99]">
-                  <CardContent className="p-0">
-                    <div className="p-4">
-                      <div className="flex items-start justify-between mb-3">
-                        <div className="flex items-center gap-3">
+              <Card key={bill.id} className="transition-all hover:shadow-md">
+                <CardContent className="p-0">
+                  <div className="p-4">
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {/* Selection sits outside the clickable region so the
+                            checkbox is not nested inside a button. */}
+                        <Checkbox
+                          checked={selection.isSelected(bill.id)}
+                          onCheckedChange={() => selection.toggle(bill.id)}
+                          aria-label={`Select ${bill.invoice_ref}`}
+                          className="mt-1 shrink-0"
+                        />
+                        <button
+                          onClick={() => router.visit(`/purchases/${bill.id}`)}
+                          className="flex items-center gap-3 min-w-0 text-left group"
+                        >
                           <div className="size-10 rounded-xl bg-muted flex items-center justify-center shrink-0">
                             <Store className="size-5 text-muted-foreground" />
                           </div>
@@ -227,14 +343,17 @@ export default function PurchasesListPage() {
                               {bill.invoice_ref}
                             </code>
                           </div>
-                        </div>
-                        <ChevronRight className="size-4 text-muted-foreground/30 mt-1 shrink-0" />
+                        </button>
                       </div>
+                      <button onClick={() => router.visit(`/purchases/${bill.id}`)} aria-label={`Open ${bill.invoice_ref}`}>
+                        <ChevronRight className="size-4 text-muted-foreground/30 mt-1 shrink-0" />
+                      </button>
+                    </div>
 
                       <div className="grid grid-cols-3 gap-2 mb-3">
                         <div className="rounded-lg bg-muted/50 px-2.5 py-2">
                           <div className="text-[10px] text-muted-foreground">Status</div>
-                          <div className={cn('text-xs font-medium mt-0.5', sCls)}>
+                          <div className={cn('text-xs font-medium mt-0.5', statusText[bill.status] || statusText.received)}>
                             {bill.status.charAt(0).toUpperCase() + bill.status.slice(1)}
                           </div>
                         </div>
@@ -254,14 +373,22 @@ export default function PurchasesListPage() {
                         <span>{formatDate(bill.date)}</span>
                         <span>{formatCurrency(bill.amount_paid)} paid</span>
                       </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </button>
+                  </div>
+                </CardContent>
+              </Card>
             )
           })
         )}
       </div>
+
+      <ConfirmActionDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={`Delete ${selection.selected.length} purchase${selection.selected.length === 1 ? '' : 's'}?`}
+        description="Stock and ledger entries will be reversed. Bills whose products have later inventory movements cannot be deleted and will be reported."
+        confirmLabel={`Delete ${selection.selected.length}`}
+        onConfirm={handleBulkDelete}
+      />
     </div>
   )
 }

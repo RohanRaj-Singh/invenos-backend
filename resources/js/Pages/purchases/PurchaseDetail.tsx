@@ -68,7 +68,8 @@ export default function PurchaseDetailPage() {
   const isPlatformAdmin = authUser?.is_platform_admin === true
   const canViewCost = usePermission('purchases', 'viewCost')
   const canDeletePermission = usePermission('purchases', 'delete')
-  const canDeletePurchase = isPlatformAdmin && canDeletePermission
+  const deletionBlocker = ((props as any).lifecycle?.delete_blocker ?? null) as string | null
+  const canDeletePurchase = isPlatformAdmin && canDeletePermission && !deletionBlocker
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const [deleteReason, setDeleteReason] = useState('')
   const { run, processing: deleting } = useLifecycleAction()
@@ -132,6 +133,16 @@ export default function PurchaseDetailPage() {
           )}
         </div>
       </div>
+
+      {deletionBlocker && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300">
+          <Trash2 className="mt-0.5 size-4 shrink-0" />
+          <div>
+            <p className="font-medium">Deletion unavailable</p>
+            <p className="mt-0.5 text-xs">{deletionBlocker} Use the supplier return or correction workflow instead.</p>
+          </div>
+        </div>
+      )}
 
       {/* Supplier info + Payment */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

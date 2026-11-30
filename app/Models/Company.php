@@ -19,6 +19,7 @@ class Company extends Model
         'code',
         'legal_name',
         'status',
+        'business_type',
     ];
 
     public function organization(): BelongsTo

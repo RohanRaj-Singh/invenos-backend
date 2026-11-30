@@ -10,6 +10,8 @@ class UpdateSettingsData
         public readonly ?array $inventory = null,
         public readonly ?array $sales = null,
         public readonly ?array $purchases = null,
+        public readonly ?array $production = null,
+        public readonly ?array $accounting = null,
         public readonly ?array $receipt = null,
         public readonly ?array $backup = null,
     ) {}
@@ -22,6 +24,8 @@ class UpdateSettingsData
             inventory: $data['inventory'] ?? null,
             sales: $data['sales'] ?? null,
             purchases: $data['purchases'] ?? null,
+            production: $data['production'] ?? null,
+            accounting: $data['accounting'] ?? null,
             receipt: $data['receipt'] ?? null,
             backup: $data['backup'] ?? null,
         );
@@ -35,6 +39,8 @@ class UpdateSettingsData
             'inventory' => $this->inventory,
             'sales' => $this->sales,
             'purchases' => $this->purchases,
+            'production' => $this->production,
+            'accounting' => $this->accounting,
             'receipt' => $this->receipt,
             'backup' => $this->backup,
         ], fn ($v) => $v !== null);

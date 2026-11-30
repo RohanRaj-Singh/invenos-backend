@@ -121,17 +121,25 @@ class InventoryController extends Controller
                 Rule::exists('products', 'id')->whereNull('archived_at'),
             ],
             'type' => 'required|string|in:adjustment,damage,consumption',
+            'reason' => 'nullable|string|in:opening_correction,physical_count,damaged,lost,found,other',
             'quantity' => 'required|numeric',
             'notes' => 'nullable|string|max:500',
         ], [
             'product_id.exists' => 'That product is archived, so its stock cannot be adjusted.',
         ]);
 
-        $this->inventoryService->recordTransaction(
+        $reason = $data['reason'] ?? null;
+        $notes = trim(implode(' — ', array_filter([
+            $reason ? str_replace('_', ' ', $reason) : null,
+            $data['notes'] ?? null,
+        ])));
+
+        $this->inventoryService->recordAdjustment(
             productId: (int) $data['product_id'],
-            type: $data['type'],
             quantity: (float) $data['quantity'],
-            notes: $data['notes'] ?? null,
+            type: $data['type'],
+            notes: $notes !== '' ? $notes : null,
+            user: auth()->user()?->username,
         );
 
         return back()->with('success', 'Stock adjusted successfully.');

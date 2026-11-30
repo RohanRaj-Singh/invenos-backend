@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import { router } from '@inertiajs/react'
-import { Receipt, Printer, Share2, ExternalLink, RefreshCw } from 'lucide-react'
+import { Receipt, Printer, Share2, ExternalLink, RefreshCw, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { Badge } from '@/components/ui/badge'
 import { formatCurrency } from '@/lib/format'
-import { toast } from 'sonner'
+import { shareInvoice } from '@/lib/share-invoice'
 import { cn } from '@/lib/utils'
 import type { CartItem, POSCustomer, PaymentMethod } from '@/types'
 
@@ -29,6 +30,7 @@ interface ReceiptDialogProps {
 }
 
 export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: ReceiptDialogProps) {
+  const [sharing, setSharing] = useState(false)
 
   if (!saleData) return null
 
@@ -37,12 +39,22 @@ export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: Re
   }
 
   const shareReceipt = async () => {
-    const summary = `${saleData.invoiceNumber} · ${formatCurrency(saleData.grandTotal)}`
+    if (sharing) return
+
+    setSharing(true)
     try {
-      await navigator.clipboard.writeText(summary)
-      toast.success('Receipt summary copied')
-    } catch {
-      toast.error('Could not copy the receipt summary')
+      await shareInvoice({
+        pdfUrl: `/sales/${saleData.saleId}/pdf`,
+        filename: `${saleData.invoiceNumber}.pdf`,
+        message:
+          `*Receipt ${saleData.invoiceNumber}*\n\n` +
+          `Total: ${formatCurrency(saleData.grandTotal)}` +
+          (saleData.outstanding > 0 ? `\nOutstanding: ${formatCurrency(saleData.outstanding)}` : '') +
+          `\n\nThank you for your business.`,
+        whatsappNumber: saleData.customer.whatsapp ?? null,
+      })
+    } finally {
+      setSharing(false)
     }
   }
 
@@ -121,8 +133,9 @@ export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: Re
             <Button variant="outline" className="gap-1.5 h-10" onClick={printReceipt}>
               <Printer className="size-4" /> Print Receipt
             </Button>
-            <Button variant="outline" className="gap-1.5 h-10" onClick={shareReceipt}>
-              <Share2 className="size-4" /> Share Receipt
+            <Button variant="outline" className="gap-1.5 h-10" onClick={shareReceipt} disabled={sharing}>
+              {sharing ? <Loader2 className="size-4 animate-spin" /> : <Share2 className="size-4" />}
+              {sharing ? 'Preparing…' : 'Share Invoice'}
             </Button>
           </div>
           <div className="grid grid-cols-2 gap-2">

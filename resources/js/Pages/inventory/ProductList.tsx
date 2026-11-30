@@ -145,7 +145,7 @@ export default function ProductListPage() {
 
   const totalStockValue = useMemo(() => {
     return products.reduce((sum, p) => {
-      const cost = (p as any).last_purchase_cost ?? (p as any).default_purchase_cost ?? 0
+      const cost = (p as any).default_purchase_cost ?? (p as any).last_purchase_cost ?? 0
       return sum + p.stock_quantity * cost
     }, 0)
   }, [products])

@@ -7,10 +7,12 @@ use App\Domains\Authorization\SensitiveData;
 use App\Domains\Sales\DTOs\CreateSaleData;
 use App\Domains\Sales\Exceptions\CheckoutIdempotencyConflictException;
 use App\Domains\Sales\Services\SaleService;
+use App\Domains\Sales\Support\WhatsAppNumber;
 use App\Domains\Settings\Services\CompanySettingService;
 use App\Http\Requests\Sales\CreateSaleRequest;
 use App\Services\Lifecycle\RecordLifecycleService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -113,15 +115,6 @@ class SaleController extends Controller
             'customers' => \App\Models\Contact::whereJsonContains('roles', 'customer')->orderBy('name')->get(['id', 'name', 'phone'])->toArray(),
             'companySettings' => app(CompanySettingService::class)->get($company),
             'receiptSale' => $receiptSale,
-            'salesmen' => $company->users()
-                ->wherePivot('status', 'active')
-                ->orderBy('name')
-                ->get(['users.id', 'users.name'])
-                ->map(fn ($member) => ['id' => $member->id, 'name' => $member->name])
-                ->values()
-                ->all(),
-            'canAssignSalesman' => ($actor = request()->user()) !== null
-                && app(\App\Domains\Authorization\AuthorizationService::class)->companyAllows($actor, $company, 'sales.view_all'),
         ]);
     }
 
@@ -144,6 +137,8 @@ class SaleController extends Controller
             'customer' => [
                 'id' => $sale->customer_id,
                 'name' => $sale->customer_name,
+                'phone' => $sale->customer?->phone,
+                'whatsapp' => WhatsAppNumber::normalize($sale->customer?->phone),
             ],
             'subtotal' => (float) $sale->subtotal,
             'discount' => (float) $sale->discount,
@@ -171,7 +166,7 @@ class SaleController extends Controller
     {
         $sale = $this->saleService->get($id);
         return Inertia::render('sales/SaleDetail', [
-            'sale' => app(SensitiveData::class)->stripSale($sale->toArray()),
+            'sale' => $this->withWhatsAppNumber(app(SensitiveData::class)->stripSale($sale->toArray())),
         ]);
     }
 
@@ -181,9 +176,22 @@ class SaleController extends Controller
         $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
 
         return Inertia::render('sales/SalePrint', [
-            'sale' => app(SensitiveData::class)->stripSale($sale->toArray()),
+            'sale' => $this->withWhatsAppNumber(app(SensitiveData::class)->stripSale($sale->toArray())),
             'settings' => $settings,
         ]);
+    }
+
+    /**
+     * Attach the normalized destination next to the customer's stored phone so
+     * the frontend never has to re-implement phone parsing.
+     */
+    private function withWhatsAppNumber(array $sale): array
+    {
+        if (isset($sale['customer']) && is_array($sale['customer'])) {
+            $sale['customer']['whatsapp'] = WhatsAppNumber::normalize($sale['customer']['phone'] ?? null);
+        }
+
+        return $sale;
     }
 
     public function destroy(int $id): RedirectResponse
@@ -200,5 +208,48 @@ class SaleController extends Controller
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
+    }
+
+    /**
+     * Delete several sales in one request.
+     *
+     * Each sale is deleted independently: one refusal must not roll back the
+     * rest. A sale is refused when a return already references it, so partial
+     * success is the expected outcome here, not an error.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $this->authorize('lifecycle.delete-sales');
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['integer'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $reason = ($validated['reason'] ?? null) ?: 'Bulk delete';
+
+        $deleted = 0;
+        $failures = [];
+
+        // Company scope makes an out-of-scope id resolve to nothing.
+        $sales = \App\Models\Sale::whereIn('id', $validated['ids'])->get();
+
+        foreach ($sales as $sale) {
+            try {
+                $this->lifecycle->delete($sale, $reason, $request->user());
+                $deleted++;
+            } catch (\Throwable $e) {
+                $failures[] = "{$sale->invoice_number}: {$e->getMessage()}";
+            }
+        }
+
+        if ($failures !== []) {
+            $summary = "{$deleted} deleted, " . count($failures) . ' failed — ' . implode(' · ', array_slice($failures, 0, 3));
+
+            return back()->with('error', $summary);
+        }
+
+        return back()->with('success', $deleted === 1 ? '1 sale deleted.' : "{$deleted} sales deleted.");
     }
 }

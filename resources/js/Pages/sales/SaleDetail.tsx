@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { usePermission } from '@/features/auth/PermissionGuard'
 import { router, Link, usePage } from '@inertiajs/react'
-import { ArrowLeft, Receipt, ExternalLink, Banknote, RotateCcw, Printer, Trash2, ChevronRight, FileText } from 'lucide-react'
+import { ArrowLeft, Receipt, ExternalLink, Banknote, RotateCcw, Printer, Trash2, ChevronRight, FileText, Share2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useLifecycleAction } from '@/features/shared/use-lifecycle-action'
+import { shareInvoice } from '@/lib/share-invoice'
 
 interface BackendSaleItem {
   id: number
@@ -36,7 +37,7 @@ interface BackendSale {
   payment_status: string
   notes: string | null
   items: BackendSaleItem[]
-  customer: { id: number; name: string } | null
+  customer: { id: number; name: string; phone?: string | null; whatsapp?: string | null } | null
   created_by: string | null
   created_at: string
 }
@@ -63,7 +64,30 @@ export default function SaleDetailPage() {
   const { run, processing: deleting } = useLifecycleAction()
   const canProcessReturn = usePermission('returns', 'manage')
   const canDeletePermission = usePermission('sales', 'delete')
+  const canShareInvoice = usePermission('sales', 'printInvoice')
   const canDeleteSale = isPlatformAdmin && canDeletePermission
+  const [sharing, setSharing] = useState(false)
+
+  const shareSale = async () => {
+    if (!sale || sharing) return
+
+    setSharing(true)
+    try {
+      await shareInvoice({
+        pdfUrl: `/sales/${sale.id}/pdf`,
+        filename: `${sale.invoice_number}.pdf`,
+        message:
+          `*Sale Invoice*\n\n` +
+          `Invoice: ${sale.invoice_number}\n` +
+          `Total: ${formatCurrency(sale.grand_total)}` +
+          (sale.outstanding_balance > 0 ? `\nOutstanding: ${formatCurrency(sale.outstanding_balance)}` : '') +
+          `\n\nThank you for your business.`,
+        whatsappNumber: sale.customer?.whatsapp ?? null,
+      })
+    } finally {
+      setSharing(false)
+    }
+  }
 
   if (!sale) {
     return (
@@ -99,6 +123,12 @@ export default function SaleDetailPage() {
               <Button variant="outline" size="sm" onClick={() => router.visit(`/sales/${sale.id}/print`)} className="gap-1.5 shrink-0">
                 <Printer className="size-3.5" /> Print
               </Button>
+              {canShareInvoice && (
+                <Button variant="outline" size="sm" onClick={shareSale} disabled={sharing} className="gap-1.5 shrink-0">
+                  {sharing ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />}
+                  Share
+                </Button>
+              )}
               {canProcessReturn && (
                 <Button variant="outline" size="sm" onClick={() => router.visit(`/returns/sale?ref=${sale.invoice_number}`)} className="gap-1.5 shrink-0">
                   <RotateCcw className="size-3.5" /> Return

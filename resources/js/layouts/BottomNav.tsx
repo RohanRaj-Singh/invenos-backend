@@ -14,6 +14,7 @@ import {
 import {
   moreNavigation,
   mobileNavigation,
+  navigationLabel,
   visibleNavigation,
   type NavigationItem,
 } from '@/features/navigation/registry'
@@ -27,7 +28,8 @@ export default function BottomNav() {
 
   if (url === '/sales/pos') return null
 
-  const auth = { can, canModule, hasCapability }
+  const businessType = company?.business_type
+  const auth = { can, canModule, hasCapability, businessType }
   const moreItems = visibleNavigation(moreNavigation, auth).filter((item) => {
     if (item.key !== 'workspace') return true
     return page.organizationAdmin === true
@@ -57,7 +59,7 @@ export default function BottomNav() {
         )}
       >
         <Icon className="size-6" />
-        <span>{item.label}</span>
+        <span>{navigationLabel(item, businessType)}</span>
       </button>
     )
   }
@@ -97,7 +99,7 @@ export default function BottomNav() {
                   <div className={cn('flex items-center justify-center size-14 rounded-full shadow-lg transition-all', active ? 'bg-primary text-primary-foreground scale-110 shadow-primary/25' : 'bg-primary text-primary-foreground')}>
                     <Icon className="size-6" />
                   </div>
-                  <span className={cn('text-[10px] font-medium mt-0.5', active ? 'text-foreground' : 'text-muted-foreground')}>{item.label}</span>
+                  <span className={cn('text-[10px] font-medium mt-0.5', active ? 'text-foreground' : 'text-muted-foreground')}>{navigationLabel(item, businessType)}</span>
                 </button>
               )
             }
@@ -105,7 +107,7 @@ export default function BottomNav() {
             return (
               <button key={item.key} onClick={() => router.visit(item.href ?? '/')} className={cn('flex flex-col items-center justify-center gap-0.5 h-full px-3 py-1 min-w-[64px] text-[10px] font-medium transition-colors', active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
                 <Icon className="size-5" />
-                <span>{item.label}</span>
+                <span>{navigationLabel(item, businessType)}</span>
               </button>
             )
           })}

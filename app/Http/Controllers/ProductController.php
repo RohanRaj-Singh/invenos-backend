@@ -169,11 +169,66 @@ class ProductController extends Controller
 
         $blocker = app(\App\Policies\Lifecycle\ProductPolicy::class)->deleteBlocker($product);
 
+        $company = app(\App\Domains\Company\CompanyContext::class)->company();
+        $canViewProduction = $company !== null
+            && app(\App\Domains\Company\Services\CompanyCapabilityService::class)->isEnabled($company, 'warehouse.production')
+            && app(\App\Domains\Authorization\AuthorizationService::class)->companyAllows(request()->user(), $company, 'warehouse.production.view');
+        $canCreateProduction = $canViewProduction
+            && app(\App\Domains\Authorization\AuthorizationService::class)->companyAllows(request()->user(), $company, 'warehouse.production.create')
+            && ! $product->isArchived();
+
+        $productionEntries = $canViewProduction
+            ? \App\Models\WarehouseProductionEntry::with('createdBy')
+                ->where('product_id', $id)
+                ->orderByDesc('production_date')
+                ->orderByDesc('id')
+                ->limit(50)
+                ->get()
+            : collect();
+        $latestPosted = $canViewProduction
+            ? \App\Models\WarehouseProductionEntry::where('product_id', $id)
+                ->where('status', 'posted')
+                ->orderByDesc('production_date')
+                ->orderByDesc('id')
+                ->first()
+            : null;
+
+        $productionSummary = [
+            'total_entries' => $canViewProduction
+                ? \App\Models\WarehouseProductionEntry::where('product_id', $id)->count()
+                : 0,
+            'total_quantity' => $canViewProduction
+                ? (float) \App\Models\WarehouseProductionEntry::where('product_id', $id)
+                    ->where('status', 'posted')
+                    ->sum('quantity')
+                : 0,
+            'last_production_date' => $latestPosted?->production_date?->format('Y-m-d'),
+            'latest_unit_cost' => $latestPosted?->unit_cost,
+            'stock_unit_name' => $product->base_unit_name,
+        ];
+
         return Inertia::render('inventory/ProductDetails', [
             'product' => $sensitive->stripProduct($product->toArray()),
             'movements' => array_map(fn ($movement) => $sensitive->stripMovement($movement), $movements),
             'purchases' => array_map(fn ($purchase) => $sensitive->stripPurchaseItem($purchase), $purchasesQuery->get()->toArray()),
             'sales' => array_map(fn ($sale) => $sensitive->stripSaleItem($sale), $salesQuery->get()->toArray()),
+            'production' => [
+                'can_view' => $canViewProduction,
+                'can_create' => $canCreateProduction,
+                'summary' => $productionSummary,
+                'entries' => $productionEntries->map(fn (\App\Models\WarehouseProductionEntry $entry) => [
+                    'id' => $entry->id,
+                    'entry_number' => $entry->entry_number,
+                    'production_date' => $entry->production_date?->format('Y-m-d'),
+                    'quantity' => (float) $entry->quantity,
+                    'entered_quantity' => $entry->entered_quantity,
+                    'entered_unit_name' => $entry->entered_unit_name,
+                    'total_cost' => (float) $entry->total_cost,
+                    'unit_cost' => (float) $entry->unit_cost,
+                    'status' => $entry->status,
+                    'created_by' => $entry->createdBy?->name,
+                ])->all(),
+            ],
             'lifecycle' => [
                 'can_delete' => $blocker === null,
                 'delete_blocker' => $blocker,
@@ -196,6 +251,20 @@ class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, int $id): RedirectResponse
     {
+        $product = $this->productService->get($id);
+        $requestedUnit = $request->input('base_unit_id');
+
+        // Changing the unit on a product that already holds stock would
+        // reinterpret every existing quantity and cost. Block it until stock is
+        // zeroed through a proper adjustment.
+        if ($requestedUnit
+            && $requestedUnit !== ($product->base_unit_id ?: 'piece')
+            && abs((float) $product->stock_quantity) > 0.0000001) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'base_unit_id' => 'This product still has stock. Adjust it to zero before changing the unit.',
+            ]);
+        }
+
         // The product belongs to this company, so the whole definition is editable.
         $product = $this->productService->update($id, $request->validated());
 

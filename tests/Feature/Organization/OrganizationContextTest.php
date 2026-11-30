@@ -145,7 +145,7 @@ class OrganizationContextTest extends CompanyTestCase
                 ->where('organization.id', $second->id));
     }
 
-    public function test_organization_switch_rejects_an_organization_without_admin_role(): void
+    public function test_member_can_switch_to_an_accessible_organization(): void
     {
         $admin = $this->user('admin');
         $adminOrganization = $this->organization('ORG-A');
@@ -153,13 +153,14 @@ class OrganizationContextTest extends CompanyTestCase
         $this->organizationAdmin($admin, $adminOrganization);
         $admin->organizations()->attach($memberOrganization->id, [
             'role' => OrganizationRole::Member->value,
+            'status' => 'active',
+            'joined_at' => now(),
         ]);
 
         $this->actingAs($admin)
             ->post('/organization/switch', ['organization_id' => $memberOrganization->id])
-            ->assertSessionHasErrors('organization_id');
-
-        $this->assertNull(session('active_organization_id'));
+            ->assertRedirect(route('workspace.index'))
+            ->assertSessionHas('active_organization_id', $memberOrganization->id);
     }
 
     public function test_organization_admin_with_revoked_company_membership_retains_organization_access(): void

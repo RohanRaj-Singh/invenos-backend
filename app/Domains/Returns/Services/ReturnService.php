@@ -285,6 +285,7 @@ class ReturnService
                 $this->commissions->syncSaleCommission($sale, 'return:' . $return->id . ':completed');
             }
 
+            $return->non_restock_cogs_treatment = $this->nonRestockCogsTreatment($return);
             $return->status = 'completed';
             $return->effects_applied_at = now();
             $return->save();
@@ -438,6 +439,29 @@ class ReturnService
     }
 
     // ─── Helpers ───────────────────────────────────────────────
+
+    /**
+     * Snapshot the non-restocking COGS policy on the completed return so a
+     * later company-setting change cannot rewrite historical reports.
+     */
+    private function nonRestockCogsTreatment(ReturnModel $return): string
+    {
+        $hasNonRestock = $return->items->contains(fn ($item) => ! (bool) $item->restock);
+
+        if (! $hasNonRestock) {
+            return 'reverse';
+        }
+
+        $company = \App\Models\Company::find($return->company_id);
+        if (! $company) {
+            return 'retain';
+        }
+
+        $policy = app(\App\Domains\Settings\Services\CompanySettingService::class)
+            ->get($company)['accounting']['non_restocking_return_cogs'] ?? 'retain';
+
+        return $policy === 'reverse' ? 'reverse' : 'retain';
+    }
 
     private function applyStock(ReturnModel $return, $item, bool $isSaleReturn): void
     {

@@ -12,6 +12,8 @@ class AuthenticationTest extends TestCase
 
     public function test_login_screen_can_be_rendered(): void
     {
+        User::factory()->create();
+
         $response = $this->get('/login');
 
         $response->assertStatus(200);
@@ -27,7 +29,7 @@ class AuthenticationTest extends TestCase
         ]);
 
         $this->assertAuthenticated();
-        $response->assertRedirect(route('dashboard', absolute: false));
+        $response->assertRedirect(route('workspace.index', absolute: false));
     }
 
     public function test_users_can_not_authenticate_with_invalid_password(): void
@@ -68,7 +70,7 @@ class AuthenticationTest extends TestCase
         $this->post('/login', [
             'login' => $user->email,
             'password' => 'password',
-        ])->assertRedirect(route('dashboard', absolute: false));
+        ])->assertRedirect(route('workspace.index', absolute: false));
 
         $this->assertNotNull($user->fresh()->last_login);
     }

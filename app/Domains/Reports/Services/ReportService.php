@@ -40,7 +40,10 @@ class ReportService
 
     public function getInventoryReport(): array
     {
-        return $this->inventoryReport->stockSummary(new ReportFilters());
+        $report = $this->inventoryReport->stockSummary(new ReportFilters());
+
+        // Legacy facade callers read the summary keys at the top level.
+        return $report + $report['summary'];
     }
 
     public function getFinancialReport(): array

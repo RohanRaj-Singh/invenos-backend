@@ -23,6 +23,11 @@ export default function CompanySettingsPage() {
             <p className="mt-0.5 text-sm text-muted-foreground">
               Manage {company?.name ? `${company.name}'s` : "your company's"} preferences and configuration.
             </p>
+            {company?.business_type_label && (
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Business type: <span className="font-medium text-foreground">{company.business_type_label}</span>
+              </p>
+            )}
           </div>
         </div>
 

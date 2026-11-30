@@ -14,6 +14,10 @@ use Illuminate\Support\Facades\DB;
 
 class SalesReportService
 {
+    public function __construct(
+        private readonly CogsReportService $cogsReport,
+    ) {}
+
     /**
      * Sales Register — all sales within date range, paginated.
      */
@@ -292,22 +296,8 @@ class SalesReportService
 
         $netRevenue = (float) $grossRevenue - (float) $returns;
 
-        // Returned sale IDs — exclude from COGS to avoid double-penalizing
-        $returnedSaleIds = ReturnModel::where('type', 'SALE')
-            ->where('status', 'completed')
-            ->whereBetween('return_date', [$from, $to])
-            ->pluck('reference_id');
-
+        $cogs = $this->cogsReport->netCogs($from, $to);
         $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
-
-        $cogs = (float) DB::table('sale_items')
-            ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
-            ->whereNull('sales.deleted_at')
-            ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
-            ->whereBetween('sales.date', [$from, $to])
-            ->whereNotIn('sales.id', $returnedSaleIds)
-            ->select(DB::raw('SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)) as cogs'))
-            ->value('cogs') ?? 0;
 
         $grossProfit = $netRevenue - $cogs;
         $margin = $netRevenue > 0 ? round(($grossProfit / $netRevenue) * 100, 1) : 0;
@@ -326,24 +316,24 @@ class SalesReportService
 
         $netProfit = $grossProfit - $totalExpenses - $commissionExpense;
 
-        // Bill-wise profit per invoice
+        // Bill-wise profit per invoice, net of completed returns.
         $billWise = Sale::with('items')
             ->whereBetween('date', [$from, $to])
             ->orderBy('date', 'desc')
             ->get()
-            ->map(function ($sale) use ($returnedSaleIds) {
-                $cost = $sale->items->sum(fn($i) => ($i->base_quantity ?? 0) * ($i->cost_price ?? 0));
-                $returned = $returnedSaleIds->contains($sale->id);
+            ->map(function ($sale) {
+                $cost = $this->cogsReport->netCogsForSale($sale);
+                $netSaleRevenue = max(0, (float) $sale->grand_total - (float) $sale->return_total);
                 return [
                     'id' => $sale->id,
                     'invoice_number' => $sale->invoice_number,
                     'date' => $sale->date,
                     'customer_name' => $sale->customer_name ?? 'Walk-in',
-                    'revenue' => round($sale->grand_total),
+                    'revenue' => round($netSaleRevenue),
                     'cogs' => round($cost),
-                    'profit' => round($sale->grand_total - $cost),
-                    'margin_pct' => $sale->grand_total > 0 ? round(($sale->grand_total - $cost) / $sale->grand_total * 100, 1) : 0,
-                    'returned' => $returned,
+                    'profit' => round($netSaleRevenue - $cost),
+                    'margin_pct' => $netSaleRevenue > 0 ? round(($netSaleRevenue - $cost) / $netSaleRevenue * 100, 1) : 0,
+                    'returned' => (float) $sale->return_total > 0,
                 ];
             });
 

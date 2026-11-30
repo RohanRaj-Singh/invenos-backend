@@ -1,5 +1,7 @@
 import {
+  ArrowLeftRight,
   BarChart3,
+  Building2,
   Calculator,
   CreditCard,
   LayoutDashboard,
@@ -29,16 +31,65 @@ export interface NavigationItem {
   children?: NavigationItem[]
   prominent?: boolean
   mobile?: boolean
+  businessTypes?: string[]
+  labelByBusinessType?: Record<string, string>
 }
 
 export interface NavigationAuth {
   can: (module: string, action: string) => boolean
   canModule: (module: string) => boolean
   hasCapability: (capability: string) => boolean
+  businessType?: string
+}
+
+export function navigationLabel(item: NavigationItem, businessType?: string): string {
+  return (businessType ? item.labelByBusinessType?.[businessType] : undefined) ?? item.label
 }
 
 export const companyNavigation: NavigationItem[] = [
   { key: 'home', label: 'Home', href: '/', icon: LayoutDashboard },
+  {
+    key: 'warehouse',
+    label: 'Warehouse',
+    href: '/warehouse',
+    icon: Building2,
+    capability: 'warehouse.core',
+    permission: { module: 'warehouse', action: 'view' },
+    children: [
+      {
+        key: 'warehouse-reports',
+        label: 'Warehouse Reports',
+        href: '/warehouse/reports',
+        icon: BarChart3,
+        capability: 'reports.core',
+        permission: { module: 'warehouse', action: 'reports.view' },
+      },
+      {
+        key: 'warehouse-production',
+        label: 'Production',
+        href: '/warehouse/production',
+        icon: Package,
+        capability: 'warehouse.production',
+        permission: { module: 'warehouse', action: 'production.view' },
+      },
+      {
+        key: 'warehouse-adjustments',
+        label: 'Stock Adjustments',
+        href: '/warehouse/adjustments',
+        icon: Package,
+        capability: 'inventory.core',
+        permission: { module: 'inventory', action: 'adjustStock' },
+      },
+      {
+        key: 'warehouse-transfers',
+        label: 'Transfers',
+        href: '/transfers',
+        icon: ArrowLeftRight,
+        capability: 'warehouse.transfers',
+        permission: { module: 'warehouse', action: 'transfers.view' },
+      }
+    ],
+  },
   {
     key: 'inventory',
     label: 'Inventory',
@@ -46,6 +97,25 @@ export const companyNavigation: NavigationItem[] = [
     icon: Package,
     capability: 'inventory.core',
     permission: { module: 'inventory', action: 'view' },
+    children: [
+      {
+        key: 'inventory-list',
+        label: 'Product List',
+        href: '/inventory',
+        icon: Package,
+        capability: 'inventory.core',
+        permission: { module: 'inventory', action: 'view' },
+      },
+      {
+        key: 'inventory-incoming-transfers',
+        label: 'Received Stock',
+        href: '/transfers',
+        icon: ArrowLeftRight,
+        capability: 'warehouse.transfers.receive',
+        permission: { module: 'warehouse', action: 'transfers.view' },
+        businessTypes: ['retail'],
+      },
+    ],
   },
   {
     key: 'sales',
@@ -147,6 +217,16 @@ export const accountNavigation: NavigationItem[] = [
 
 export const moreNavigation: NavigationItem[] = [
   { key: 'workspace', label: 'Workspace', href: '/workspace', icon: ShoppingBag },
+  {
+    key: 'transfers',
+    label: 'Transfers',
+    labelByBusinessType: { retail: 'Received Stock' },
+    href: '/transfers',
+    icon: ArrowLeftRight,
+    capability: 'warehouse.transfers.receive',
+    permission: { module: 'warehouse', action: 'transfers.view' },
+  },
+  { key: 'warehouse', label: 'Warehouse', href: '/warehouse', icon: Building2, capability: 'warehouse.core', permission: { module: 'warehouse', action: 'view' } },
   { key: 'payments', label: 'Payments', href: '/payments', icon: CreditCard, capability: 'payments.core', permission: { module: 'payments', action: 'view' } },
   { key: 'expenses', label: 'Expenses', href: '/expenses', icon: Wallet, capability: 'expenses.core', permission: { module: 'expenses', action: 'view' } },
   { key: 'contacts', label: 'Contacts', href: '/contacts', icon: Users, capability: 'contacts.core', permission: { module: 'contacts', action: 'view' } },
@@ -164,6 +244,7 @@ export const mobileNavigation: NavigationItem[] = [
 ]
 
 export function isNavigationItemVisible(item: NavigationItem, auth: NavigationAuth): boolean {
+  if (item.businessTypes?.length && !item.businessTypes.includes(auth.businessType ?? '')) return false
   if (item.capability && !auth.hasCapability(item.capability)) return false
   if (item.anyPermission?.length) {
     return item.anyPermission.some((permission) =>

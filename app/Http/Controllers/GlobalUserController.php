@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -38,5 +41,25 @@ class GlobalUserController extends Controller
             'users' => $users,
             'filters' => ['search' => $search],
         ]);
+    }
+
+    public function update(Request $request, User $user): RedirectResponse
+    {
+        $data = $request->validate([
+            'active' => ['required', 'boolean'],
+        ]);
+
+        if ($request->user()->id === $user->id && ! $data['active']) {
+            throw ValidationException::withMessages([
+                'active' => 'You cannot deactivate your own account.',
+            ]);
+        }
+
+        $user->update(['active' => $data['active']]);
+
+        return back()->with(
+            'success',
+            $data['active'] ? "{$user->name}'s account activated." : "{$user->name}'s account deactivated.",
+        );
     }
 }

@@ -10,6 +10,7 @@ use App\Domains\Settings\Services\CompanySettingService;
 use App\Http\Requests\Purchases\CreatePurchaseRequest;
 use App\Services\Lifecycle\RecordLifecycleService;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -82,10 +83,16 @@ class PurchaseController extends Controller
         $purchase = $this->purchaseService->get($id);
 
         $returns = [];
+        $deleteBlocker = app(\App\Policies\Lifecycle\PurchasePolicy::class)
+            ->deletionBlocker($purchase);
 
         return Inertia::render('purchases/PurchaseDetail', [
             'purchase' => app(SensitiveData::class)->stripPurchase($purchase->toArray()),
             'returns' => $returns,
+            'lifecycle' => [
+                'can_delete' => $deleteBlocker === null,
+                'delete_blocker' => $deleteBlocker,
+            ],
         ]);
     }
 
@@ -114,5 +121,48 @@ class PurchaseController extends Controller
         } catch (\Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
+    }
+
+    /**
+     * Delete several purchase bills in one request.
+     *
+     * Purchase deletion is order-sensitive: a bill is blocked when any later
+     * inventory movement exists for its products. A selection can therefore
+     * legitimately succeed partially, so each bill is attempted separately and
+     * the blocked ones are reported rather than aborting the batch.
+     */
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $this->authorize('lifecycle.delete-purchases');
+
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['integer'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $reason = ($validated['reason'] ?? null) ?: 'Bulk delete';
+
+        $deleted = 0;
+        $failures = [];
+
+        $purchases = \App\Models\PurchaseBill::whereIn('id', $validated['ids'])->get();
+
+        foreach ($purchases as $purchase) {
+            try {
+                $this->lifecycle->delete($purchase, $reason, $request->user());
+                $deleted++;
+            } catch (\Throwable $e) {
+                $failures[] = "{$purchase->invoice_ref}: {$e->getMessage()}";
+            }
+        }
+
+        if ($failures !== []) {
+            $summary = "{$deleted} deleted, " . count($failures) . ' failed — ' . implode(' · ', array_slice($failures, 0, 3));
+
+            return back()->with('error', $summary);
+        }
+
+        return back()->with('success', $deleted === 1 ? '1 purchase deleted.' : "{$deleted} purchases deleted.");
     }
 }
