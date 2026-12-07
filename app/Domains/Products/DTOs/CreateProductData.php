@@ -57,6 +57,9 @@ class CreateProductData
             'track_inventory' => $this->trackInventory,
             'low_stock_threshold' => $this->lowStockThreshold,
             'stock_quantity' => $this->stockQuantity,
+            // The purchase cost has to reach the product record. It was missing
+            // here, so a product created with a typed cost was saved without
+            // one and every later purchase of it was priced at zero.
             'default_purchase_cost' => $this->defaultPurchaseCost,
             'supplier_name' => $this->supplierName,
             'location' => $this->location,

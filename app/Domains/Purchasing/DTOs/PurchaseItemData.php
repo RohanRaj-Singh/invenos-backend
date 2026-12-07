@@ -13,6 +13,7 @@ class PurchaseItemData
         public readonly float $totalCost,
         public readonly ?string $packName = null,
         public readonly ?float $discountPct = null,
+        public readonly float $discountAmount = 0,
     ) {}
 
     public static function fromArray(array $data): self
@@ -26,6 +27,7 @@ class PurchaseItemData
             totalCost: (float) ($data['total_cost'] ?? 0),
             packName: $data['purchase_pack_name'] ?? null,
             discountPct: isset($data['discount_pct']) ? (float) $data['discount_pct'] : null,
+            discountAmount: (float) ($data['discount_amount'] ?? 0),
         );
     }
 }

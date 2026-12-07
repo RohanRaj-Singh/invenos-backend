@@ -20,7 +20,9 @@ class CreateContactRequest extends FormRequest
             'name' => 'required|string|max:255',
             'company_name' => 'nullable|string|max:255',
             'contact_person' => 'nullable|string|max:255',
-            'phone' => 'required|string|max:50',
+            // Optional: a name-only contact must be valid so a credit sale can be
+            // recorded without forcing an address book entry first.
+            'phone' => 'nullable|string|max:50',
             'email' => 'nullable|email|max:255',
             'cnic' => 'nullable|string|max:20',
             'address' => 'nullable|string|max:500',

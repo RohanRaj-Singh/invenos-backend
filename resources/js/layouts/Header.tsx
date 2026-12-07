@@ -55,7 +55,8 @@ export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderPr
             type="text" placeholder="Search anything..."
             className="w-full h-9 pl-9 pr-3 rounded-lg border border-input bg-background text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 transition-colors"
           />
-          <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 hidden lg:inline-flex items-center gap-0.5 rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground/70">⌘K</kbd>
+          {/* The ⌘K badge was removed: no command palette exists, so the hint
+              pointed at a feature that was never built. */}
         </div>
       </div>
 

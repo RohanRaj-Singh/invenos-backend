@@ -84,9 +84,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 export default function StockPrintPage() {
   const { props } = usePage<any>()
   const report = (props.report || {}) as ReportShape
-  const settings = (props.settings || {}) as Record<string, any>
-  const business = settings.business || {}
-  const receipt = settings.receipt || {}
+  const document = props.document as import('@/domain/printing/context').DocumentContext
 
   const summary = report.summary || {}
   const movement = report.movement || {}
@@ -167,8 +165,8 @@ export default function StockPrintPage() {
         </Button>
       </div>
 
-      <PrintLayout>
-        <BusinessHeader business={business} receipt={receipt} title="STOCK REPORT" />
+      <PrintLayout document={document}>
+        <BusinessHeader document={document} fallbackTitle="STOCK REPORT" />
 
         <p className="text-[10px] text-gray-500 mb-4">{subtitle} · Generated {new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
 
@@ -252,7 +250,7 @@ export default function StockPrintPage() {
 
         {/* Footer */}
         <div className="mt-6 pt-2 border-t border-gray-200 text-center text-[8.5px] text-gray-400">
-          {business.business_name || 'Invenos'} POS — Generated {new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          {document.branding?.business_name || 'Invenos'} POS — Generated {new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
         </div>
       </PrintLayout>
     </div>

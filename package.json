@@ -5,6 +5,7 @@
     "scripts": {
         "build": "tsc && vite build",
         "dev": "vite",
+        "test": "node --experimental-strip-types --test tests/js/payment-domain.test.ts tests/js/unit-quantity.test.ts tests/js/quick-product.test.ts tests/js/unit-stepping.test.ts tests/js/unit-selector-shortcuts.test.ts tests/js/unit-selection.test.ts tests/js/pricing-precision.test.ts tests/js/unit-step-precision.test.ts tests/js/share-capability.test.ts tests/js/paper-format-alias.test.ts",
         "test:e2e": "playwright test",
         "test:e2e:report": "playwright show-report storage/playwright-report"
     },
@@ -37,6 +38,7 @@
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "lucide-react": "^1.26.0",
+        "react-easy-crop": "^6.2.5",
         "react-is": "^18.3.1",
         "react-router-dom": "^7.18.1",
         "recharts": "^3.11.3",

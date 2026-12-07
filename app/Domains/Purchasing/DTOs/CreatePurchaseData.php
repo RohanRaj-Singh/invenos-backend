@@ -18,6 +18,7 @@ class CreatePurchaseData
         public readonly string $status,
         public readonly ?string $notes,
         public readonly string $createdBy,
+        public readonly ?float $amountTendered = null,
     ) {}
 
     public static function fromRequest(array $data): self
@@ -34,6 +35,7 @@ class CreatePurchaseData
             status: $data['status'] ?? 'received',
             notes: $data['notes'] ?? null,
             createdBy: $data['created_by'] ?? 'System',
+            amountTendered: isset($data['amount_tendered']) ? (float) $data['amount_tendered'] : null,
         );
     }
 }

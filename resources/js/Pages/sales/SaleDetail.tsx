@@ -107,7 +107,8 @@ export default function SaleDetailPage() {
   const outstanding = Math.max(0, sale.outstanding_balance)
 
   return (
-    <div className="min-h-screen bg-muted/30 pb-24 sm:pb-8">
+    // pb: existing 6rem clearance plus the home-indicator inset; desktop keeps pb-8.
+    <div className="min-h-screen bg-muted/30 pb-[calc(6rem+var(--safe-bottom))] sm:pb-8">
       <div className="max-w-4xl mx-auto">
         {/* Sticky top bar */}
         <div className="sticky top-0 z-10 bg-background/90 backdrop-blur-md border-b border-border">

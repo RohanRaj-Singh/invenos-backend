@@ -39,7 +39,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // A JSON client must get a JSON error. Inline creation from POS and
+        // Purchase Bill posts with `Accept: application/json`; rendering a
+        // redirect instead left the browser following it, receiving 200 HTML,
+        // and reporting a generic failure with no field detail. Inertia does not
+        // send an Accept header that satisfies expectsJson(), so its navigations
+        // still redirect as before.
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*'),
+            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
     })->create();

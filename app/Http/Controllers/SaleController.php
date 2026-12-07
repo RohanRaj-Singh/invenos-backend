@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domains\Company\CompanyContext;
 use App\Domains\Authorization\SensitiveData;
+use App\Domains\Printing\DocumentRenderService;
 use App\Domains\Sales\DTOs\CreateSaleData;
 use App\Domains\Sales\Exceptions\CheckoutIdempotencyConflictException;
 use App\Domains\Sales\Services\SaleService;
@@ -55,6 +56,9 @@ class SaleController extends Controller
                 'total' => $sales->total(),
             ],
             'filters' => ['search' => $search, 'customer_id' => $customerId, 'payment_status' => $paymentStatus, 'date_from' => $dateFrom, 'date_to' => $dateTo, 'per_page' => $perPage],
+            // Bulk printing picks its profile from this list.
+            'printProfiles' => app(\App\Domains\Printing\PrintProfileService::class)
+                ->listFor(app(CompanyContext::class)->requireCompany(), 'sale-invoice'),
         ]);
     }
 
@@ -146,6 +150,7 @@ class SaleController extends Controller
             'amount_paid' => (float) $sale->amount_paid,
             'amount_tendered' => (float) ($sale->amount_tendered ?? $sale->amount_paid),
             'change_amount' => (float) $sale->change_amount,
+            'advance_amount' => (float) ($sale->advance_amount ?? 0),
             'outstanding_balance' => (float) $sale->outstanding_balance,
             'items' => $sale->items->map(fn ($item) => [
                 'id' => $item->id,
@@ -173,11 +178,89 @@ class SaleController extends Controller
     public function printInvoice(int $id): Response
     {
         $sale = $this->saleService->get($id);
-        $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
+        $company = app(CompanyContext::class)->requireCompany();
+        $profiles = app(\App\Domains\Printing\PrintProfileService::class);
+        $document = app(DocumentRenderService::class)->resolveForCurrentCompany(
+            'sale-invoice',
+            request('profile_id') ? (int) request('profile_id') : null,
+        );
 
         return Inertia::render('sales/SalePrint', [
             'sale' => $this->withWhatsAppNumber(app(SensitiveData::class)->stripSale($sale->toArray())),
-            'settings' => $settings,
+            'document' => $document,
+            // With more than one profile the print toolbar offers the choice.
+            'profiles' => $profiles->listFor($company, 'sale-invoice'),
+        ]);
+    }
+
+    /**
+     * The receipt's print surface.
+     *
+     * A receipt is a thermal profile of the same sale document, not a separate
+     * document type. The POS dialog navigates here instead of opening a PDF
+     * endpoint, so printing ends in the browser's print dialog with the profile
+     * selector and share actions available — never in a silent file download.
+     */
+    public function printReceipt(int $id): Response
+    {
+        $sale = $this->saleService->get($id);
+        $company = app(CompanyContext::class)->requireCompany();
+        $profiles = app(\App\Domains\Printing\PrintProfileService::class);
+        $document = app(DocumentRenderService::class)->resolveReceiptForCurrentCompany(
+            'sale-invoice',
+            request('profile_id') ? (int) request('profile_id') : null,
+        );
+
+        return Inertia::render('sales/ReceiptPrint', [
+            'sale' => $this->withWhatsAppNumber(app(SensitiveData::class)->stripSale($sale->toArray())),
+            'document' => $document,
+            'profiles' => $profiles->listForReceipt($company, 'sale-invoice'),
+        ]);
+    }
+
+    /**
+     * The batch print surface: one profile choice and a preview for a selected
+     * set of sales, with the bulk PDF behind the workspace actions.
+     */
+    public function bulkPrint(Request $request): Response
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:50'],
+            'ids.*' => ['integer', 'min:1'],
+            'profile_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $company = app(CompanyContext::class)->requireCompany();
+        $sales = \App\Models\Sale::forCompany($company->id)
+            ->with(['items.product', 'customer'])
+            ->whereIn('id', $data['ids'])
+            ->orderBy('id')
+            ->get();
+
+        abort_if($sales->isEmpty(), 404);
+
+        $profiles = app(\App\Domains\Printing\PrintProfileService::class);
+        $document = app(DocumentRenderService::class)->resolveForCurrentCompany(
+            'sale-invoice',
+            isset($data['profile_id']) ? (int) $data['profile_id'] : null,
+        );
+
+        return Inertia::render('sales/BulkPrint', [
+            'documents' => $sales->map(fn (\App\Models\Sale $sale) => [
+                'id' => $sale->id,
+                'number' => $sale->invoice_number,
+                'party' => $sale->customer?->name ?? $sale->customer_name,
+                'date' => $sale->date,
+                'total' => (float) $sale->grand_total,
+                'status' => $sale->payment_status,
+            ])->values(),
+            'preview' => $this->withWhatsAppNumber(app(SensitiveData::class)->stripSale($sales->first()->toArray())),
+            'document' => $document,
+            'profiles' => $profiles->listFor($company, 'sale-invoice'),
+            'ids' => $sales->pluck('id')->values(),
+            'total' => (float) $sales->sum('grand_total'),
+            'pdfEndpoint' => '/sales/bulk/pdf',
+            'backUrl' => '/sales',
         ]);
     }
 

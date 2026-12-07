@@ -18,6 +18,7 @@ class CreateSaleData
         public readonly ?string $notes,
         public readonly string $createdBy,
         public readonly ?float $amountTendered = null,
+        public readonly bool $excessAsAdvance = false,
     ) {}
 
     public static function fromRequest(array $data): self
@@ -45,6 +46,10 @@ class CreateSaleData
             notes: $data['notes'] ?? null,
             createdBy: $data['created_by'] ?? 'System',
             amountTendered: isset($data['amount_tendered']) ? (float) $data['amount_tendered'] : null,
+            // Money received beyond the bill is either handed back as change or
+            // held on the customer's account. The server decides which; the
+            // browser only states the operator's choice.
+            excessAsAdvance: (bool) ($data['excess_as_advance'] ?? false),
         );
     }
 }

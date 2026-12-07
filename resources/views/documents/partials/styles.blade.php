@@ -1,4 +1,40 @@
-{{-- Shared A4 document styles for single and multi-document PDFs. --}}
+{{-- Shared document styles for the PDF pipeline.
+     `documents/partials/styles` serves the sheet-paper documents (invoice,
+     purchase bill). `thermal` styles the roll-paper receipt, whose width is
+     the paper width and whose height is whatever the content needs.
+--}}
+@if(($document['layout'] ?? 'classic') === 'thermal')
+<style>
+    * { box-sizing: border-box; }
+    html, body { background: #ffffff; margin: 0; }
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 9px; line-height: 1.3; color: #111827; }
+    .t-receipt { padding: 3mm; }
+    .t-head { text-align: center; }
+    .t-logo { max-height: 28px; max-width: 70%; object-fit: contain; margin-bottom: 3px; }
+    .t-biz { font-size: 12px; font-weight: bold; letter-spacing: -0.2px; }
+    .t-muted { color: #4b5563; font-size: 8px; }
+    .t-center { text-align: center; }
+    .t-rule { border-top: 1px dashed #9ca3af; margin: 5px 0; }
+    .t-rule.t-strong { border-top: 1px solid #111827; }
+    .t-meta { margin-top: 3px; }
+    .t-row { display: table; width: 100%; padding: 1px 0; }
+    .t-row span:first-child { display: table-cell; }
+    .t-row span:last-child { display: table-cell; text-align: right; }
+    .t-strong { font-weight: bold; }
+    .t-items { }
+    .t-item { padding: 2px 0; }
+    .t-item-name { font-weight: bold; word-wrap: break-word; }
+    .t-item-barcode { font-size: 7px; color: #4b5563; word-break: break-all; }
+    .t-item-line { display: table; width: 100%; }
+    .t-item-line span:first-child { display: table-cell; color: #374151; }
+    .t-item-line span:last-child { display: table-cell; text-align: right; white-space: nowrap; }
+    .t-totals { }
+    .t-totals .t-row { padding: 1.5px 0; }
+    .t-grand { font-size: 11.5px; font-weight: bold; padding-top: 3px; }
+    .t-grand span { font-weight: bold; }
+    .t-notes { margin-top: 3px; word-wrap: break-word; }
+</style>
+@else
 <style>
     @page { margin: 22px 26px 28px; }
     * { box-sizing: border-box; }
@@ -38,3 +74,4 @@
     .doc-break { page-break-after: always; }
     .doc-break:last-child { page-break-after: auto; }
 </style>
+@endif

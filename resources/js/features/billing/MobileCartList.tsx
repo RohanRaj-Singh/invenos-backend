@@ -1,7 +1,11 @@
-import { useState, useRef, useEffect } from 'react'
-import { Minus, Plus, Trash2, Package, ChevronDown } from 'lucide-react'
-import { formatCurrency } from '@/lib/format'
+import { useEffect, useRef, useState } from 'react'
+import { Minus, MoreVertical, Package, Plus, Trash2 } from 'lucide-react'
+import { formatCurrency, formatUnitPrice } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import UnitSelector from '@/features/products/UnitSelector'
+import { MobileActionSheet, type ActionSheetItem } from '@/features/mobile'
+import { LineDiscountEditor } from '@/features/transactions/cart/LineDiscountEditor'
+import { isLineDiscounted, type LineDiscount } from '@/domain/transactions/line-discount'
 
 export interface MobileCartItem {
   id: string
@@ -20,6 +24,8 @@ export interface MobileCartItem {
   customUnits?: { id: string; label: string }[]
   /** Currently selected unit id (optional) */
   selectedUnitId?: string
+  /** The discount on this line, by percentage or flat amount. */
+  discount?: LineDiscount
 }
 
 interface MobileCartListProps {
@@ -31,8 +37,14 @@ interface MobileCartListProps {
   onChangeUnit?: (itemId: string, unitId: string) => void
   /** Called when user changes the unit price (optional) */
   onPriceChange?: (itemId: string, newPrice: number) => void
-  /** Step value for the editable quantity (default "1") */
-  qtyStep?: string
+  /** Called when user changes the per-line discount (optional) */
+  onDiscountChange?: (itemId: string, discount: LineDiscount) => void
+  /**
+   * Quantity increment for a given item. Callers must supply the unit-aware
+   * step (domain/products/unit-stepping.ts) — a gram-based line must move in
+   * 10s, not 1s. Defaults to 1 for callers with no unit concept.
+   */
+  getStep?: (item: MobileCartItem) => number
 }
 
 /** Inline quantity editor (tap-to-edit, supports custom values like 0.2 for kg) */
@@ -99,24 +111,57 @@ function EditablePrice({ value, onSave, label }: { value: number; onSave: (v: nu
     <button onClick={() => setEditing(true)}
       className="text-sm font-semibold tabular-nums hover:bg-muted/50 px-1.5 py-0.5 rounded transition-colors"
     >
-      {formatCurrency(value)}
+      {formatUnitPrice(value)}
     </button>
   )
 }
 
 /**
  * Card-based cart items for mobile (< 640px).
- * Supports inline quantity stepper, unit selector, editable price, and delete.
+ * Supports inline quantity stepper, unit selector, editable price, per-line
+ * discount, and a contextual action sheet for the rest.
  */
 export default function MobileCartList({
-  items, costLabel = 'Cost', onUpdateQty, onRemove, onChangeUnit, onPriceChange, qtyStep = '1',
+  items, costLabel = 'Cost', onUpdateQty, onRemove, onChangeUnit, onPriceChange,
+  onDiscountChange, getStep,
 }: MobileCartListProps) {
+  // The action sheet is one surface for the whole list: only one line can be
+  // acting at a time, so a single sheet avoids a dialog per row.
+  const [actionItem, setActionItem] = useState<MobileCartItem | null>(null)
+  const [discountItem, setDiscountItem] = useState<MobileCartItem | null>(null)
+
   if (items.length === 0) return null
+
+  const actionsFor = (item: MobileCartItem): ActionSheetItem[] => {
+    const actions: ActionSheetItem[] = []
+
+    if (onDiscountChange) {
+      actions.push({
+        label: 'Set discount',
+        description: isLineDiscounted(item.discount)
+          ? `Currently ${item.discount!.mode === 'pct' ? `${item.discount!.value}%` : `Rs ${item.discount!.value}`}`
+          : 'No discount on this line',
+        onSelect: () => setDiscountItem(item),
+      })
+    }
+
+    actions.push({
+      label: 'Remove from bill',
+      description: item.productName,
+      destructive: true,
+      onSelect: () => onRemove(item.id),
+    })
+
+    return actions
+  }
 
   return (
     <div className="space-y-3 pb-4">
-      {items.map((item, idx) => {
+      {items.map((item) => {
         const hasUnitOptions = item.sellingUnits && item.sellingUnits.length > 0
+        // Unit-aware: a weight/volume line steps by 10 g rather than 1 g.
+        const step = getStep?.(item) ?? 1
+        const hasLineDiscount = isLineDiscounted(item.discount)
 
         return (
           <div key={item.id} className="rounded-xl border border-border bg-card overflow-hidden">
@@ -131,37 +176,49 @@ export default function MobileCartList({
                   <div className="text-[11px] text-muted-foreground mt-0.5">
                     {item.packName || 'Unit'}
                     {item.baseUnitName && ` · ${item.baseUnitName}`}
+                    {hasLineDiscount && (
+                      <span className="ml-1 font-medium text-amber-600">
+                        · {item.discount!.mode === 'pct' ? `${item.discount!.value}%` : `Rs ${item.discount!.value}`} off
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
-              <button
-                onClick={() => onRemove(item.id)}
-                className="flex items-center justify-center size-7 rounded-lg hover:bg-red-50 text-muted-foreground hover:text-red-500 transition-colors shrink-0 ml-2"
-                aria-label="Remove item"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
+
+              <div className="flex shrink-0 items-center gap-1 ml-2">
+                {/* Contextual actions for this line. A sheet rather than a row
+                    of small icons: on a 360px screen there is no room for
+                    them, and the sheet gives each one a 48px target. */}
+                {(onDiscountChange || onPriceChange) && (
+                  <button
+                    onClick={() => setActionItem(item)}
+                    aria-label={`More actions for ${item.productName}`}
+                    className="flex items-center justify-center size-8 rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    <MoreVertical className="size-4" />
+                  </button>
+                )}
+                <button
+                  onClick={() => onRemove(item.id)}
+                  className="flex items-center justify-center size-8 rounded-lg hover:bg-red-50 text-muted-foreground hover:text-red-500 transition-colors"
+                  aria-label={`Remove ${item.productName}`}
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
             </div>
 
-            {/* Unit selector (only shown when selling units are provided) */}
+            {/* Adaptive unit control: text at one unit, pills at two, select above. */}
             {hasUnitOptions && onChangeUnit && (
               <div className="px-3 pb-2">
-                <select
+                <UnitSelector
+                  options={[
+                    ...item.sellingUnits!.map((su) => ({ id: su.id, label: su.name })),
+                    ...(item.customUnits ?? []).map((cu) => ({ id: cu.id, label: cu.label })),
+                  ]}
                   value={item.selectedUnitId || ''}
-                  onChange={(e) => onChangeUnit(item.productId || item.id, e.target.value)}
-                  className="w-full h-9 px-3 rounded-lg border border-input bg-background text-xs outline-none focus:border-ring"
-                >
-                  {item.sellingUnits!.map((su) => (
-                    <option key={su.id} value={su.id}>{su.name}</option>
-                  ))}
-                  {item.customUnits && item.customUnits.length > 0 && (
-                    <optgroup label="Custom amount">
-                      {item.customUnits.map((cu) => (
-                        <option key={cu.id} value={cu.id}>{cu.label}</option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
+                  onChange={(unitId) => onChangeUnit(item.productId || item.id, unitId)}
+                />
               </div>
             )}
 
@@ -169,16 +226,16 @@ export default function MobileCartList({
             <div className="flex items-center justify-between px-3 pb-3">
               <div className="flex items-center gap-1.5">
                 <button
-                  onClick={() => onUpdateQty(item.id, -1)}
-                  className="flex items-center justify-center size-8 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:border-ring transition-colors"
+                  onClick={() => onUpdateQty(item.id, -step)}
+                  className="flex items-center justify-center size-9 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:border-ring transition-colors"
                   aria-label="Decrease quantity"
                 >
                   <Minus className="size-3.5" />
                 </button>
                 <EditableQty value={item.quantity} onSave={(v) => onUpdateQty(item.id, v - item.quantity)} />
                 <button
-                  onClick={() => onUpdateQty(item.id, 1)}
-                  className="flex items-center justify-center size-8 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:border-ring transition-colors"
+                  onClick={() => onUpdateQty(item.id, step)}
+                  className="flex items-center justify-center size-9 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:border-ring transition-colors"
                   aria-label="Increase quantity"
                 >
                   <Plus className="size-3.5" />
@@ -191,19 +248,40 @@ export default function MobileCartList({
                 {onPriceChange ? (
                   <EditablePrice value={item.unitCost} onSave={(v) => onPriceChange(item.productId || item.id, v)} />
                 ) : (
-                  <div className="text-sm font-semibold tabular-nums">{formatCurrency(item.unitCost)}</div>
+                  <div className="text-sm font-semibold tabular-nums">{formatUnitPrice(item.unitCost)}</div>
                 )}
               </div>
             </div>
 
             {/* Total row */}
-            <div className="flex items-center justify-between px-3 py-2.5 bg-muted/30 border-t border-border">
+            <div className={cn('flex items-center justify-between px-3 py-2.5 border-t border-border', hasLineDiscount ? 'bg-amber-50/50 dark:bg-amber-500/5' : 'bg-muted/30')}>
               <span className="text-xs text-muted-foreground font-medium">Line Total</span>
               <span className="text-sm font-bold text-foreground tabular-nums">{formatCurrency(item.totalCost)}</span>
             </div>
           </div>
         )
       })}
+
+      {/* One sheet for whichever line is acting. */}
+      <MobileActionSheet
+        open={actionItem !== null}
+        onOpenChange={(open) => { if (!open) setActionItem(null) }}
+        title={actionItem?.productName ?? 'Line actions'}
+        description="Choose what to do with this line."
+        actions={actionItem ? actionsFor(actionItem) : []}
+      />
+
+      {/* The per-line discount editor. */}
+      {discountItem && onDiscountChange && (
+        <LineDiscountEditor
+          open={discountItem !== null}
+          onOpenChange={(open) => { if (!open) setDiscountItem(null) }}
+          productName={discountItem.productName}
+          lineTotal={discountItem.totalCost}
+          discount={discountItem.discount ?? { mode: 'pct', value: 0 }}
+          onApply={(discount) => onDiscountChange(discountItem.id, discount)}
+        />
+      )}
     </div>
   )
 }

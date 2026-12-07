@@ -15,7 +15,7 @@ final class CompanyRolePermissionMap
         'products' => ['view', 'create', 'edit', 'delete', 'viewCost'],
         'inventory' => ['view', 'adjustStock'],
         'purchases' => ['view', 'create', 'delete', 'print', 'viewCost'],
-        'sales' => ['view', 'viewOwn', 'viewAll', 'create', 'delete', 'printInvoice'],
+        'sales' => ['view', 'viewOwn', 'viewAll', 'create', 'delete', 'printInvoice', 'credit'],
         'expenses' => ['view', 'create'],
         'reports' => ['view', 'print', 'export', 'viewFinancial'],
         'returns' => ['view', 'manage'],

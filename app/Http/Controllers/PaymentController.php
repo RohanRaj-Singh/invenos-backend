@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domains\Company\CompanyContext;
 use App\Domains\Payments\DTOs\RecordPaymentData;
 use App\Domains\Payments\Services\PaymentService;
+use App\Domains\Printing\DocumentRenderService;
 use App\Models\Contact;
 use App\Models\FinancialTransaction;
 use App\Domains\Settings\Services\CompanySettingService;
@@ -135,12 +136,20 @@ class PaymentController extends Controller
 
     public function printPayment(int $id): Response
     {
-        $payment = FinancialTransaction::with('contact')->findOrFail($id);
-        $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
+        $payment = FinancialTransaction::with('contact', 'collectedBy')->findOrFail($id);
+        $company = app(CompanyContext::class)->requireCompany();
+        $profiles = app(\App\Domains\Printing\PrintProfileService::class);
+        $document = app(DocumentRenderService::class)->resolveForCurrentCompany(
+            'payment-receipt',
+            request('profile_id') ? (int) request('profile_id') : null,
+        );
 
         return Inertia::render('payments/PaymentPrint', [
             'payment' => $payment->toArray(),
-            'settings' => $settings,
+            'document' => $document,
+            // With more than one profile the print toolbar offers the choice,
+            // mirroring the sale and purchase print pages.
+            'profiles' => $profiles->listFor($company, 'payment-receipt'),
         ]);
     }
 
@@ -164,7 +173,14 @@ class PaymentController extends Controller
             }
 
             // Restore the linked document's paid amount.
-            if ($transaction->linked_sale_id && ($sale = \App\Models\Sale::lockForUpdate()->find($transaction->linked_sale_id))) {
+            //
+            // An advance is money held on account, not a payment against this
+            // invoice, so reversing it must leave `amount_paid` alone. It is
+            // still cash that left the drawer, so the party balance is
+            // corrected below.
+            $isAdvance = $transaction->type === 'advance';
+
+            if (! $isAdvance && $transaction->linked_sale_id && ($sale = \App\Models\Sale::lockForUpdate()->find($transaction->linked_sale_id))) {
                 $applied = (float) $transaction->amount;
                 $saleAmountPaid = max(0.0, (float) $sale->amount_paid - $applied);
                 $outstanding = max(0.0, (float) $sale->grand_total - $saleAmountPaid);
@@ -175,7 +191,7 @@ class PaymentController extends Controller
                 ]);
             }
 
-            if ($transaction->linked_purchase_id && ($bill = \App\Models\PurchaseBill::lockForUpdate()->find($transaction->linked_purchase_id))) {
+            if (! $isAdvance && $transaction->linked_purchase_id && ($bill = \App\Models\PurchaseBill::lockForUpdate()->find($transaction->linked_purchase_id))) {
                 $billAmountPaid = max(0.0, (float) $bill->amount_paid - (float) $transaction->amount);
                 $outstanding = max(0.0, (float) $bill->total_amount - $billAmountPaid);
                 $bill->update([

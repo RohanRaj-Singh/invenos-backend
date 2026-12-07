@@ -13,7 +13,7 @@ class Sale extends Model
 
     protected $fillable = [
         'company_id', 'salesman_id', 'cashier_id', 'invoice_number', 'checkout_key', 'checkout_fingerprint', 'source', 'date', 'customer_id', 'customer_name',
-        'subtotal', 'discount', 'grand_total', 'amount_paid', 'amount_tendered', 'change_amount',
+        'subtotal', 'discount', 'grand_total', 'amount_paid', 'amount_tendered', 'change_amount', 'advance_amount',
         'outstanding_balance', 'return_total', 'return_status',
         'payment_status', 'notes', 'created_by',
         'delete_reason', 'deleted_by',
@@ -23,6 +23,7 @@ class Sale extends Model
         'date' => 'date',
         'subtotal' => 'float', 'discount' => 'float', 'grand_total' => 'float',
         'amount_paid' => 'float', 'amount_tendered' => 'float', 'change_amount' => 'float',
+        'advance_amount' => 'float',
         'outstanding_balance' => 'float',
         'return_total' => 'float',
     ];

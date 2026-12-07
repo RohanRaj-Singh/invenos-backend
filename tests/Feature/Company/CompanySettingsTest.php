@@ -400,7 +400,9 @@ class CompanySettingsTest extends CompanyTestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('reports/StockPrint')
-                ->where('settings.business.business_name', 'Print Shop'));
+                // The print pages receive a resolved document context; the
+                // company's identity rides in its branding.
+                ->where('document.branding.business_name', 'Print Shop'));
     }
 
     public function test_salesman_cannot_open_company_settings_but_manager_maps_to_admin(): void

@@ -1,8 +1,13 @@
-import { useState } from 'react'
-import { X, ChevronDown } from 'lucide-react'
+import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { computeTenderSummary, resolveTendered, type TenderOutcome } from '@/domain/transactions/payment-domain'
+import PaymentSummary from '@/features/transactions/payment/PaymentSummary'
+import { PaymentOutcomeSelector } from '@/features/transactions/payment/PaymentOutcomeSelector'
+import { MobileNumberInput } from '@/features/mobile'
+import { PartyPicker, type PartyOption } from '@/features/transactions/party/PartyPicker'
+import type { CreatedParty, PartyRole } from '@/features/transactions/party/InlinePartyForm'
 import type { PaymentMethod } from '@/types'
 
 interface MobilePaymentDrawerProps {
@@ -21,6 +26,30 @@ interface MobilePaymentDrawerProps {
   /** Additional footer content (Hold / Clear buttons) */
   footer?: React.ReactNode
   processing?: boolean
+  /** True when an identifiable party is attached to the transaction. */
+  partySelected?: boolean
+  /** True when the user may record a 100% unpaid transaction. */
+  canCredit?: boolean
+  /** Noun for the summary/labels, e.g. "Sale" or "Purchase". */
+  documentLabel?: string
+  /** What to do with cash received beyond the bill. */
+  tenderOutcome?: TenderOutcome
+  onTenderOutcomeChange?: (outcome: TenderOutcome) => void
+  /** Whether an advance may be held: it needs a customer to hold it against. */
+  canHoldAdvance?: boolean
+  /**
+   * Party selection, offered inside the drawer only when a balance remains.
+   *
+   * The customer requirement is a consequence of the amount entered, not a
+   * precondition for opening the drawer, so the picker lives here rather than
+   * gating the Pay button.
+   */
+  parties?: PartyOption[]
+  onPartySelect?: (party: PartyOption | null) => void
+  onPartyCreated?: (party: CreatedParty) => void
+  canCreateParty?: boolean
+  partyRole?: PartyRole
+  partyLabel?: string
 }
 
 const METHOD_COLORS: Record<string, string> = {
@@ -28,7 +57,7 @@ const METHOD_COLORS: Record<string, string> = {
   card: 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-500/10 dark:text-blue-400',
   transfer: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-500/10 dark:text-purple-400',
   easypaisa: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-500/10 dark:text-orange-400',
-  jazzcash: 'bg-green-50 text-green-700 border-green-200 dark:bg-green-500/10 dark:text-green-400',
+  jazzcash: 'bg-green-50 text-green-700 border-green-200 dark:bg-emerald-500/10 dark:text-emerald-400',
 }
 
 /**
@@ -37,12 +66,36 @@ const METHOD_COLORS: Record<string, string> = {
  */
 export default function MobilePaymentDrawer({
   open, onClose, onConfirm, grandTotal, amountPaid, onAmountChange,
-  paymentMethod, onMethodChange, paymentMethods, confirmLabel = 'Confirm Sale', footer, processing = false,
+  paymentMethod, onMethodChange, paymentMethods, confirmLabel, footer, processing = false,
+  partySelected = true, canCredit = false, documentLabel = 'Sale',
+  tenderOutcome = 'change', onTenderOutcomeChange, canHoldAdvance = false,
+  parties, onPartySelect, onPartyCreated, canCreateParty = false,
+  partyRole = 'customer', partyLabel = 'Customer',
 }: MobilePaymentDrawerProps) {
-  const paid = parseFloat(amountPaid) || 0
-  const change = Math.max(0, paid - grandTotal)
-  const outstanding = Math.max(0, grandTotal - paid)
-  const canConfirm = paid > 0 || grandTotal === 0
+  const tender = computeTenderSummary(
+    resolveTendered(amountPaid, grandTotal),
+    grandTotal,
+    tenderOutcome,
+  )
+  const { received: paid, change, advance, outstanding } = tender
+  const isCredit = grandTotal > 0 && tender.applied <= 0
+
+  // Mirror the server rules (SaleService::create):
+  //  - any outstanding balance needs an identifiable party;
+  //  - recording nothing at all additionally needs the credit permission.
+  // A party is only required when money is actually owed, so the reason and the
+  // enabled state can never disagree (a zero total is always completable).
+  const needsParty = outstanding > 0
+  const blockedReason = needsParty && !partySelected
+    ? `Select a ${documentLabel === 'Sale' ? 'customer' : 'supplier'} before leaving a balance`
+    : isCredit && !canCredit && partySelected
+      ? `You are not allowed to record a full credit ${documentLabel.toLowerCase()}`
+      : null
+  const canConfirm = blockedReason === null
+
+  // The label states the outcome so a zero-payment is never mistaken for paid.
+  const actionLabel = confirmLabel
+    ?? (isCredit ? `Complete as Credit ${documentLabel}` : outstanding > 0 ? 'Complete with Balance' : `Complete ${documentLabel}`)
 
   if (!open) return null
 
@@ -52,18 +105,26 @@ export default function MobilePaymentDrawer({
       <div className="fixed inset-0 z-50 bg-black/40" onClick={onClose} />
 
       {/* Drawer */}
-      <div className={cn(
-        'fixed bottom-0 left-0 right-0 z-50 bg-background rounded-t-2xl shadow-2xl',
-        'transition-transform duration-300 ease-out',
-        'max-h-[85vh] overflow-y-auto',
-      )}>
+      <div
+        className={cn(
+          'fixed bottom-0 left-0 right-0 z-50 bg-background rounded-t-2xl shadow-2xl',
+          // The keyboard inset reduces the AVAILABLE HEIGHT. Applying it as a
+          // margin alone shifted the whole drawer up without shrinking it, so the
+          // header and the total ended up above the viewport where they could not
+          // be scrolled back into view. It has to shrink the box as well.
+          'max-h-[calc(85vh_-_var(--kb-inset))] max-h-[calc(85dvh_-_var(--kb-inset))] overflow-y-auto overscroll-contain',
+          'pb-[var(--safe-bottom)]',
+          // Lift clear of the on-screen keypad.
+          'mb-[var(--kb-inset)]',
+        )}
+      >
         {/* Handle */}
         <div className="flex items-center justify-between sticky top-0 bg-background z-10 px-5 pt-3 pb-2 border-b border-border">
           <div className="flex items-center gap-2">
             <div className="w-8 h-1 rounded-full bg-muted-foreground/20 mx-auto shrink-0" />
             <span className="text-sm font-semibold">Payment</span>
           </div>
-          <button onClick={onClose} className="flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors">
+          <button onClick={onClose} aria-label="Close payment" className="flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors">
             <X className="size-4" />
           </button>
         </div>
@@ -77,7 +138,7 @@ export default function MobilePaymentDrawer({
 
           {/* Payment method grid */}
           <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-2">Payment Method</label>
+            <div className="block text-xs font-medium text-muted-foreground mb-2">Payment Method</div>
             <div className="grid grid-cols-3 gap-2">
               {paymentMethods.map((pm) => {
                 const selected = paymentMethod === pm.value
@@ -85,6 +146,7 @@ export default function MobilePaymentDrawer({
                   <button
                     key={pm.value}
                     onClick={() => onMethodChange(pm.value)}
+                    aria-pressed={selected}
                     className={cn(
                       'px-2 py-2.5 rounded-xl border text-xs font-medium transition-all text-center',
                       selected
@@ -99,31 +161,102 @@ export default function MobilePaymentDrawer({
             </div>
           </div>
 
+          {/* Every number the cashier must reconcile, in one place. The total
+              row is hidden because the hero figure above already shows it. */}
+          <PaymentSummary
+            grandTotal={grandTotal}
+            received={tender.received}
+            applied={tender.applied}
+            change={change}
+            advance={advance}
+            outstanding={outstanding}
+            documentLabel={documentLabel}
+            hideTotal
+          />
+
           {/* Amount input */}
           <div>
-            <label className="block text-xs font-medium text-muted-foreground mb-1.5">Amount Paid</label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">Rs.</span>
-              <input
-                type="number"
-                value={amountPaid}
-                onChange={(e) => onAmountChange(e.target.value)}
-                placeholder="0"
-                className="w-full h-11 pl-9 pr-3 rounded-xl border border-input bg-background text-lg font-bold text-right outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 tabular-nums"
-                inputMode="decimal"
-              />
+            <div className="block text-xs font-medium text-muted-foreground mb-1.5">Amount Received</div>
+            <MobileNumberInput
+              id="mobile-payment-amount"
+              value={amountPaid}
+              onChange={onAmountChange}
+              prefix="Rs."
+              inputMode="decimal"
+              placeholder="0"
+            />
+
+            {/* Quick amounts. "No Payment" is the credit action and needs permission. */}
+            <div className="mt-2 grid grid-cols-3 gap-1.5">
+              {([
+                { label: 'Exact', value: String(grandTotal) },
+                { label: 'Half', value: String(Math.ceil(grandTotal / 2)) },
+                { label: 'No Payment', value: '0' },
+              ] as const).map((option) => {
+                const isZero = option.value === '0'
+                return (
+                  <button
+                    key={option.label}
+                    type="button"
+                    onClick={() => onAmountChange(option.value)}
+                    disabled={isZero && !canCredit}
+                    className={cn(
+                      'rounded-lg border border-border py-2 text-xs font-medium transition-colors',
+                      'hover:bg-muted disabled:pointer-events-none disabled:opacity-40',
+                      String(paid) === option.value && 'bg-foreground text-background border-foreground',
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
-          {/* Change / Outstanding */}
-          {(change > 0 || outstanding > 0) && (
-            <div className={cn(
-              'rounded-xl px-4 py-3 text-sm flex items-center justify-between',
-              change > 0 ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10',
-            )}>
-              <span className="font-medium">{change > 0 ? 'Change' : 'Outstanding'}</span>
-              <span className="font-bold tabular-nums">{formatCurrency(change > 0 ? change : outstanding)}</span>
+          {/* The excess only needs a decision when there is one. */}
+          {onTenderOutcomeChange && (
+            <PaymentOutcomeSelector
+              grandTotal={grandTotal}
+              amountPaid={amountPaid}
+              outcome={tenderOutcome}
+              onOutcomeChange={onTenderOutcomeChange}
+              canHoldAdvance={canHoldAdvance}
+            />
+          )}
+
+          {/* A balance needs someone to collect it from. This is a consequence
+              of the amount entered, so it is asked here — after the cashier has
+              seen what they are being asked for — and never as a precondition
+              for opening the drawer. */}
+          {needsParty && !partySelected && parties && onPartySelect && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-500/5">
+              <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                This {documentLabel.toLowerCase()} leaves a balance of{' '}
+                <span className="font-semibold tabular-nums">{formatCurrency(outstanding)}</span>.
+              </p>
+              <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-400">
+                Choose the {partyLabel.toLowerCase()} it will be collected from, or record it as credit.
+              </p>
+              <div className="mt-2">
+                <PartyPicker
+                  inline
+                  role={partyRole}
+                  value={null}
+                  parties={parties}
+                  onChange={onPartySelect}
+                  onCreated={onPartyCreated ?? (() => {})}
+                  canCreate={canCreateParty}
+                  placeholder={`Select ${partyLabel.toLowerCase()}`}
+                />
+              </div>
             </div>
+          )}
+
+          {/* Why completion is blocked, stated plainly instead of a dead button. */}
+          {blockedReason && (
+            <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-500/10 dark:text-amber-400">
+              {blockedReason}
+            </p>
           )}
 
           {/* Confirm + Footer */}
@@ -132,7 +265,7 @@ export default function MobilePaymentDrawer({
             disabled={!canConfirm || processing}
             className="w-full h-12 text-base font-semibold shadow-sm rounded-xl"
           >
-            {processing ? 'Processing...' : confirmLabel}
+            {processing ? 'Processing...' : actionLabel}
           </Button>
 
           {footer && <div className="flex gap-2">{footer}</div>}

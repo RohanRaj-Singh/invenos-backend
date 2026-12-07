@@ -7,6 +7,7 @@ use App\Domains\Contacts\Services\ContactService;
 use App\Domains\Authorization\SensitiveData;
 use App\Http\Requests\Contacts\CreateContactRequest;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
 use App\Models\FinancialTransaction;
 use Inertia\Response;
@@ -48,19 +49,54 @@ class ContactController extends Controller
         return Inertia::render('contacts/AddContact');
     }
 
-    public function store(CreateContactRequest $request): RedirectResponse
+    public function store(CreateContactRequest $request): RedirectResponse|JsonResponse
     {
         $data = CreateContactData::fromRequest($request->validated());
+
+        // A contact with the same normalised phone and primary role may already
+        // exist. The service hands it back instead of filing the person twice;
+        // the caller is told so it can say "selected the existing customer"
+        // rather than implying a new record was made.
+        $normalizedPhone = \App\Domains\Contacts\Support\PhoneNormalizer::normalize($data->phone);
+        $existingId = $normalizedPhone !== null
+            ? \App\Models\Contact::withTrashed()
+                ->where('company_id', app(\App\Domains\Company\Services\CompanyScope::class)->id())
+                ->where('phone_role_key', ($data->roles[0] ?? 'customer') . ':' . $normalizedPhone)
+                ->value('id')
+            : null;
+
         $contact = $this->contactService->create($data);
+        $isExisting = $existingId !== null && (int) $existingId === (int) $contact->id;
+
+        // Inline creation (POS / purchase): hand the record straight back so the
+        // caller can select it without leaving the transaction. Same validation,
+        // permission and company scoping as the redirect path.
+        if ($request->wantsJson()) {
+            return response()->json([
+                'contact' => [
+                    'id' => $contact->id,
+                    'name' => $contact->name,
+                    'phone' => $contact->phone,
+                    'roles' => $contact->roles,
+                ],
+                // True when the phone already belonged to someone: the cashier
+                // is working with an existing customer, not a new one.
+                'duplicate' => $isExisting,
+            ], $isExisting ? 200 : 201);
+        }
 
         // If a _redirect_url is provided, use it instead
         if ($redirectUrl = $request->input('_redirect_url')) {
             return redirect($redirectUrl)
-                ->with('success', 'Contact created successfully.');
+                ->with('success', $isExisting
+                    ? "A contact with this phone already exists: {$contact->name}."
+                    : 'Contact created successfully.');
         }
 
         return redirect()->route('contacts.show', $contact->id)
-            ->with('success', 'Contact created successfully.');
+            ->with($isExisting ? 'warning' : 'success', $isExisting
+                ? "A contact with this phone already exists: {$contact->name}."
+                : 'Contact created successfully.');
     }
 
     public function show(int $id): Response

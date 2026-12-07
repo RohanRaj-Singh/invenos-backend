@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Building2, Package, Percent, ShoppingBag, ShoppingCart, Users } from 'lucide-react'
+import { Building2, Package, Percent, Printer, ShoppingBag, ShoppingCart, Users } from 'lucide-react'
 
 export type Can = (module: string, action: string) => boolean
 
@@ -49,6 +49,15 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     href: '/company/settings/inventory',
     icon: Package,
     sections: ['Stock preferences', 'Returns & accounting', 'Production & costing'],
+    visible: (can) => can('settings', 'view'),
+  },
+  {
+    id: 'printing',
+    label: 'Printing & Documents',
+    description: 'Print profiles, paper sizes, branding and what each document shows.',
+    href: '/company/settings/printing',
+    icon: Printer,
+    sections: ['Document types', 'Print profiles', 'Document contents'],
     visible: (can) => can('settings', 'view'),
   },
   {

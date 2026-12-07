@@ -2,6 +2,7 @@
 
 namespace App\Domains\Sales\Services;
 
+use App\Domains\Authorization\AuthorizationService;
 use App\Domains\Company\CompanyContext;
 use App\Domains\Products\Services\ProductUnitService;
 use App\Domains\Sales\Exceptions\CheckoutIdempotencyConflictException;
@@ -222,9 +223,14 @@ class SaleService
                     }
 
                     $baseUnitQuantity = (float) $option['factor'];
+                    // Six decimals, not four: this price is multiplied by the
+                    // quantity to reach the line total, so precision lost here
+                    // is multiplied too. A gram of an Rs 799.83/kg product used
+                    // to become 0.7998, making 1 000 g cost Rs 799.80 — the
+                    // same product priced differently per unit.
                     $effectiveUnitPrice = round(
                         ((float) $defaultUnit->sale_price / (float) $defaultUnit->quantity) * $baseUnitQuantity,
-                        4,
+                        6,
                     );
                     $displayUnitName = $itemData->packagingName ?: $option['label'];
                 } else {
@@ -291,8 +297,13 @@ class SaleService
                 $displayUnitName = $this->productUnitService->resolveDisplayUnit($displayUnitName);
                 $discountPct = max(0, min(100, (float) $itemData->discountPct));
                 $gross = round($effectiveUnitPrice * $itemData->packagingQuantity, 2);
-                $discountAmount = round($gross * ($discountPct / 100), 2);
-                $lineTotal = round($gross - $discountAmount, 2);
+
+                // A line can be discounted by a percentage, a flat amount, or
+                // both. Neither may take the line below zero.
+                $flatDiscount = min(max(0, (float) $itemData->discountAmount), $gross);
+                $pctDiscount = round($gross * ($discountPct / 100), 2);
+                $discountTotal = min(round($pctDiscount + $flatDiscount, 2), $gross);
+                $lineTotal = round($gross - $discountTotal, 2);
 
                 $resolvedItems[] = [
                     'product' => $product,
@@ -306,6 +317,7 @@ class SaleService
                     'unitPrice' => $effectiveUnitPrice,
                     'costPrice' => $costPrice,
                     'discountPct' => $discountPct,
+                    'discountAmount' => $flatDiscount,
                     'total' => $lineTotal,
                     'category' => $itemData->category ?: ($product->category?->name ?? ''),
                 ];
@@ -321,7 +333,14 @@ class SaleService
 
             if ($discountLimit !== null) {
                 foreach ($resolvedItems as $resolvedItem) {
-                    if ((float) $resolvedItem['discountPct'] > $discountLimit + 0.001) {
+                    // A flat discount is judged by what it works out to as a
+                    // percentage of the line, so "Rs 900 off a Rs 1 000 line"
+                    // is caught by a 50% cap exactly as 50% would be.
+                    $grossLine = round((float) $resolvedItem['unitPrice'] * (float) $resolvedItem['packagingQuantity'], 2);
+                    $lineDiscounted = round($grossLine - (float) $resolvedItem['total'], 2);
+                    $effectivePct = $grossLine > 0 ? ($lineDiscounted / $grossLine) * 100 : 0;
+
+                    if ($effectivePct > $discountLimit + 0.001) {
                         throw ValidationException::withMessages([
                             'items' => "A line discount exceeds your {$discountLimit}% limit.",
                         ]);
@@ -355,9 +374,42 @@ class SaleService
             }
 
             $amountApplied = round(min($tendered, $grandTotal), 2);
-            $changeAmount = round(max(0, $tendered - $grandTotal), 2);
+            $excess = round(max(0, $tendered - $grandTotal), 2);
+
+            // An advance is money held on the customer's account. It requires a
+            // customer to be held against, and it is never revenue: the bill is
+            // settled by the applied amount alone.
+            $excessAsAdvance = $data->excessAsAdvance && $excess > 0;
+
+            if ($excessAsAdvance && $customer === null) {
+                throw ValidationException::withMessages([
+                    'customer_id' => 'A customer is required to hold an advance on account.',
+                ]);
+            }
+
+            $changeAmount = $excessAsAdvance ? 0.0 : $excess;
+            $advanceAmount = $excessAsAdvance ? $excess : 0.0;
             $outstanding = round(max(0, $grandTotal - $amountApplied), 2);
             $paymentStatus = $outstanding <= 0 ? 'paid' : ($amountApplied > 0 ? 'partial' : 'unpaid');
+
+            // An unpaid balance must belong to an identifiable customer, otherwise
+            // the receivable can never be collected. Only the prepared total is
+            // authoritative, so this cannot live in the request class.
+            if ($outstanding > 0 && $customer === null) {
+                throw ValidationException::withMessages([
+                    'customer_id' => 'A customer is required when any amount remains outstanding.',
+                ]);
+            }
+
+            // Partial payments are ordinary receivables. Recording nothing at all
+            // is unlimited credit and needs the explicit permission.
+            if ($grandTotal > 0 && $amountApplied <= 0
+                && $actor !== null
+                && ! app(AuthorizationService::class)->companyAllows($actor, $company, 'sales.credit')) {
+                throw ValidationException::withMessages([
+                    'amount_paid' => 'You are not allowed to record a fully credit sale.',
+                ]);
+            }
 
             $sale = Sale::create([
                 'invoice_number' => $data->invoiceNumber,
@@ -375,6 +427,7 @@ class SaleService
                 'amount_paid' => $amountApplied,
                 'amount_tendered' => $tendered,
                 'change_amount' => $changeAmount,
+                'advance_amount' => $advanceAmount,
                 'outstanding_balance' => $outstanding,
                 'payment_status' => $paymentStatus,
                 'notes' => $data->notes,
@@ -396,6 +449,7 @@ class SaleService
                     'cost_price' => $item['costPrice'],
                     'total' => $item['total'],
                     'discount_pct' => $item['discountPct'],
+                    'discount_amount' => $item['discountAmount'],
                     'category' => $item['category'],
                     'selling_unit_id' => $item['sellingUnitId'],
                 ]);
@@ -446,6 +500,32 @@ class SaleService
                 if ($customer) {
                     \App\Domains\Ledger\PartyBalance::applyCash($customer, 'collection', $amountApplied);
                 }
+            }
+
+            // An advance is real cash the customer handed over and asked us to
+            // hold. It is money on account, so it reduces what they owe us —
+            // the same direction as a collection — but it is recorded under its
+            // own type so it can be told apart from a payment for this bill.
+            if ($advanceAmount > 0 && $customer) {
+                $ledger->record([
+                    'contact_id' => $customer->id,
+                    'direction' => 'in',
+                    'type' => 'advance',
+                    'date' => $data->date,
+                    'amount' => $advanceAmount,
+                    'method' => $data->paymentMethod ?: 'cash',
+                    'reference' => 'ADV-' . $data->invoiceNumber,
+                    'description' => "Advance held for {$customer->name}",
+                    'linked_sale_id' => $sale->id,
+                    'source_type' => 'sale',
+                    'source_id' => $sale->id,
+                    'event_key' => 'sale-advance:' . $sale->id,
+                    'created_by' => $createdBy,
+                    'collected_by_id' => $cashierId,
+                ]);
+
+                // Held on account: the customer now owes us less by this much.
+                \App\Domains\Ledger\PartyBalance::applyCash($customer, 'collection', $advanceAmount);
             }
 
             // Invoice memo — a credit document, not cash. Kept for backward

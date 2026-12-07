@@ -23,6 +23,7 @@ class CheckoutFingerprintService
             'unit_price' => $this->number($item->unitPrice),
             'total' => $this->number($item->total),
             'discount_pct' => $this->number($item->discountPct),
+            'discount_amount' => $this->number($item->discountAmount),
             'manual_price_override' => $item->manualPriceOverride,
             'category' => $item->category,
         ])->sortBy(fn ($item) => json_encode($item))->values()->all();

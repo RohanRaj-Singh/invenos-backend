@@ -59,9 +59,6 @@ export default function CompanySettingsCategoryPage({ category, company, company
   const setBusiness = (key: string, value: any) =>
     form.setData('business', { ...form.data.business, [key]: value })
 
-  const setReceipt = (key: string, value: any) =>
-    form.setData('receipt', { ...form.data.receipt, [key]: value })
-
   const setPos = (key: string, value: any) =>
     form.setData('pos', { ...form.data.pos, [key]: value })
 
@@ -178,41 +175,19 @@ export default function CompanySettingsCategoryPage({ category, company, company
               </Card>
             </Section>
 
-            <Section title="Receipts" description="What customers see on printed bills.">
+            <Section
+              title="Receipts & documents"
+              description="Paper, layouts and what appears on printed bills are managed in Printing & Documents."
+            >
               <Card>
-                <CardContent className="space-y-4 p-5">
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field label="Sale receipt title" error={error('receipt', 'sale_title')}>
-                      <Input value={form.data.receipt.sale_title ?? ''} onChange={(event) => setReceipt('sale_title', event.target.value)} placeholder="Sale Invoice" />
-                    </Field>
-                    <Field label="Purchase receipt title" error={error('receipt', 'purchase_title')}>
-                      <Input value={form.data.receipt.purchase_title ?? ''} onChange={(event) => setReceipt('purchase_title', event.target.value)} placeholder="Purchase Bill" />
-                    </Field>
-                    <Field label="Paper size" error={error('receipt', 'paper_size')}>
-                      <select value={form.data.receipt.paper_size ?? 'A4'} onChange={(event) => setReceipt('paper_size', event.target.value)} className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus:border-ring">
-                        <option value="A4">A4</option>
-                        <option value="A5">A5</option>
-                        <option value="80mm">80mm receipt</option>
-                        <option value="58mm">58mm receipt</option>
-                      </select>
-                    </Field>
-                  </div>
-
-                  <Field label="Header message" error={error('receipt', 'header_text')}>
-                    <Input value={form.data.receipt.header_text ?? ''} onChange={(event) => setReceipt('header_text', event.target.value)} />
-                  </Field>
-                  <Field label="Footer message" error={error('receipt', 'footer_text')}>
-                    <textarea value={form.data.receipt.footer_text ?? ''} onChange={(event) => setReceipt('footer_text', event.target.value)} rows={2} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring" />
-                  </Field>
-                  <Field label="Terms and conditions" error={error('receipt', 'terms_conditions')}>
-                    <textarea value={form.data.receipt.terms_conditions ?? ''} onChange={(event) => setReceipt('terms_conditions', event.target.value)} rows={2} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:border-ring" />
-                  </Field>
-
-                  <div className="grid grid-cols-1 gap-3 rounded-lg border border-border p-3 sm:grid-cols-3">
-                    <Check label="Show business name" checked={form.data.receipt.show_business_name !== false} onChange={(value) => setReceipt('show_business_name', value)} />
-                    <Check label="Show phone" checked={form.data.receipt.show_phone !== false} onChange={(value) => setReceipt('show_phone', value)} />
-                    <Check label="Show address" checked={form.data.receipt.show_business_address !== false} onChange={(value) => setReceipt('show_business_address', value)} />
-                  </div>
+                <CardContent className="p-5">
+                  <button
+                    type="button"
+                    onClick={() => router.visit('/company/settings/printing')}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    Open Printing &amp; Documents →
+                  </button>
                 </CardContent>
               </Card>
             </Section>

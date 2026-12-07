@@ -78,10 +78,9 @@ class SettingsTest extends TestCase
     public function test_can_update_pos_settings(): void
     {
         $result = $this->service->update(UpdateSettingsData::fromRequest([
-            'pos' => ['receipt_size' => '58mm', 'default_payment_method' => 'easypaisa'],
+            'pos' => ['default_payment_method' => 'easypaisa'],
         ]));
 
-        $this->assertEquals('58mm', $result['pos']['receipt_size']);
         $this->assertEquals('easypaisa', $result['pos']['default_payment_method']);
     }
 
@@ -110,11 +109,13 @@ class SettingsTest extends TestCase
 
     public function test_invalid_settings_rejected(): void
     {
+        // pos.receipt_size was retired with the receipt settings; the payment
+        // method whitelist is the live validation on this group.
         $response = $this->actingAs($this->admin())->put('/settings', [
-            'pos' => ['receipt_size' => 'invalid-size'],
+            'pos' => ['default_payment_method' => 'cryptocurrency'],
         ]);
 
-        $response->assertSessionHasErrors('pos.receipt_size');
+        $response->assertSessionHasErrors('pos.default_payment_method');
     }
 
     public function test_backup_settings_are_persisted(): void

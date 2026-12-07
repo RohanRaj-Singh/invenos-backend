@@ -27,7 +27,9 @@ class CreateContactData
             name: $data['name'],
             companyName: $data['company_name'] ?? null,
             contactPerson: $data['contact_person'] ?? null,
-            phone: $data['phone'],
+            // The column is NOT NULL, so an omitted phone becomes an empty string
+            // rather than null. No schema change is needed for a name-only party.
+            phone: $data['phone'] ?? '',
             email: $data['email'] ?? null,
             cnic: $data['cnic'] ?? null,
             address: $data['address'] ?? null,

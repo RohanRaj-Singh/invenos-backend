@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use App\Domains\Company\CompanyContext;
 use App\Domains\Authorization\SensitiveData;
+use App\Domains\Company\CompanyContext;
+use App\Domains\Printing\DocumentRenderService;
+use App\Domains\Printing\PdfRenderer;
 use App\Domains\Purchasing\DTOs\CreatePurchaseData;
+use App\Domains\Purchasing\Exceptions\PurchaseCheckoutConflictException;
 use App\Domains\Purchasing\Services\PurchaseService;
 use App\Domains\Settings\Services\CompanySettingService;
 use App\Http\Requests\Purchases\CreatePurchaseRequest;
@@ -50,6 +53,9 @@ class PurchaseController extends Controller
                 'total' => $purchases->total(),
             ],
             'filters' => ['search' => $search, 'supplier_id' => $supplierId, 'status' => $status, 'date_from' => $dateFrom, 'date_to' => $dateTo],
+            // Bulk printing picks its profile from this list.
+            'printProfiles' => app(\App\Domains\Printing\PrintProfileService::class)
+                ->listFor(app(CompanyContext::class)->requireCompany(), 'purchase-bill'),
         ]);
     }
 
@@ -72,7 +78,13 @@ class PurchaseController extends Controller
     public function store(CreatePurchaseRequest $request): RedirectResponse
     {
         $data = CreatePurchaseData::fromRequest($request->validated());
-        $purchase = $this->purchaseService->create($data);
+        $checkoutKey = trim((string) $request->input('checkout_idempotency_key', '')) ?: null;
+
+        try {
+            $purchase = $this->purchaseService->create($data, $checkoutKey);
+        } catch (PurchaseCheckoutConflictException $e) {
+            return back()->withErrors(['checkout' => $e->getMessage()]);
+        }
 
         return redirect()->route('purchases.show', $purchase->id)
             ->with('success', 'Purchase created successfully.');
@@ -99,12 +111,90 @@ class PurchaseController extends Controller
     public function printBill(int $id): Response
     {
         $purchase = $this->purchaseService->get($id);
-        $settings = app(CompanySettingService::class)->get(app(CompanyContext::class)->requireCompany());
+        $company = app(CompanyContext::class)->requireCompany();
+        $document = app(DocumentRenderService::class)->resolveForCurrentCompany(
+            'purchase-bill',
+            request('profile_id') ? (int) request('profile_id') : null,
+        );
 
         return Inertia::render('purchases/PurchasePrint', [
             'purchase' => app(SensitiveData::class)->stripPurchase($purchase->toArray()),
-            'settings' => $settings,
+            'document' => $document,
+            // With more than one profile the print toolbar offers the choice.
+            'profiles' => app(\App\Domains\Printing\PrintProfileService::class)
+                ->listFor($company, 'purchase-bill'),
         ]);
+    }
+
+    /**
+     * The batch print surface for selected purchase bills.
+     */
+    public function bulkPrint(Request $request): Response
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:50'],
+            'ids.*' => ['integer', 'min:1'],
+            'profile_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $company = app(CompanyContext::class)->requireCompany();
+        $purchases = \App\Models\PurchaseBill::forCompany($company->id)
+            ->with(['items.product', 'supplier'])
+            ->whereIn('id', $data['ids'])
+            ->orderBy('id')
+            ->get();
+
+        abort_if($purchases->isEmpty(), 404);
+
+        $profiles = app(\App\Domains\Printing\PrintProfileService::class);
+        $document = app(DocumentRenderService::class)->resolveForCurrentCompany(
+            'purchase-bill',
+            isset($data['profile_id']) ? (int) $data['profile_id'] : null,
+        );
+
+        return Inertia::render('purchases/BulkPrint', [
+            'documents' => $purchases->map(fn (\App\Models\PurchaseBill $purchase) => [
+                'id' => $purchase->id,
+                'number' => $purchase->invoice_ref,
+                'party' => $purchase->supplier?->name ?? $purchase->supplier_name,
+                'date' => $purchase->date,
+                'total' => (float) $purchase->total_amount,
+                'status' => $purchase->payment_status,
+            ])->values(),
+            'preview' => app(SensitiveData::class)->stripPurchase($purchases->first()->toArray()),
+            'document' => $document,
+            'profiles' => $profiles->listFor($company, 'purchase-bill'),
+            'ids' => $purchases->pluck('id')->values(),
+            'total' => (float) $purchases->sum('total_amount'),
+            'pdfEndpoint' => '/purchases/bulk/pdf',
+            'backUrl' => '/purchases',
+        ]);
+    }
+
+    /**
+     * A single purchase bill as a PDF, so the print page's Share action can
+     * hand a real document to the OS share sheet rather than falling back to a
+     * message with no attachment. Rendered through the same pipeline as every
+     * other document, so the profile's paper size decides the page shape.
+     */
+    public function pdf(int $id)
+    {
+        $purchase = $this->purchaseService->get($id);
+        $context = app(DocumentRenderService::class)->resolveForCurrentCompany(
+            'purchase-bill',
+            request('profile_id') ? (int) request('profile_id') : null,
+            null,
+            true,
+        );
+
+        $pdf = app(PdfRenderer::class)->render(
+            'documents.purchase-bill',
+            ['purchase' => $purchase, 'document' => $context],
+            $context,
+            true,
+        );
+
+        return $pdf->download("{$purchase->invoice_ref}.pdf");
     }
 
     public function destroy(int $id): RedirectResponse

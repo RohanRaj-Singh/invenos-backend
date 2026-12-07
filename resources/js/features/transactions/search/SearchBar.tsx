@@ -1,7 +1,9 @@
-import { useRef, useState, useCallback } from 'react'
+import { useRef, useState, useCallback, forwardRef, useImperativeHandle } from 'react'
 import { Search, X, Plus } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { MobileLoadingState } from '@/features/mobile'
+import { ShortcutHint } from '@/features/transactions/keyboard/ShortcutHint'
 
 interface SearchResult {
   id: string
@@ -18,9 +20,17 @@ interface SearchBarProps {
   results: SearchResult[]
   onAddProduct: (product: SearchResult) => void
   placeholder?: string
+  /** Shown when the query matches nothing, so the operator is never stuck. */
+  onCreateProduct?: (query: string) => void
+  /** True while the results are being fetched. */
+  loading?: boolean
 }
 
-export function TransactionSearchBar({
+export interface TransactionSearchBarHandle {
+  focus: () => void
+}
+
+export const TransactionSearchBar = forwardRef<TransactionSearchBarHandle, SearchBarProps>(function TransactionSearchBar({
   search,
   onSearchChange,
   showResults,
@@ -28,11 +38,24 @@ export function TransactionSearchBar({
   results,
   onAddProduct,
   placeholder = 'Search product by name or SKU...',
-}: SearchBarProps) {
+  onCreateProduct,
+  loading = false,
+}, ref) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [highlighted, setHighlighted] = useState(0)
 
+  // The pages called `.focus()` on a ref that was never attached, so "return to
+  // search after a sale" was a silent no-op.
+  useImperativeHandle(ref, () => ({
+    focus: () => inputRef.current?.focus(),
+  }), [])
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // Ctrl/Cmd+Enter belongs to the checkout shortcut, not to "add the
+    // highlighted product": without this the same keystroke both added a line
+    // and opened the confirm dialog.
+    if (e.ctrlKey || e.metaKey) return
+
     if (!showResults || results.length === 0) return
 
     if (e.key === 'ArrowDown') {
@@ -83,8 +106,16 @@ export function TransactionSearchBar({
           }}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="w-full h-10 pl-10 pr-4 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring transition-colors"
+          className="w-full h-10 pl-10 pr-14 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring transition-colors"
         />
+        {/* Discoverability: the F2 hint sits on the field it acts on, and
+            disappears once there is text to clear. */}
+        {!search && (
+          <ShortcutHint
+            keys="F2"
+            className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+          />
+        )}
         {search && (
           <button
             onClick={() => {
@@ -102,11 +133,17 @@ export function TransactionSearchBar({
 
       {showResults && results.length > 0 && (
         <div
-          className="absolute left-5 right-5 top-full mt-1 z-50 rounded-xl border border-border bg-popover shadow-lg overflow-hidden"
+          role="listbox"
+          // Bounded and scrollable: with 8 results the list is taller than the
+          // space between the search bar and the keyboard, and `overflow-hidden`
+          // silently cut the last entries off.
+          className="absolute left-5 right-5 top-full mt-1 z-50 max-h-[min(60vh,20rem)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-popover shadow-lg"
         >
           {results.map((product, idx) => (
             <button
               key={product.id}
+              role="option"
+              aria-selected={idx === highlighted}
               onMouseDown={(e) => {
                 e.preventDefault()
                 onAddProduct(product)
@@ -147,6 +184,36 @@ export function TransactionSearchBar({
           ))}
         </div>
       )}
+
+      {/* The results are still being fetched: show placeholders rather than an
+          empty box that looks like "nothing matched". */}
+      {showResults && loading && (
+        <div className="absolute left-5 right-5 top-full mt-1 z-50 rounded-xl border border-border bg-popover p-3 shadow-lg">
+          <MobileLoadingState rows={3} label="Searching" compact />
+        </div>
+      )}
+
+      {/* Nothing matched: offer to create it instead of showing an empty box. */}
+      {showResults && !loading && results.length === 0 && search.trim() !== '' && onCreateProduct && (
+        <div className="absolute left-5 right-5 top-full mt-1 z-50 overflow-hidden rounded-xl border border-border bg-popover shadow-lg">
+          <div className="px-3 py-2 text-xs text-muted-foreground">
+            No product matches “{search.trim()}”
+          </div>
+          <button
+            type="button"
+            // MouseDown for the same reason the result rows use it: the input's
+            // blur would otherwise close this panel before the click lands.
+            onMouseDown={(e) => {
+              e.preventDefault()
+              onCreateProduct(search.trim())
+            }}
+            className="flex w-full items-center gap-2 border-t border-border px-3 py-2.5 text-left text-xs font-medium text-primary transition-colors hover:bg-primary/5"
+          >
+            <Plus className="size-3.5" />
+            <span>Create “{search.trim()}”</span>
+          </button>
+        </div>
+      )}
     </div>
   )
-}
+})

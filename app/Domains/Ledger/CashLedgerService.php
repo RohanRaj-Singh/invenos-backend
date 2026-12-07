@@ -17,8 +17,15 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class CashLedgerService implements LedgerOperations
 {
-    /** Types that represent money actually moving. */
-    public const CASH_TYPES = ['collection', 'payout', 'refund', 'adjustment'];
+    /**
+     * Types that represent money actually moving.
+     *
+     * `advance` is cash the customer handed over and asked us to hold. It is
+     * money on account rather than a payment for a bill, but it is still real
+     * cash in the drawer, so it belongs in the cash totals and can be
+     * reversed like any other movement.
+     */
+    public const CASH_TYPES = ['collection', 'payout', 'refund', 'adjustment', 'advance'];
 
     public static function isCashType(?string $type): bool
     {

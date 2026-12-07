@@ -61,6 +61,9 @@ final class PermissionCatalog
             'inventory.view', 'inventory.adjust_stock',
             'purchases.view', 'purchases.create', 'purchases.delete', 'purchases.print', 'purchases.view_cost',
             'sales.view', 'sales.view_own', 'sales.view_all', 'sales.create', 'sales.delete', 'sales.print_invoice',
+            // Recording a sale that is 100% unpaid. Partial payments only need a
+            // customer; unlimited credit additionally needs this permission.
+            'sales.credit',
             'expenses.view', 'expenses.create',
             'reports.view', 'reports.print', 'reports.export', 'reports.view_financial',
             'returns.view', 'returns.manage',

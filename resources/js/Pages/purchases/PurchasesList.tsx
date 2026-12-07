@@ -1,6 +1,6 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo } from 'react'
 import { router, usePage } from '@inertiajs/react'
-import { ShoppingBag, Search, Plus, ArrowRight, RotateCcw, ChevronRight, Store, Printer, Share2, Trash2, Loader2 } from 'lucide-react'
+import { ShoppingBag, Search, Plus, ArrowRight, RotateCcw, ChevronRight, Store, Printer, Share2, Trash2 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -11,8 +11,6 @@ import DateFilter, { type DateFilterValue } from '@/features/shared/DateFilter'
 import { BulkActionBar } from '@/features/shared/BulkActionBar'
 import { ConfirmActionDialog } from '@/features/shared/ConfirmActionDialog'
 import { useRowSelection } from '@/features/shared/use-row-selection'
-import { fetchPdfPost, openPdfBlob } from '@/lib/open-pdf'
-import { shareInvoiceFile } from '@/lib/share-invoice'
 import { toast } from 'sonner'
 
 const payBadge: Record<string, string> = {
@@ -69,44 +67,10 @@ export default function PurchasesListPage() {
   const canDelete = usePermission('purchases', 'delete')
   const isPlatformAdmin = (props as any).auth?.user?.is_platform_admin === true
   const canBulkDelete = isPlatformAdmin && canDelete
-  const [busy, setBusy] = useState<'print' | 'share' | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const selectedBills = useMemo(
-    () => filtered.filter((b: any) => selection.selected.includes(b.id)),
-    [filtered, selection.selected]
-  )
-
-  const handleBulkPrint = async () => {
-    if (busy) return
-    setBusy('print')
-    try {
-      openPdfBlob(await fetchPdfPost('/purchases/bulk/pdf', selection.selected))
-    } catch {
-      toast.error('Could not prepare the PDF.')
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const handleBulkShare = async () => {
-    if (busy) return
-    setBusy('share')
-    try {
-      const blob = await fetchPdfPost('/purchases/bulk/pdf', selection.selected)
-      const file = new File([blob], `purchase-bills-${selection.selected.length}.pdf`, { type: 'application/pdf' })
-      const total = selectedBills.reduce((sum: number, b: any) => sum + (b.total_amount || 0), 0)
-
-      await shareInvoiceFile({
-        file,
-        message: `*Purchase Bills*\n\n${selection.selected.length} document${selection.selected.length > 1 ? 's' : ''}\nTotal: ${formatCurrency(total)}`,
-        onFallback: () => openPdfBlob(file),
-      })
-    } catch {
-      toast.error('Could not prepare the PDF.')
-    } finally {
-      setBusy(null)
-    }
+  const openBulkPrint = () => {
+    router.get('/purchases/bulk/print', { ids: selection.selected })
   }
 
   const handleBulkDelete = () => {
@@ -186,12 +150,12 @@ export default function PurchasesListPage() {
       </div>
 
       <BulkActionBar count={selection.selected.length} onClear={selection.clear}>
-        <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={handleBulkPrint} disabled={busy !== null}>
-          {busy === 'print' ? <Loader2 className="size-3.5 animate-spin" /> : <Printer className="size-3.5" />}
+        <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={openBulkPrint}>
+          <Printer className="size-3.5" />
           Print
         </Button>
-        <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={handleBulkShare} disabled={busy !== null}>
-          {busy === 'share' ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />}
+        <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={openBulkPrint}>
+          <Share2 className="size-3.5" />
           Share
         </Button>
         {canBulkDelete && (
@@ -200,7 +164,6 @@ export default function PurchasesListPage() {
             size="sm"
             className="gap-1.5 h-8 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 dark:border-red-800 dark:hover:bg-red-950/20"
             onClick={() => setConfirmOpen(true)}
-            disabled={busy !== null}
           >
             <Trash2 className="size-3.5" /> Delete
           </Button>

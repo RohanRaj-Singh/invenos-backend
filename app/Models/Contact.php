@@ -19,7 +19,7 @@ class Contact extends Model
 
     protected $fillable = [
         'company_id', 'type', 'roles', 'name', 'company_name', 'contact_person',
-        'phone', 'email', 'cnic', 'address', 'opening_balance',
+        'phone', 'phone_normalized', 'email', 'cnic', 'address', 'opening_balance',
         'balance_type', 'current_balance', 'notes', 'created_by',
         'delete_reason', 'deleted_by',
     ];

@@ -76,6 +76,33 @@ class ReturnWorkflowController extends Controller
         );
     }
 
+    /**
+     * The return's print surface, for both return families.
+     *
+     * The detail pages navigate here instead of opening the PDF endpoint, so
+     * printing ends in the browser's print dialog with profile selection and
+     * share available — never in a silent file download.
+     */
+    public function printReturn(int $id): Response
+    {
+        $return = \App\Models\ReturnModel::with(['items.product', 'contact', 'reason'])->findOrFail($id);
+
+        $documentType = strtoupper($return->type) === 'PURCHASE' ? 'purchase-return' : 'sale-return';
+
+        $company = app(\App\Domains\Company\CompanyContext::class)->requireCompany();
+        $profiles = app(\App\Domains\Printing\PrintProfileService::class);
+        $document = app(\App\Domains\Printing\DocumentRenderService::class)->resolveForCurrentCompany(
+            $documentType,
+            request('profile_id') ? (int) request('profile_id') : null,
+        );
+
+        return Inertia::render('returns/ReturnPrint', [
+            'return' => $return,
+            'document' => $document,
+            'profiles' => $profiles->listFor($company, $documentType),
+        ]);
+    }
+
     public function complete(int $id): RedirectResponse
     {
         $this->returns->completeReturn($id);

@@ -2,6 +2,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { CheckCircle2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
+import { computeTenderSummary, resolveTendered, type TenderOutcome } from '@/domain/transactions/payment-domain'
+import PaymentSummary from '@/features/transactions/payment/PaymentSummary'
 
 interface ConfirmItem {
   name: string
@@ -25,8 +27,14 @@ interface ConfirmDialogProps {
   paymentMethod?: string
   title?: string
   actionLabel?: string
+  /** Noun used in the summary rows, e.g. "Sale" or "Purchase". */
+  documentLabel?: string
+  /** Noun for the party, e.g. "Customer" or "Supplier". */
+  partyLabel?: string
   onConfirm: () => void
   processing?: boolean
+  /** What to do with cash received beyond the bill. */
+  tenderOutcome?: TenderOutcome
 }
 
 export function ConfirmTransactionDialog({
@@ -43,12 +51,20 @@ export function ConfirmTransactionDialog({
   paymentMethod,
   title = 'Confirm Sale',
   actionLabel = 'Confirm Sale',
+  documentLabel = 'Sale',
+  partyLabel = 'Customer',
   onConfirm,
   processing = false,
+  tenderOutcome = 'change',
 }: ConfirmDialogProps) {
-  const paid = amountPaid.trim() === '' ? grandTotal : Math.max(0, parseFloat(amountPaid) || 0)
-  const change = paid > grandTotal ? paid - grandTotal : 0
-  const outstanding = grandTotal - Math.min(paid, grandTotal)
+  // Resolved identically to the drawer and the request: blank means "exactly the
+  // bill". It used to show the full total here while the purchase request posted
+  // nothing, so the dialog promised a paid bill and recorded an unpaid one.
+  const tender = computeTenderSummary(
+    resolveTendered(amountPaid, grandTotal),
+    grandTotal,
+    tenderOutcome,
+  )
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -56,7 +72,7 @@ export function ConfirmTransactionDialog({
         <DialogHeader className="p-5 pb-0">
           <DialogTitle className="text-base">{title}</DialogTitle>
           <DialogDescription className="text-xs">
-            {showParty && partyName && `Supplier: ${partyName}`}
+            {showParty && partyName && `${partyLabel}: ${partyName}`}
             {paymentMethod && ` · ${paymentMethod}`}
           </DialogDescription>
         </DialogHeader>
@@ -104,22 +120,18 @@ export function ConfirmTransactionDialog({
               <span className="text-muted-foreground">Grand Total</span>
               <span className="font-bold text-foreground">{formatCurrency(grandTotal)}</span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-muted-foreground">Payment</span>
-              <span className="font-semibold">{formatCurrency(paid)}</span>
-            </div>
-            {outstanding > 0 && paid > 0 && (
-              <div className="flex justify-between text-amber-600">
-                <span className="font-medium">Outstanding</span>
-                <span className="font-bold">{formatCurrency(outstanding)}</span>
-              </div>
-            )}
-            {change > 0 && (
-              <div className="flex justify-between pt-1 border-t border-emerald-200 text-emerald-600 dark:text-emerald-400">
-                <span className="font-medium">Change Due</span>
-                <span className="font-bold">{formatCurrency(change)}</span>
-              </div>
-            )}
+            {/* The same figures the drawer and the desktop bar show. */}
+            <PaymentSummary
+              className="mt-2 border-0 border-t border-border divide-y-0 px-0"
+              grandTotal={grandTotal}
+              received={tender.received}
+              applied={tender.applied}
+              change={tender.change}
+              advance={tender.advance}
+              outstanding={tender.outstanding}
+              documentLabel={documentLabel}
+              hideTotal
+            />
           </div>
           <div className="flex gap-2">
             <Button variant="outline" className="flex-1 h-10" onClick={() => onOpenChange(false)}>

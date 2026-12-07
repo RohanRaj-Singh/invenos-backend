@@ -58,9 +58,17 @@ class ProductController extends Controller
         ]);
     }
 
-    public function store(CreateProductRequest $request): RedirectResponse
+    public function store(CreateProductRequest $request): RedirectResponse|JsonResponse
     {
-        $data = CreateProductData::fromRequest($request->validated());
+        $validated = $request->validated();
+
+        // Inline creation sends only a name; derive the SKU from it so a cashier
+        // never has to invent one mid-sale.
+        if (blank($validated['sku'] ?? null)) {
+            $validated['sku'] = $this->productService->generateSku((string) $validated['name']);
+        }
+
+        $data = CreateProductData::fromRequest($validated);
 
         // Ensure unique barcode — append suffix if collision
         if ($data->barcode && \App\Models\Product::withTrashed()->where('barcode', $data->barcode)->exists()) {
@@ -121,6 +129,38 @@ class ProductController extends Controller
         if ($request->boolean('add_to_catalog', true)) {
             app(\App\Domains\Products\Services\ProductPublishService::class)
                 ->publishOnCreate($product, $request->user());
+        }
+
+        // Inline creation (POS / Purchase Bill): return a record the caller can
+        // put straight into its product list and add to the cart. Stock is
+        // untouched because no stock_quantity is sent; the default selling unit
+        // is included because both screens need it to price a line.
+        if ($request->wantsJson()) {
+            app(\App\Domains\Inventory\Services\CompanyStockService::class)->hydrate($product);
+            $product = $product->load('sellingUnits');
+
+            return response()->json([
+                'product' => [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'sku' => $product->sku,
+                    'barcode' => $product->barcode,
+                    'base_unit_id' => $product->base_unit_id,
+                    'category_id' => $product->category_id,
+                    'stock_quantity' => (float) $product->stock_quantity,
+                    'default_purchase_cost' => $product->default_purchase_cost !== null
+                        ? (float) $product->default_purchase_cost
+                        : null,
+                    'selling_units' => $product->sellingUnits->map(fn ($unit) => [
+                        'id' => $unit->id,
+                        'name' => $unit->name,
+                        'unit_id' => $unit->unit_id,
+                        'quantity' => (float) $unit->quantity,
+                        'sale_price' => (float) $unit->sale_price,
+                        'is_default' => (bool) $unit->is_default,
+                    ])->values()->all(),
+                ],
+            ], 201);
         }
 
         if ($request->boolean('_stay')) {

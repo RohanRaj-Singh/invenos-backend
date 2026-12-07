@@ -311,9 +311,15 @@ class ProductService
      */
     private function ensureSingleDefault(int $productId): void
     {
-        $defaults = SellingUnit::where('product_id', $productId)
-            ->where('is_default', true)
-            ->get();
+        $units = SellingUnit::where('product_id', $productId)->orderBy('id')->get();
+        $defaults = $units->where('is_default', true);
+
+        // A product with units but no default cannot be priced by the cart or
+        // the POS: promote the first unit rather than leaving it unusable.
+        if ($defaults->isEmpty()) {
+            $units->first()?->update(['is_default' => true]);
+            return;
+        }
 
         if ($defaults->count() > 1) {
             // Keep only the first default, clear others

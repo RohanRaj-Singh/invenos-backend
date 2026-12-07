@@ -1,8 +1,13 @@
 import { test, expect } from '@playwright/test'
 import { login } from './support/auth'
 
+/**
+ * The search result rows rendered as plain buttons with no ARIA roles, so the
+ * previous `getByRole('option')` selector matched nothing and every test in this
+ * file skipped itself. The rows now carry role="option" in a role="listbox".
+ */
 async function addFirstProduct(page: import('@playwright/test').Page): Promise<boolean> {
-  const search = page.getByPlaceholder(/Search product by name, SKU, or barcode/i)
+  const search = page.getByPlaceholder(/Search product by name/i)
   await search.fill('a')
   const result = page.getByRole('option').first()
   if ((await result.count()) === 0) return false
@@ -52,5 +57,16 @@ test.describe('POS checkout and receipt', () => {
     await page.getByRole('button', { name: /^confirm/i }).click()
 
     await expect(page.getByText(/outstanding/i)).toBeVisible()
+  })
+
+  test('a blank amount is treated as fully paid, matching the drawer', async ({ page }) => {
+    test.skip(!(await addFirstProduct(page)), 'No company product available for POS checkout')
+
+    // Leave the amount empty: the placeholder promises "exactly the bill".
+    await page.getByRole('button', { name: /record sale/i }).click()
+    await expect(page.getByText(/change due|outstanding/i)).toHaveCount(0)
+    await page.getByRole('button', { name: /^confirm/i }).click()
+
+    await expect(page.getByText(/sale successful/i)).toBeVisible()
   })
 })

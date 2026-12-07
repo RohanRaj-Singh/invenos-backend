@@ -63,7 +63,6 @@ class SettingService
             'pos' => [
                 'default_customer' => 'Walk-in Customer',
                 'default_payment_method' => 'cash',
-                'receipt_size' => '80mm',
                 'auto_print_receipt' => false,
                 'show_product_images' => true,
                 'enable_hold_sales' => true,

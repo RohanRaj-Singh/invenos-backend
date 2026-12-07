@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\BackupController;
+use App\Http\Controllers\BrandingController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CompanyManagementController;
 use App\Http\Controllers\CompanyProductImportController;
@@ -32,6 +33,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductExportController;
 use App\Http\Controllers\ProductImportController;
 use App\Http\Controllers\ProductionController;
+use App\Http\Controllers\PrintSettingsController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\RecycleBinController;
@@ -175,6 +177,29 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         ->middleware('company.permission:commissions,manage')
         ->name('company.settings.commissions');
 
+    // The print workspace: profiles, paper sizes and what each document shows.
+    Route::get('/company/settings/printing', [PrintSettingsController::class, 'index'])
+        ->middleware('company.permission:settings,view')
+        ->name('company.settings.printing');
+    Route::get('/company/settings/printing/preview/{documentType}', [PrintSettingsController::class, 'preview'])
+        ->middleware('company.permission:settings,view')
+        ->name('company.settings.printing.preview');
+    Route::post('/company/settings/printing/profiles', [PrintSettingsController::class, 'store'])
+        ->middleware('company.permission:settings,manage')
+        ->name('company.settings.printing.store');
+    Route::put('/company/settings/printing/profiles/{profile}', [PrintSettingsController::class, 'update'])
+        ->middleware('company.permission:settings,manage')
+        ->name('company.settings.printing.update');
+    Route::post('/company/settings/printing/profiles/{profile}/duplicate', [PrintSettingsController::class, 'duplicate'])
+        ->middleware('company.permission:settings,manage')
+        ->name('company.settings.printing.duplicate');
+    Route::post('/company/settings/printing/profiles/{profile}/default', [PrintSettingsController::class, 'setDefault'])
+        ->middleware('company.permission:settings,manage')
+        ->name('company.settings.printing.default');
+    Route::delete('/company/settings/printing/profiles/{profile}', [PrintSettingsController::class, 'destroy'])
+        ->middleware('company.permission:settings,manage')
+        ->name('company.settings.printing.destroy');
+
     Route::get('/company/settings/{category}', [CompanySettingsController::class, 'category'])
         ->middleware('company.permission:settings,view')
         ->whereIn('category', ['general', 'sales', 'purchases', 'inventory'])
@@ -184,9 +209,21 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         ->middleware('company.permission:settings,manage')
         ->name('company.settings.update');
 
-    Route::prefix('inventory')->middleware(['company.capability:inventory.core', 'company.permission:inventory,view'])->group(function () {
-        Route::get('/', [InventoryController::class, 'index'])->name('inventory.index');
-        Route::get('/catalog', [CompanyProductImportController::class, 'catalog'])->name('inventory.catalog');
+    // The business identity used by every document: upload (with optional crop
+    // from the logo editor), replace, remove.
+    Route::post('/company/branding/logo', [BrandingController::class, 'uploadLogo'])
+        ->middleware('company.permission:settings,manage')
+        ->name('company.branding.logo.upload');
+    Route::delete('/company/branding/logo', [BrandingController::class, 'removeLogo'])
+        ->middleware('company.permission:settings,manage')
+        ->name('company.branding.logo.remove');
+
+    // Same reasoning as contacts: a create-only role can reach the create form
+    // without holding inventory.view, so inline product creation is not blocked
+    // by a gate on a different action.
+    Route::prefix('inventory')->middleware(['company.capability:inventory.core'])->group(function () {
+        Route::get('/', [InventoryController::class, 'index'])->middleware('company.permission:inventory,view')->name('inventory.index');
+        Route::get('/catalog', [CompanyProductImportController::class, 'catalog'])->middleware('company.permission:inventory,view')->name('inventory.catalog');
         Route::post('/catalog', [CompanyProductImportController::class, 'store'])
             ->middleware('company.permission:products,edit')
             ->name('inventory.catalog.store');
@@ -211,19 +248,19 @@ Route::middleware(['auth', 'company.required'])->group(function () {
             ->middleware('company.permission:products,edit')
             ->name('inventory.import-template');
 
-        Route::get('/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
-        Route::get('/low-stock', [InventoryController::class, 'lowStock'])->name('inventory.low-stock');
-        Route::get('/valuation', [InventoryController::class, 'valuation'])->name('inventory.valuation');
+        Route::get('/movements', [InventoryController::class, 'movements'])->middleware('company.permission:inventory,view')->name('inventory.movements');
+        Route::get('/low-stock', [InventoryController::class, 'lowStock'])->middleware('company.permission:inventory,view')->name('inventory.low-stock');
+        Route::get('/valuation', [InventoryController::class, 'valuation'])->middleware('company.permission:inventory,view')->name('inventory.valuation');
         Route::post('/adjust', [InventoryController::class, 'adjust'])->middleware('company.permission:inventory,adjustStock')->name('inventory.adjust');
-        Route::get('/add', [ProductController::class, 'create'])->middleware('company.permission:products,edit')->name('inventory.create');
-        Route::post('/', [ProductController::class, 'store'])->middleware('company.permission:products,edit')->name('inventory.store');
+        Route::get('/add', [ProductController::class, 'create'])->middleware('company.permission:products,create')->name('inventory.create');
+        Route::post('/', [ProductController::class, 'store'])->middleware('company.permission:products,create')->name('inventory.store');
         Route::get('/product/{id}', [ProductController::class, 'show'])->middleware('company.permission:products,view')->name('inventory.show');
         Route::get('/product/{id}/edit', [ProductController::class, 'edit'])->middleware('company.permission:products,edit')->name('inventory.edit');
         Route::put('/product/{id}', [ProductController::class, 'update'])->middleware('company.permission:products,edit')->name('inventory.update');
         Route::delete('/product/{id}', [ProductController::class, 'destroy'])->middleware('company.permission:products,delete')->name('inventory.destroy');
         Route::post('/product/{id}/archive', [ProductController::class, 'archive'])->middleware('company.permission:products,edit')->name('inventory.archive');
         Route::post('/product/{id}/unarchive', [ProductController::class, 'unarchive'])->middleware('company.permission:products,edit')->name('inventory.unarchive');
-        Route::get('/generate-sku', [ProductController::class, 'generateSku'])->middleware('company.permission:products,edit')->name('inventory.generate-sku');
+        Route::get('/generate-sku', [ProductController::class, 'generateSku'])->middleware('company.permission:products,create')->name('inventory.generate-sku');
     });
 
     Route::prefix('purchases')->middleware(['company.capability:purchasing.core', 'company.permission:purchases,view'])->group(function () {
@@ -232,7 +269,10 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::post('/', [PurchaseController::class, 'store'])->middleware('company.permission:purchases,create')->name('purchases.store');
         Route::get('/returns', [PurchaseReturnController::class, 'index'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('purchases.returns.index');
         Route::get('/returns/{id}', [PurchaseReturnController::class, 'show'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('purchases.returns.show');
+        // Must precede /{id}/print or "bulk" is parsed as an id.
+        Route::get('/bulk/print', [PurchaseController::class, 'bulkPrint'])->middleware('company.permission:purchases,print')->name('purchases.bulk.print');
         Route::get('/{id}/print', [PurchaseController::class, 'printBill'])->middleware('company.permission:purchases,print')->name('purchases.print');
+        Route::get('/{id}/pdf', [PurchaseController::class, 'pdf'])->middleware('company.permission:purchases,print')->name('purchases.pdf');
         // Bulk routes must precede the {id} routes or "bulk" is parsed as an id.
         Route::post('/bulk/pdf', [DocumentPdfController::class, 'purchaseBills'])->middleware('company.permission:purchases,print')->name('purchases.bulk.pdf');
         Route::post('/bulk/delete', [PurchaseController::class, 'bulkDestroy'])->middleware('company.permission:purchases,delete')->name('purchases.bulk.destroy');
@@ -246,8 +286,17 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/pos', [SaleController::class, 'create'])->middleware('company.permission:sales,create')->name('sales.pos');
         Route::get('/returns', [SaleReturnController::class, 'index'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('sales.returns.index');
         Route::get('/returns/{id}', [SaleReturnController::class, 'show'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('sales.returns.show');
+        // A return rendered as its own document, shaped by its type's profile.
+        Route::get('/returns/{id}/pdf', [DocumentPdfController::class, 'returnDocument'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('sales.returns.pdf');
+        // Must precede /{id}/print or "bulk" is parsed as an id.
+        Route::get('/bulk/print', [SaleController::class, 'bulkPrint'])->middleware('company.permission:sales,printInvoice')->name('sales.bulk.print');
         Route::get('/{id}/print', [SaleController::class, 'printInvoice'])->middleware('company.permission:sales,printInvoice')->name('sales.print');
         Route::get('/{id}/pdf', [DocumentPdfController::class, 'invoice'])->middleware('company.permission:sales,printInvoice')->name('sales.pdf');
+        // A counter receipt is its own document type: a shop prints an A4
+        // invoice for the customer and an 80 mm receipt for the counter.
+        Route::get('/{id}/receipt-pdf', [DocumentPdfController::class, 'receipt'])->middleware('company.permission:sales,printInvoice')->name('sales.receipt-pdf');
+        // The receipt's print surface: profile selection, browser print, share.
+        Route::get('/{id}/receipt-print', [SaleController::class, 'printReceipt'])->middleware('company.permission:sales,printInvoice')->name('sales.receipt-print');
         // Bulk routes must precede /{id} or "bulk" is parsed as an id.
         Route::post('/bulk/pdf', [DocumentPdfController::class, 'invoices'])->middleware('company.permission:sales,printInvoice')->name('sales.bulk.pdf');
         Route::post('/bulk/delete', [SaleController::class, 'bulkDestroy'])->middleware('company.permission:sales,delete')->name('sales.bulk.destroy');
@@ -270,14 +319,17 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/{id}', [ExpenseController::class, 'show'])->name('expenses.show');
     });
 
-    Route::prefix('contacts')->middleware(['company.capability:contacts.core', 'company.permission:contacts,view'])->group(function () {
-        Route::get('/', [ContactController::class, 'index'])->name('contacts.index');
+    // The group view-gate is dropped here on purpose: a role may be granted
+    // contacts.create on its own, and inline customer creation in POS must not
+    // require contacts.view just to reach the create route.
+    Route::prefix('contacts')->middleware(['company.capability:contacts.core'])->group(function () {
+        Route::get('/', [ContactController::class, 'index'])->middleware('company.permission:contacts,view')->name('contacts.index');
         Route::get('/create', [ContactController::class, 'create'])->middleware('company.permission:contacts,create')->name('contacts.create');
         Route::get('/add', function () {
             return redirect('/contacts/create');
         })->middleware('company.permission:contacts,create');
         Route::post('/', [ContactController::class, 'store'])->middleware('company.permission:contacts,create')->name('contacts.store');
-        Route::get('/{id}', [ContactController::class, 'show'])->name('contacts.show');
+        Route::get('/{id}', [ContactController::class, 'show'])->middleware('company.permission:contacts,view')->name('contacts.show');
         Route::put('/{id}', [ContactController::class, 'update'])->middleware('company.permission:contacts,edit')->name('contacts.update');
         Route::delete('/{id}', [ContactController::class, 'destroy'])->middleware('company.permission:contacts,delete')->name('contacts.destroy');
     });
@@ -289,6 +341,8 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::post('/supplier', [PaymentController::class, 'storeSupplierPayment'])->middleware('company.permission:payments,create')->name('payments.supplier.store');
         Route::delete('/{id}', [PaymentController::class, 'destroy'])->middleware('company.permission:payments,delete')->name('payments.destroy');
         Route::get('/print/receipt/{id}', [PaymentController::class, 'printPayment'])->name('payments.print');
+        // A payment acknowledgement, on its document type's profile paper.
+        Route::get('/{id}/pdf', [DocumentPdfController::class, 'paymentReceipt'])->name('payments.pdf');
     });
 
     Route::prefix('returns')->middleware('company.capability:returns.core')->group(function () {
@@ -327,6 +381,11 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::post('/sale', [ReturnWorkflowController::class, 'storeSale'])->middleware('company.permission:returns,manage')->name('returns.sale.store');
         Route::post('/purchase', [ReturnWorkflowController::class, 'storePurchase'])->middleware('company.permission:returns,manage')->name('returns.purchase.store');
         Route::get('/{id}', [ReturnWorkflowController::class, 'show'])->middleware('company.permission:returns,view')->name('returns.show');
+        // The return as a document: the record's own type (sale or purchase)
+        // picks the document type and therefore its print profile.
+        Route::get('/{id}/pdf', [DocumentPdfController::class, 'returnDocument'])->middleware('company.permission:returns,view')->name('returns.pdf');
+        // The return's print surface for both return families.
+        Route::get('/{id}/print', [ReturnWorkflowController::class, 'printReturn'])->middleware('company.permission:returns,view')->name('returns.print');
         Route::post('/{id}/complete', [ReturnWorkflowController::class, 'complete'])->middleware('company.permission:returns,manage')->name('returns.complete');
         Route::post('/{id}/cancel', [ReturnWorkflowController::class, 'cancel'])->middleware('company.permission:returns,manage')->name('returns.cancel');
         Route::post('/{id}/reverse', [ReturnWorkflowController::class, 'reverse'])->middleware('company.permission:returns,manage')->name('returns.reverse');

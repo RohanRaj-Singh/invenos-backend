@@ -12,7 +12,8 @@ class PurchaseBill extends Model
     use BelongsToCompany, SoftDeletes;
 
     protected $fillable = [
-        'company_id', 'invoice_ref', 'supplier_id', 'supplier_name', 'date',
+        'company_id', 'invoice_ref', 'checkout_key', 'checkout_fingerprint',
+        'supplier_id', 'supplier_name', 'date',
         'subtotal', 'discount', 'total_amount', 'amount_paid', 'amount_tendered', 'change_amount', 'outstanding_balance',
         'return_total', 'return_status',
         'payment_status', 'status', 'notes', 'created_by',

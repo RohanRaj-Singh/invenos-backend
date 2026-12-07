@@ -19,14 +19,18 @@ class CreateProductRequest extends FormRequest
 
         $auth = app(AuthorizationService::class);
 
-        return $auth->catalogAllows($user) || $auth->currentCompanyAllows($user, 'products.edit');
+        // Creating is not editing: the catalog has a distinct products.create
+        // permission, and the route gate uses it too.
+        return $auth->catalogAllows($user) || $auth->currentCompanyAllows($user, 'products.create');
     }
 
     public function rules(): array
     {
         return [
             'name' => 'required|string|max:255',
-            'sku' => 'required|string|max:100',
+            // Optional for inline creation: a cashier should not have to invent a
+            // SKU mid-sale, so the server derives one when it is omitted.
+            'sku' => 'nullable|string|max:100',
             'barcode' => [
                 'nullable', 'string', 'max:100',
                 Rule::unique('products', 'barcode')
@@ -47,6 +51,8 @@ class CreateProductRequest extends FormRequest
             'selling_units.*.name' => 'required_with:selling_units|string|max:100',
             'selling_units.*.sale_price' => 'required_with:selling_units|numeric|min:0',
             'selling_units.*.quantity' => 'nullable|numeric|min:0.01',
+            'selling_units.*.is_default' => 'nullable|boolean',
+            'selling_units.*.unit_id' => 'nullable|string|max:50',
             // Packaging levels (optional — products without packaging use legacy model)
             'packaging' => 'nullable|array',
             'packaging.*.container_unit_id' => 'required_with:packaging|integer|exists:product_units,id',

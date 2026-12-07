@@ -7,7 +7,7 @@ import { Badge } from '@/components/ui/badge'
 import { formatCurrency } from '@/lib/format'
 import { shareInvoice } from '@/lib/share-invoice'
 import { cn } from '@/lib/utils'
-import type { CartItem, POSCustomer, PaymentMethod } from '@/types'
+import type { CartItem, PaymentMethod } from '@/types'
 
 interface ReceiptDialogProps {
   open: boolean
@@ -20,10 +20,12 @@ interface ReceiptDialogProps {
     grandTotal: number
     amountPaid: number
     change?: number
+    /** Money held on the customer's account instead of being handed back. */
+    advance?: number
     outstanding: number
     paymentStatus: 'paid' | 'partial' | 'unpaid'
     method: PaymentMethod
-    customer: POSCustomer
+    customer: { id: string; name: string; phone: string; whatsapp?: string | null }
   } | null
   onClose: () => void
   onNewSale: () => void
@@ -35,7 +37,9 @@ export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: Re
   if (!saleData) return null
 
   const printReceipt = () => {
-    window.open(`/sales/${saleData.saleId}/print`, '_blank', 'noopener')
+    // Navigate to the receipt's print surface: profile selection, the browser's
+    // print dialog, download and share — never a silent file download.
+    router.visit(`/sales/${saleData.saleId}/receipt-print`)
   }
 
   const shareReceipt = async () => {
@@ -44,7 +48,7 @@ export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: Re
     setSharing(true)
     try {
       await shareInvoice({
-        pdfUrl: `/sales/${saleData.saleId}/pdf`,
+        pdfUrl: `/sales/${saleData.saleId}/receipt-pdf`,
         filename: `${saleData.invoiceNumber}.pdf`,
         message:
           `*Receipt ${saleData.invoiceNumber}*\n\n` +
@@ -114,6 +118,12 @@ export default function ReceiptDialog({ open, saleData, onClose, onNewSale }: Re
                   {formatCurrency(saleData.amountPaid)}
                 </span>
               </div>
+              {!!saleData.advance && saleData.advance > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Advance held</span>
+                  <span className="font-semibold text-blue-600">{formatCurrency(saleData.advance)}</span>
+                </div>
+              )}
               {!!saleData.change && saleData.change > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Change</span>

@@ -29,14 +29,78 @@ class ContactService
         return $q->orderBy('name')->paginate($perPage);
     }
 
+    /**
+     * Create a contact, or return the one that already exists.
+     *
+     * A cashier reaching for a phone number they have rung before must not be
+     * able to file the same person twice. The comparison is on the normalised
+     * phone within the company **and** the contact's primary role, because the
+     * same person can be both a customer and a supplier, and a shared household
+     * phone is not a duplicate.
+     *
+     * A unique index backs this, so two cashiers creating the same subscriber
+     * at the same instant cannot both succeed — the loser gets the winner's
+     * record instead of an exception.
+     *
+     * The index keys on a generated column, so it also refuses to re-create a
+     * contact that was soft-deleted. That row is restored rather than
+     * resurrected as a duplicate.
+     *
+     * A blank phone is never a duplicate key — name-only customers are legal
+     * and there can legitimately be several of them.
+     */
     public function create(CreateContactData $data): Contact
     {
-        $contact = Contact::create($data->toArray());
+        $normalized = \App\Domains\Contacts\Support\PhoneNormalizer::normalize($data->phone);
+        $role = $data->roles[0] ?? 'customer';
 
-        // `opening_balance` is the single source of the opening position.
-        // No `OPENING` cash row is created: opening balances are not cash.
+        if ($normalized === null) {
+            return Contact::create($data->toArray());
+        }
 
-        return $contact;
+        $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
+
+        if ($companyId === null) {
+            return Contact::create($data->toArray());
+        }
+
+        $key = $role . ':' . $normalized;
+
+        // Soft-deleted rows are included: the index would otherwise refuse the
+        // insert, and restoring the record is friendlier than a 500.
+        $existing = Contact::withTrashed()
+            ->where('company_id', $companyId)
+            ->where('phone_role_key', $key)
+            ->first();
+
+        if ($existing !== null) {
+            if ($existing->trashed()) {
+                $existing->restore();
+            }
+
+            return $existing;
+        }
+
+        try {
+            $contact = Contact::create($data->toArray());
+
+            // Keep the normalised form alongside the typed one so the next
+            // lookup is an indexed match rather than a scan.
+            $contact->forceFill(['phone_normalized' => $normalized])->save();
+
+            return $contact;
+        } catch (\Illuminate\Database\QueryException $e) {
+            // Two cashiers creating the same subscriber at the same instant:
+            // the unique index decides, and the loser reuses the winner.
+            if ($e->getCode() !== '23000') {
+                throw $e;
+            }
+
+            return Contact::withTrashed()
+                ->where('company_id', $companyId)
+                ->where('phone_role_key', $key)
+                ->first() ?? throw $e;
+        }
     }
 
     public function update(int $id, array $data): Contact

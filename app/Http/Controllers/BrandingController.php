@@ -41,10 +41,32 @@ class BrandingController extends Controller
     {
         request()->validate([
             'logo' => 'required|image|mimes:jpeg,png,webp|max:2048',
+            // Pixels in the original image, measured by the crop editor. The
+            // service re-checks them against the image's real dimensions.
+            'crop_x' => 'nullable|integer|min:0',
+            'crop_y' => 'nullable|integer|min:0',
+            'crop_width' => 'nullable|integer|min:1',
+            'crop_height' => 'nullable|integer|min:1',
         ]);
 
-        $url = $this->brandingService->uploadLogo(request()->file('logo'));
+        $crop = request()->filled('crop_width') && request()->filled('crop_height')
+            ? [
+                'x' => (int) request('crop_x', 0),
+                'y' => (int) request('crop_y', 0),
+                'width' => (int) request('crop_width'),
+                'height' => (int) request('crop_height'),
+            ]
+            : null;
 
-        return back()->with('success', 'Logo uploaded successfully.');
+        $url = $this->brandingService->uploadLogo(request()->file('logo'), null, $crop);
+
+        return back()->with('success', $crop !== null ? 'Logo cropped and saved.' : 'Logo uploaded successfully.');
+    }
+
+    public function removeLogo(): RedirectResponse
+    {
+        $this->brandingService->removeLogo();
+
+        return back()->with('success', 'Logo removed.');
     }
 }

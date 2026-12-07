@@ -46,10 +46,14 @@ class CreateSaleRequest extends FormRequest
             'items.*.unit_price' => 'required|numeric|min:0',
             'items.*.total' => 'required|numeric|min:0',
             'items.*.discount_pct' => 'nullable|numeric|min:0|max:100',
+            'items.*.discount_amount' => 'nullable|numeric|min:0',
             'items.*.manual_price_override' => 'nullable|boolean',
             'discount' => 'nullable|numeric|min:0',
             'amount_paid' => 'nullable|numeric|min:0',
             'amount_tendered' => 'nullable|numeric|min:0',
+            // Keep the excess as a customer advance instead of handing it back
+            // as change. Only meaningful for a sale that has a customer.
+            'excess_as_advance' => 'nullable|boolean',
             'with_sale' => 'nullable|boolean',
             'payment_method' => 'nullable|string',
             'payment_status' => 'nullable|in:paid,partial,unpaid',

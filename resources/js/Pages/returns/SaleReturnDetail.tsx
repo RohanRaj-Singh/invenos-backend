@@ -54,9 +54,11 @@ export default function SaleReturnDetailPage() {
           <span>Back to Sale Returns</span>
         </button>
         <div className="flex items-center gap-2">
-          <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors">
+          {/* The return's print surface — profile selection and the browser's
+              print dialog, not a print of this management screen. */}
+          <Link href={`/returns/${raw.id}/print`} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors">
             <Printer className="size-3.5" /> Print
-          </button>
+          </Link>
           {raw.reference_id && (
             <Link href={`/sales/${raw.reference_id}`} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors">
               <ExternalLink className="size-3.5" /> View Original Sale

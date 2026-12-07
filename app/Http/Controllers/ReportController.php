@@ -173,8 +173,7 @@ class ReportController extends Controller
         $filters = ReportFilters::fromRequest(request()->merge(['per_page' => 0]));
         return Inertia::render('reports/StockPrint', [
             'report' => $this->inventoryReport->stockReport($filters),
-            'settings' => app(\App\Domains\Settings\Services\CompanySettingService::class)
-                ->get(app(\App\Domains\Company\CompanyContext::class)->requireCompany()),
+            'document' => app(\App\Domains\Printing\DocumentRenderService::class)->resolveReportContext(),
             'filters' => $filters->toArray(),
         ]);
     }
