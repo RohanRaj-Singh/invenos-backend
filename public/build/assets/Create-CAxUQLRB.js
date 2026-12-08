@@ -1,0 +1,1 @@
+import e from"./CreateProduct-BvptfGBA.js";export{e as default};

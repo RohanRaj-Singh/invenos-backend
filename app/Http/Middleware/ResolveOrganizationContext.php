@@ -18,6 +18,10 @@ class ResolveOrganizationContext
 
     public function handle(Request $request, Closure $next): Response
     {
+        // New request, new context: never reuse a previous request's memo in
+        // tests or any long-lived runtime.
+        $this->resolver->flushMemo();
+
         $user = $request->user();
 
         if ($user === null || ! $user->active || $user->trashed()) {

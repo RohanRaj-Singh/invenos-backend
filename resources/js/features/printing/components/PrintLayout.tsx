@@ -7,6 +7,8 @@ interface PrintLayoutProps {
   children: React.ReactNode
   /** Preview mode keeps the paper visible on screen instead of full-bleed. */
   preview?: boolean
+  /** Suppress the fixed running footer when several documents print together. */
+  runningFooter?: boolean
 }
 
 /**
@@ -22,7 +24,7 @@ interface PrintLayoutProps {
  * grows the page with the content, the same behaviour the PDF engine reaches by
  * re-rendering a taller page.
  */
-export default function PrintLayout({ document: ctx, children, preview = false }: PrintLayoutProps) {
+export default function PrintLayout({ document: ctx, children, preview = false, runningFooter = true }: PrintLayoutProps) {
   const printedAt = new Date().toLocaleString()
   const showPrintDate = ctx.config.visibility.show_print_date ?? false
   const isRoll = ctx.paper.kind === 'roll'
@@ -41,7 +43,7 @@ export default function PrintLayout({ document: ctx, children, preview = false }
         {children}
       </div>
 
-      {showPrintDate && !isRoll && (
+      {showPrintDate && !isRoll && runningFooter && (
         <div className="print-only print-running-footer">
           {ctx.branding?.business_name ? `${ctx.branding.business_name} · ` : ''}Printed {printedAt}
         </div>

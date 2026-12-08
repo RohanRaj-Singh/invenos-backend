@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Domains\Company\CompanyContext;
 use App\Domains\Authorization\SensitiveData;
 use App\Domains\Printing\DocumentRenderService;
+use App\Domains\Products\Services\ProductService;
 use App\Domains\Sales\DTOs\CreateSaleData;
 use App\Domains\Sales\Exceptions\CheckoutIdempotencyConflictException;
 use App\Domains\Sales\Services\SaleService;
@@ -12,6 +13,7 @@ use App\Domains\Sales\Support\WhatsAppNumber;
 use App\Domains\Settings\Services\CompanySettingService;
 use App\Http\Requests\Sales\CreateSaleRequest;
 use App\Services\Lifecycle\RecordLifecycleService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -67,6 +69,49 @@ class SaleController extends Controller
         return $this->posResponse();
     }
 
+    /**
+     * Lightweight POS product lookup. The catalogue is searched on the server
+     * so the till does not have to hold (or cap at 999) every product.
+     */
+    public function posProducts(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:20'],
+        ]);
+
+        $query = trim((string) ($data['q'] ?? ''));
+
+        if ($query === '') {
+            return response()->json(['products' => []]);
+        }
+
+        $products = app(ProductService::class)->searchForPos($query, (int) ($data['limit'] ?? 8));
+
+        return response()->json([
+            'products' => $products->map(fn (\App\Models\Product $product) => [
+                'id' => $product->id,
+                'name' => $product->name,
+                'sku' => $product->sku,
+                'barcode' => $product->barcode,
+                'base_unit_id' => $product->base_unit_id,
+                'track_inventory' => (bool) $product->track_inventory,
+                'low_stock_threshold' => (float) $product->low_stock_threshold,
+                'stock_quantity' => (float) ($product->stock_quantity ?? 0),
+                'status' => $product->status,
+                'category' => $product->category?->name ?? '',
+                'selling_units' => $product->sellingUnits->map(fn ($unit) => [
+                    'id' => $unit->id,
+                    'name' => $unit->name,
+                    'unit_id' => $unit->unit_id,
+                    'quantity' => (float) $unit->quantity,
+                    'sale_price' => (float) $unit->sale_price,
+                    'is_default' => (bool) $unit->is_default,
+                ])->values(),
+            ])->values(),
+        ]);
+    }
+
     public function store(CreateSaleRequest $request): RedirectResponse|Response|\Illuminate\Http\JsonResponse
     {
         $data = CreateSaleData::fromRequest($request->validated());
@@ -110,12 +155,8 @@ class SaleController extends Controller
     private function posResponse(?array $receiptSale = null): Response
     {
         $company = app(CompanyContext::class)->requireCompany();
-        $products = app(\App\Domains\Products\Services\ProductService::class)
-            ->search(perPage: 999, activeCompanyOnly: true)
-            ->items();
 
         return Inertia::render('pos/SaleBill', [
-            'products' => app(SensitiveData::class)->stripProducts($products),
             'customers' => \App\Models\Contact::whereJsonContains('roles', 'customer')->orderBy('name')->get(['id', 'name', 'phone'])->toArray(),
             'companySettings' => app(CompanySettingService::class)->get($company),
             'receiptSale' => $receiptSale,
@@ -245,6 +286,12 @@ class SaleController extends Controller
             isset($data['profile_id']) ? (int) $data['profile_id'] : null,
         );
 
+        $printDocuments = $sales
+            ->map(fn (\App\Models\Sale $sale) => $this->withWhatsAppNumber(
+                app(SensitiveData::class)->stripSale($sale->toArray()),
+            ))
+            ->values();
+
         return Inertia::render('sales/BulkPrint', [
             'documents' => $sales->map(fn (\App\Models\Sale $sale) => [
                 'id' => $sale->id,
@@ -254,7 +301,8 @@ class SaleController extends Controller
                 'total' => (float) $sale->grand_total,
                 'status' => $sale->payment_status,
             ])->values(),
-            'preview' => $this->withWhatsAppNumber(app(SensitiveData::class)->stripSale($sales->first()->toArray())),
+            'preview' => $printDocuments->first(),
+            'printDocuments' => $printDocuments,
             'document' => $document,
             'profiles' => $profiles->listFor($company, 'sale-invoice'),
             'ids' => $sales->pluck('id')->values(),

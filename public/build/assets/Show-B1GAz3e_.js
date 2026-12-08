@@ -1,0 +1,1 @@
+import e from"./ProductDetails-C1LOg3Nl.js";export{e as default};

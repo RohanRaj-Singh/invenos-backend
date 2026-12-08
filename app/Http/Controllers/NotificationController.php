@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Domains\Company\CompanyContext;
+use App\Domains\Warehouse\Services\NotificationInboxService;
 use App\Models\CompanyNotification;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class NotificationController extends Controller
         );
 
         $notification->update(['read_at' => $notification->read_at ?? now()]);
+        NotificationInboxService::forget($request->user(), $company);
 
         return back();
     }
@@ -33,6 +35,8 @@ class NotificationController extends Controller
             ->where('user_id', $request->user()->id)
             ->whereNull('read_at')
             ->update(['read_at' => now()]);
+
+        NotificationInboxService::forget($request->user(), $company);
 
         return back();
     }

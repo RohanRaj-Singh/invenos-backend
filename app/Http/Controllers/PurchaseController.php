@@ -152,6 +152,10 @@ class PurchaseController extends Controller
             isset($data['profile_id']) ? (int) $data['profile_id'] : null,
         );
 
+        $printDocuments = $purchases
+            ->map(fn (\App\Models\PurchaseBill $purchase) => app(SensitiveData::class)->stripPurchase($purchase->toArray()))
+            ->values();
+
         return Inertia::render('purchases/BulkPrint', [
             'documents' => $purchases->map(fn (\App\Models\PurchaseBill $purchase) => [
                 'id' => $purchase->id,
@@ -161,7 +165,8 @@ class PurchaseController extends Controller
                 'total' => (float) $purchase->total_amount,
                 'status' => $purchase->payment_status,
             ])->values(),
-            'preview' => app(SensitiveData::class)->stripPurchase($purchases->first()->toArray()),
+            'preview' => $printDocuments->first(),
+            'printDocuments' => $printDocuments,
             'document' => $document,
             'profiles' => $profiles->listFor($company, 'purchase-bill'),
             'ids' => $purchases->pluck('id')->values(),

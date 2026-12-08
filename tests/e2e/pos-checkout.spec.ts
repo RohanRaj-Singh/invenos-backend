@@ -10,7 +10,13 @@ async function addFirstProduct(page: import('@playwright/test').Page): Promise<b
   const search = page.getByPlaceholder(/Search product by name/i)
   await search.fill('a')
   const result = page.getByRole('option').first()
-  if ((await result.count()) === 0) return false
+  // Search is server-side now: wait for the debounced response instead of
+  // reading the DOM in the same tick as the keystroke.
+  try {
+    await result.waitFor({ state: 'visible', timeout: 5_000 })
+  } catch {
+    return false
+  }
   await result.click()
   return true
 }

@@ -10,6 +10,7 @@ interface SearchResult {
   name: string
   sku: string
   sellingUnits?: { name: string; salePrice?: number }[]
+  selling_units?: { name: string; sale_price?: number }[]
 }
 
 interface SearchBarProps {
@@ -22,6 +23,8 @@ interface SearchBarProps {
   placeholder?: string
   /** Shown when the query matches nothing, so the operator is never stuck. */
   onCreateProduct?: (query: string) => void
+  /** Enter with no results yet, e.g. an immediate barcode lookup. */
+  onSubmit?: (query: string) => void
   /** True while the results are being fetched. */
   loading?: boolean
 }
@@ -39,6 +42,7 @@ export const TransactionSearchBar = forwardRef<TransactionSearchBarHandle, Searc
   onAddProduct,
   placeholder = 'Search product by name or SKU...',
   onCreateProduct,
+  onSubmit,
   loading = false,
 }, ref) {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -56,6 +60,17 @@ export const TransactionSearchBar = forwardRef<TransactionSearchBarHandle, Searc
     // and opened the confirm dialog.
     if (e.ctrlKey || e.metaKey) return
 
+    if (e.key === 'Enter' && search.trim()) {
+      e.preventDefault()
+      if (showResults && results[highlighted]) {
+        onAddProduct(results[highlighted])
+        setHighlighted(0)
+      } else {
+        onSubmit?.(search.trim())
+      }
+      return
+    }
+
     if (!showResults || results.length === 0) return
 
     if (e.key === 'ArrowDown') {
@@ -66,14 +81,6 @@ export const TransactionSearchBar = forwardRef<TransactionSearchBarHandle, Searc
     if (e.key === 'ArrowUp') {
       e.preventDefault()
       setHighlighted((prev) => (prev - 1 + results.length) % results.length)
-      return
-    }
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      if (results[highlighted]) {
-        onAddProduct(results[highlighted])
-        setHighlighted(0)
-      }
       return
     }
     if (e.key === 'Escape') {
@@ -166,13 +173,18 @@ export const TransactionSearchBar = forwardRef<TransactionSearchBarHandle, Searc
                 </div>
                 <div className="text-[11px] text-muted-foreground">
                   {product.sku}
-                  {product.sellingUnits?.[0] && (
-                    <>
-                      {' '}
-                      · {product.sellingUnits[0].name} ·{' '}
-                      {formatCurrency(product.sellingUnits[0].salePrice ?? 0)}
-                    </>
-                  )}
+                  {(() => {
+                    const unit = product.sellingUnits?.[0] ?? product.selling_units?.[0]
+                    if (!unit) return null
+                    const price = (unit as any).salePrice ?? (unit as any).sale_price
+                    return (
+                      <>
+                        {' '}
+                        · {unit.name} ·{' '}
+                        {formatCurrency(price ?? 0)}
+                      </>
+                    )
+                  })()}
                 </div>
               </div>
               {idx === highlighted && (

@@ -114,10 +114,10 @@ class CompanyPriceIsolationTest extends CompanyTestCase
         [$productA] = $this->productFor($companyA, 'SUIT-POS', 'Pos Suit', 250);
         $userA = $this->admin($companyA);
 
-        $this->actingInCompany($userA, $companyA)
-            ->get('/sales/pos')
-            ->assertOk()
-            ->assertInertia(fn ($page) => $page
-                ->where('products.0.selling_units.0.sale_price', 250));
+        $response = $this->actingInCompany($userA, $companyA)
+            ->getJson('/sales/pos/products?q=Pos Suit');
+
+        $response->assertOk();
+        $this->assertSame(250.0, (float) $response->json('products.0.selling_units.0.sale_price'));
     }
 }

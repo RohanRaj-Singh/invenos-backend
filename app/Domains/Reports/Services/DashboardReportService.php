@@ -10,6 +10,7 @@ use App\Models\Sale;
 
 class DashboardReportService
 {
+
     /**
      * Today's summary metrics.
      *

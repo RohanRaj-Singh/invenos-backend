@@ -5,6 +5,7 @@ namespace App\Domains\Warehouse\Services;
 use App\Models\Company;
 use App\Models\CompanyNotification;
 use App\Models\User;
+use App\Support\SafeCache;
 
 class NotificationInboxService
 {
@@ -14,6 +15,20 @@ class NotificationInboxService
             return ['unread_count' => 0, 'items' => []];
         }
 
+        // A short cache keeps the header from running a count + recent list on
+        // every navigation. Writes and reads invalidate it immediately.
+        return SafeCache::remember(
+            self::cacheKey($user, $company),
+            30,
+            fn () => $this->build($user, $company),
+        );
+    }
+
+    /**
+     * @return array{unread_count: int, items: array}
+     */
+    private function build(User $user, Company $company): array
+    {
         $query = CompanyNotification::query()
             ->where('company_id', $company->id)
             ->where('user_id', $user->id);
@@ -36,5 +51,19 @@ class NotificationInboxService
                 ->values()
                 ->all(),
         ];
+    }
+
+    public static function forget(?User $user, ?Company $company): void
+    {
+        if ($user === null || $company === null) {
+            return;
+        }
+
+        SafeCache::forget(self::cacheKey($user, $company));
+    }
+
+    private static function cacheKey(User $user, Company $company): string
+    {
+        return "invenos:company:{$company->id}:user:{$user->id}:notifications:v1";
     }
 }

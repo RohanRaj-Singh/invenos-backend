@@ -10,20 +10,51 @@ use Illuminate\Support\Facades\DB;
 
 class CompanyResolver
 {
+    /** @var array<int, Collection> */
+    private array $accessibleByUser = [];
+
+    /** @var array<string, ?object> */
+    private array $memberships = [];
+
+    /** @var array<string, ?CompanyRole> */
+    private array $roles = [];
+
+    /** Request-scoped memoization is cleared by the company middleware. */
+    public function flushMemo(): void
+    {
+        $this->accessibleByUser = [];
+        $this->memberships = [];
+        $this->roles = [];
+    }
+
     public function accessibleCompanies(User $user): Collection
     {
-        return Company::query()
+        if (array_key_exists($user->id, $this->accessibleByUser)) {
+            return $this->accessibleByUser[$user->id];
+        }
+
+        // Joins rather than three correlated EXISTS subqueries: the membership
+        // pivots are uniquely indexed, so this returns the same companies with
+        // one access path instead of three semi-joins.
+        return $this->accessibleByUser[$user->id] = Company::query()
+            ->select('companies.*')
             ->with('organization')
-            ->where('status', 'active')
-            ->whereHas('organization', fn ($query) => $query->where('status', 'active'))
-            ->whereHas('users', fn ($query) => $query
-                ->whereKey($user->id)
-                ->where('company_user.status', 'active'))
-            ->whereHas('organization.users', fn ($query) => $query
-                ->whereKey($user->id)
-                ->where('organization_user.status', 'active'))
-            ->orderBy('organization_id')
-            ->orderBy('id')
+            ->join('organizations', 'organizations.id', '=', 'companies.organization_id')
+            ->join('company_user', function ($join) use ($user) {
+                $join->on('company_user.company_id', '=', 'companies.id')
+                    ->where('company_user.user_id', $user->id)
+                    ->where('company_user.status', 'active');
+            })
+            ->join('organization_user', function ($join) use ($user) {
+                $join->on('organization_user.organization_id', '=', 'organizations.id')
+                    ->where('organization_user.user_id', $user->id)
+                    ->where('organization_user.status', 'active');
+            })
+            ->where('companies.status', 'active')
+            ->where('organizations.status', 'active')
+            ->whereNull('organizations.deleted_at')
+            ->orderBy('companies.organization_id')
+            ->orderBy('companies.id')
             ->get();
     }
 
@@ -32,7 +63,13 @@ class CompanyResolver
      */
     public function membershipFor(User $user, Company $company): ?object
     {
-        return DB::table('company_user')
+        $key = "{$user->id}:{$company->id}";
+
+        if (array_key_exists($key, $this->memberships)) {
+            return $this->memberships[$key];
+        }
+
+        return $this->memberships[$key] = DB::table('company_user')
             ->where('company_id', $company->id)
             ->where('user_id', $user->id)
             ->first();
@@ -55,15 +92,16 @@ class CompanyResolver
 
     public function roleFor(User $user, Company $company): ?CompanyRole
     {
-        $role = DB::table('company_user')
-            ->where('company_id', $company->id)
-            ->where('user_id', $user->id)
-            ->value('role');
+        $key = "{$user->id}:{$company->id}";
 
-        if (! is_string($role) || $role === '') {
-            return null;
+        if (array_key_exists($key, $this->roles)) {
+            return $this->roles[$key];
         }
 
-        return CompanyRole::tryFrom($role);
+        $role = $this->membershipFor($user, $company)?->role;
+
+        return $this->roles[$key] = is_string($role) && $role !== ''
+            ? CompanyRole::tryFrom($role)
+            : null;
     }
 }

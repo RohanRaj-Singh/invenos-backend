@@ -47,6 +47,108 @@ class ProductService
         return $products;
     }
 
+    /**
+     * Bounded POS search: exact barcode/SKU first, then indexed prefixes, then
+     * a short contains fallback. Returns only what the cart needs.
+     *
+     * @return \Illuminate\Support\Collection<int, Product>
+     */
+    public function searchForPos(string $query, int $limit = 8): \Illuminate\Support\Collection
+    {
+        $query = trim($query);
+        $limit = max(1, min($limit, 20));
+
+        if ($query === '') {
+            return collect();
+        }
+
+        $like = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $query);
+
+        $base = function () {
+            $q = Product::query()
+                ->select([
+                    'products.id', 'products.name', 'products.sku', 'products.barcode',
+                    'products.base_unit_id', 'products.track_inventory',
+                    'products.low_stock_threshold', 'products.category_id',
+                ])
+                ->with([
+                    'sellingUnits' => fn ($relation) => $relation
+                        ->select('id', 'product_id', 'name', 'unit_id', 'quantity', 'sale_price', 'is_default'),
+                    'category:id,name',
+                ]);
+
+            app(CompanyStockService::class)->join($q);
+
+            return $q->addSelect(['company_stock.stock_quantity', 'company_stock.status']);
+        };
+
+        // A scanner sends a complete barcode. Keep that lookup on the barcode
+        // index instead of an OR that the optimizer can turn into a scan, and
+        // stop there: a scan wants that product, not eight fuzzy neighbours.
+        $barcode = $base()
+            ->where('products.barcode', $query)
+            ->orderBy('products.name')
+            ->limit($limit)
+            ->get();
+
+        if ($barcode->isNotEmpty()) {
+            return $barcode;
+        }
+
+        $sku = $base()
+            ->where('products.sku', $query)
+            ->orderBy('products.name')
+            ->limit($limit)
+            ->get();
+
+        if ($sku->isNotEmpty()) {
+            return $sku;
+        }
+
+        $results = collect();
+
+        $namePrefix = $base()
+            ->where('products.name', 'like', $like.'%')
+            ->whereNotIn('products.id', $results->pluck('id'))
+            ->orderBy('products.name')
+            ->limit($limit - $results->count())
+            ->get();
+
+        $results = $results->concat($namePrefix);
+
+        if ($results->count() >= $limit) {
+            return $results;
+        }
+
+        $codePrefix = $base()
+            ->where(function ($q) use ($like) {
+                $q->where('products.sku', 'like', $like.'%')
+                    ->orWhere('products.barcode', 'like', $like.'%');
+            })
+            ->whereNotIn('products.id', $results->pluck('id'))
+            ->orderBy('products.name')
+            ->limit($limit - $results->count())
+            ->get();
+
+        $results = $results->concat($codePrefix);
+
+        if ($results->count() >= $limit) {
+            return $results;
+        }
+
+        // Contains keeps the old search behaviour for names that neither start
+        // with nor equal the query. It is the only unindexed pass and is always
+        // last, so exact and prefix matches never pay for it.
+        $contains = $base()
+            ->where('products.name', 'like', '%'.$like.'%')
+            ->whereNotIn('products.id', $results->pluck('id'))
+            ->orderBy('products.name')
+            ->limit($limit - $results->count())
+            ->get();
+
+        return $results->concat($contains);
+    }
+
     public function create(CreateProductData $data): Product
     {
         return DB::transaction(function () use ($data) {

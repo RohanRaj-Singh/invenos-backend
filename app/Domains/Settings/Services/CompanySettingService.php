@@ -4,9 +4,19 @@ namespace App\Domains\Settings\Services;
 
 use App\Models\Company;
 use App\Models\CompanySetting;
+use App\Support\SafeCache;
 
 class CompanySettingService
 {
+    /** @var array<int, array> */
+    private array $memo = [];
+
+    /** Request-scoped memoization is cleared by the company middleware. */
+    public function flushMemo(): void
+    {
+        $this->memo = [];
+    }
+
     public function defaults(): array
     {
         $defaults = app(SettingService::class)->defaults();
@@ -17,9 +27,19 @@ class CompanySettingService
 
     public function get(Company $company): array
     {
-        $saved = CompanySetting::forCompany($company->id)->first()?->values ?? [];
+        $companyId = (int) $company->id;
 
-        return $this->merge($this->defaults(), $saved);
+        if (array_key_exists($companyId, $this->memo)) {
+            return $this->memo[$companyId];
+        }
+
+        $saved = SafeCache::remember(
+            $this->cacheKey($companyId),
+            3600,
+            fn () => CompanySetting::forCompany($companyId)->first()?->values ?? [],
+        );
+
+        return $this->memo[$companyId] = $this->merge($this->defaults(), $saved);
     }
 
     public function update(Company $company, array $values): array
@@ -40,7 +60,13 @@ class CompanySettingService
         $setting->values = $settings;
         $setting->save();
 
-        return $settings;
+        SafeCache::forget($this->cacheKey((int) $company->id));
+        return $this->memo[(int) $company->id] = $settings;
+    }
+
+    private function cacheKey(int $companyId): string
+    {
+        return "invenos:company:{$companyId}:settings:v1";
     }
 
     private function merge(array $defaults, array $saved): array

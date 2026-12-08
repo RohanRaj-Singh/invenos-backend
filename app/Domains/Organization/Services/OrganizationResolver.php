@@ -10,14 +10,35 @@ use Illuminate\Support\Facades\DB;
 
 class OrganizationResolver
 {
+    /** @var array<int, Collection> */
+    private array $accessibleByUser = [];
+
+    /** @var array<string, ?OrganizationRole> */
+    private array $roles = [];
+
+    /** Request-scoped memoization is cleared by the organization middleware. */
+    public function flushMemo(): void
+    {
+        $this->accessibleByUser = [];
+        $this->roles = [];
+    }
+
     public function accessibleOrganizations(User $user): Collection
     {
-        return Organization::query()
-            ->where('status', 'active')
-            ->whereHas('users', fn ($query) => $query
-                ->whereKey($user->id)
-                ->where('organization_user.status', 'active'))
-            ->orderBy('name')
+        if (array_key_exists($user->id, $this->accessibleByUser)) {
+            return $this->accessibleByUser[$user->id];
+        }
+
+        // One indexed join replaces the correlated EXISTS on organization_user.
+        return $this->accessibleByUser[$user->id] = Organization::query()
+            ->select('organizations.*')
+            ->join('organization_user', function ($join) use ($user) {
+                $join->on('organization_user.organization_id', '=', 'organizations.id')
+                    ->where('organization_user.user_id', $user->id)
+                    ->where('organization_user.status', 'active');
+            })
+            ->where('organizations.status', 'active')
+            ->orderBy('organizations.name')
             ->get();
     }
 
@@ -49,16 +70,20 @@ class OrganizationResolver
 
     public function roleFor(User $user, Organization $organization): ?OrganizationRole
     {
+        $key = "{$user->id}:{$organization->id}";
+
+        if (array_key_exists($key, $this->roles)) {
+            return $this->roles[$key];
+        }
+
         $role = DB::table('organization_user')
             ->where('organization_id', $organization->id)
             ->where('user_id', $user->id)
             ->where('status', 'active')
             ->value('role');
 
-        if (! is_string($role) || $role === '') {
-            return null;
-        }
-
-        return OrganizationRole::tryFrom($role);
+        return $this->roles[$key] = is_string($role) && $role !== ''
+            ? OrganizationRole::tryFrom($role)
+            : null;
     }
 }

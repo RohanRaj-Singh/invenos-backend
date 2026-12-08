@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-DM7fwwJL.js";var t=e();function n({label:e,required:n,children:r}){return(0,t.jsxs)(`div`,{className:`space-y-1.5`,children:[(0,t.jsxs)(`label`,{className:`block text-xs font-medium text-foreground`,children:[e,n&&(0,t.jsx)(`span`,{className:`text-red-500 ml-0.5`,children:`*`})]}),r]})}export{n as default};

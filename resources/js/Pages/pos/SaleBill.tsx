@@ -54,6 +54,7 @@ import { getUnit } from '@/lib/units'
 import { router, usePage } from '@inertiajs/react'
 import { MobileStickyActions } from '@/features/mobile'
 import ReceiptDialog from '@/features/pos/components/ReceiptDialog'
+import { createLatestRequest } from '@/features/pos/product-search'
 import { toast } from 'sonner'
 import { usePermission } from '@/features/auth/PermissionGuard'
 import QuickProductSheet from '@/features/products/QuickProductSheet'
@@ -76,6 +77,7 @@ import type { Product, CartItem, PaymentMethod } from '@/types'
 const CART_KEY = 'invenos-pos-cart'
 const DISCOUNT_KEY = 'invenos-pos-discount'
 const CUSTOMER_KEY = 'invenos-pos-customer'
+const PRODUCTS_KEY = 'invenos-pos-products'
 const HELD_KEY = 'invenos-pos-held'
 const CHECKOUT_KEY = 'invenos-pos-checkout-key'
 
@@ -86,10 +88,17 @@ function createCheckoutKey(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
 }
 
-function saveCartState(cart: CartItem[], discount: number, customer: PartyOption | null, checkoutKey: string | null) {
+function saveCartState(
+  cart: CartItem[],
+  discount: number,
+  customer: PartyOption | null,
+  checkoutKey: string | null,
+  products: any[],
+) {
   try {
     sessionStorage.setItem(CART_KEY, JSON.stringify(cart))
     sessionStorage.setItem(DISCOUNT_KEY, String(discount))
+    sessionStorage.setItem(PRODUCTS_KEY, JSON.stringify(products))
     if (customer) sessionStorage.setItem(CUSTOMER_KEY, JSON.stringify(customer))
     else sessionStorage.removeItem(CUSTOMER_KEY)
     if (checkoutKey) sessionStorage.setItem(CHECKOUT_KEY, checkoutKey)
@@ -102,12 +111,14 @@ function loadCartState() {
     const cartRaw = sessionStorage.getItem(CART_KEY)
     const discountRaw = sessionStorage.getItem(DISCOUNT_KEY)
     const customerRaw = sessionStorage.getItem(CUSTOMER_KEY)
+    const productsRaw = sessionStorage.getItem(PRODUCTS_KEY)
     const checkoutKey = sessionStorage.getItem(CHECKOUT_KEY)
     if (!cartRaw) return null
     return {
       cart: JSON.parse(cartRaw) as CartItem[],
       discount: discountRaw ? parseFloat(discountRaw) : 0,
       customer: customerRaw ? (JSON.parse(customerRaw) as PartyOption) : null,
+      products: productsRaw ? (JSON.parse(productsRaw) as any[]) : [],
       checkoutKey,
     }
   } catch { return null }
@@ -117,6 +128,7 @@ function clearCartState() {
   sessionStorage.removeItem(CART_KEY)
   sessionStorage.removeItem(DISCOUNT_KEY)
   sessionStorage.removeItem(CUSTOMER_KEY)
+  sessionStorage.removeItem(PRODUCTS_KEY)
   sessionStorage.removeItem(CHECKOUT_KEY)
 }
 
@@ -228,11 +240,9 @@ export default function SaleBillPage() {
     ? posSettings.default_payment_method
     : 'cash') as PaymentMethod
   const enableHoldSales = posSettings.enable_hold_sales !== false
-  const rawProducts = (inertiaProps as any).products || []
-  // Inline-created products and customers live here so they are immediately
-  // usable. The Inertia props only refresh on a page visit, so deriving the
-  // lists inline on every render made any local push disappear.
-  const [createdProducts, setCreatedProducts] = useState<any[]>([])
+  // Products touched in this session (search result or inline-created) live
+  // here so the cart can still resolve units and stock after the search closes.
+  const [productCache, setProductCache] = useState<Record<string, any>>({})
   const [createdCustomers, setCreatedCustomers] = useState<PartyOption[]>([])
   const [showQuickProduct, setShowQuickProduct] = useState(false)
   const [quickProductName, setQuickProductName] = useState('')
@@ -262,8 +272,8 @@ export default function SaleBillPage() {
   }), [])
 
   const posProducts = useMemo(
-    () => [...rawProducts.filter((p: any) => !p.archived_at).map(normalizeProduct), ...createdProducts],
-    [rawProducts, createdProducts, normalizeProduct],
+    () => Object.values(productCache),
+    [productCache],
   )
 
   const posCustomers: PartyOption[] = useMemo(() => ([
@@ -275,14 +285,6 @@ export default function SaleBillPage() {
     })),
     ...createdCustomers,
   ]), [inertiaProps, createdCustomers])
-
-  function filterPOSProducts(query: string): any[] {
-    if (!query.trim()) return []
-    const q = query.toLowerCase()
-    return posProducts.filter(
-      (p: any) => p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q)
-    ).slice(0, 8)
-  }
 
   // A checkout re-renders this page with the persisted sale, so a fresh mount
   // must hydrate the receipt instead of relying on in-memory state.
@@ -352,6 +354,9 @@ export default function SaleBillPage() {
     if (saved && saved.cart.length > 0) {
       setCart(saved.cart)
       setDiscount(saved.discount)
+      if (saved.products?.length) {
+        setProductCache(Object.fromEntries(saved.products.map((product: any) => [String(product.id), product])))
+      }
       if (saved.customer) setCustomer(saved.customer)
       if (saved.checkoutKey) {
         setCheckoutKey(saved.checkoutKey)
@@ -361,8 +366,17 @@ export default function SaleBillPage() {
   }, [])
 
   useEffect(() => {
-    saveCartState(cart, discount, customer, checkoutKey)
-  }, [cart, discount, customer, checkoutKey])
+    // Persist the products behind the cart lines too: after a reload, unit
+    // switching and the stock check must still resolve them without the
+    // catalogue that used to be shipped with the page.
+    saveCartState(
+      cart,
+      discount,
+      customer,
+      checkoutKey,
+      cart.map((item) => productCache[String(item.productId)]).filter(Boolean),
+    )
+  }, [cart, discount, customer, checkoutKey, productCache])
 
   useEffect(() => {
     if (cart.length === 0) return
@@ -443,11 +457,6 @@ export default function SaleBillPage() {
   const sessionCount = useMemo(() => posProducts.length + 1, [posProducts])
 
   // ── Product search ──
-  const searchResults = useMemo(() => {
-    if (!search.trim()) return []
-    return filterPOSProducts(search).slice(0, 8)
-  }, [search])
-
   // ── Handlers ──
 
   const addToCart = useCallback((product: Product) => {
@@ -488,6 +497,81 @@ export default function SaleBillPage() {
     setShowResults(false)
     searchBarRef.current?.focus()
   }, [])
+
+  const addProductToCart = useCallback((product: any) => {
+    const normalized = normalizeProduct(product)
+    setProductCache((prev) => ({ ...prev, [String(normalized.id)]: normalized }))
+    addToCart(normalized)
+  }, [normalizeProduct, addToCart])
+
+  const [searchResults, setSearchResults] = useState<any[]>([])
+  const [searchLoading, setSearchLoading] = useState(false)
+  const searchGate = useMemo(() => createLatestRequest(), [])
+
+  /**
+   * Bounded server search. The gate aborts the previous request and marks a
+   * response stale as soon as a newer one begins, even if the browser still
+   * delivers the aborted response.
+   */
+  const runProductSearch = useCallback(async (query: string) => {
+    const request = searchGate.begin()
+
+    try {
+      const response = await fetch(`/sales/pos/products?q=${encodeURIComponent(query)}&limit=8`, {
+        headers: { Accept: 'application/json' },
+        signal: request.signal,
+      })
+      if (!response.ok) return { latest: request.isLatest(), results: [] as any[] }
+      const body = await response.json()
+      return { latest: request.isLatest(), results: (body.products ?? []) as any[] }
+    } catch {
+      return { latest: request.isLatest(), results: [] as any[] }
+    }
+  }, [searchGate])
+
+  useEffect(() => {
+    const query = search.trim()
+
+    if (!query) {
+      searchGate.cancel()
+      setSearchResults([])
+      setSearchLoading(false)
+      return
+    }
+
+    let cancelled = false
+    setSearchLoading(true)
+    const timer = window.setTimeout(async () => {
+      const { latest, results } = await runProductSearch(query)
+      if (cancelled || !latest) return
+      setSearchResults(results)
+      setSearchLoading(false)
+    }, 150)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [search, runProductSearch, searchGate])
+
+  useEffect(() => () => searchGate.cancel(), [searchGate])
+
+  const submitProductSearch = useCallback(async (query: string) => {
+    setSearchLoading(true)
+    const { latest, results } = await runProductSearch(query)
+    if (!latest) return
+
+    setSearchResults(results)
+    setSearchLoading(false)
+
+    const normalized = query.trim().toLowerCase()
+    const exact = results.find((product: any) =>
+      String(product.barcode ?? '').toLowerCase() === normalized
+      || String(product.sku ?? '').toLowerCase() === normalized,
+    )
+    const chosen = exact ?? results[0]
+    if (chosen) addProductToCart(chosen)
+  }, [runProductSearch, addProductToCart])
 
   const updateQuantity = useCallback((productId: string, delta: number) => {
     setCart((prev) =>
@@ -981,10 +1065,9 @@ export default function SaleBillPage() {
         showResults={showResults}
         onShowResultsChange={setShowResults}
         results={searchResults}
-        onAddProduct={(product) => {
-          const fullProduct = posProducts.find((p: any) => String(p.id) === String(product.id))
-          if (fullProduct) addToCart(fullProduct as any)
-        }}
+        loading={searchLoading}
+        onAddProduct={(product) => addProductToCart(product)}
+        onSubmit={submitProductSearch}
         placeholder="Search product by name, SKU, or barcode... (Enter to add)"
         onCreateProduct={canCreateProduct ? (query) => {
           // Create without leaving the sale: the cart is untouched.
@@ -1367,11 +1450,7 @@ export default function SaleBillPage() {
         priceKind="sale"
         initialName={quickProductName}
         onCreated={(created) => {
-          const product = normalizeProduct(created)
-          setCreatedProducts((prev) =>
-            prev.some((p) => String(p.id) === String(product.id)) ? prev : [...prev, product],
-          )
-          addToCart(product as any)
+          addProductToCart(created)
           setSearch('')
           setShowResults(false)
         }}

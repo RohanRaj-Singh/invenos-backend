@@ -31,6 +31,8 @@ export interface PrintWorkspaceProps {
   whatsappNumber?: string | null
   alternatePdf?: { url: string; label: string } | null
   backUrl: string
+  /** Print button text; a batch uses "Print all" when it prints the whole PDF. */
+  printLabel?: string
   /** Overrides for surfaces whose document is built as a blob, such as bulk PDF. */
   actions?: {
     onPrint?: () => void
@@ -57,7 +59,7 @@ export interface PrintWorkspaceProps {
 export default function PrintWorkspace({
   document, title, documentNumber, partyName, date, status, total, outstanding,
   profiles, profileSwitchUrl, profileSwitchParams, pdfUrl, pdfFilename, whatsappNumber,
-  alternatePdf, backUrl, actions, batch, children,
+  alternatePdf, backUrl, printLabel, actions, batch, children,
 }: PrintWorkspaceProps) {
   const [zoom, setZoom] = useState(1)
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -157,7 +159,7 @@ export default function PrintWorkspace({
               </Button>
             )}
             <Button onClick={print}>
-              <Printer className="size-4" /> Print
+              <Printer className="size-4" /> {printLabel ?? 'Print'}
             </Button>
           </div>
         </div>
@@ -259,7 +261,7 @@ export default function PrintWorkspace({
       <div className="no-print fixed inset-x-0 bottom-[calc(4rem+var(--safe-bottom))] z-30 border-t bg-background/95 px-3 py-2 backdrop-blur md:hidden">
         <div className="mx-auto flex max-w-lg items-center gap-2">
           <Button className="min-h-11 flex-1" onClick={print}>
-            <Printer className="size-4" /> Print
+            <Printer className="size-4" /> {printLabel ?? 'Print'}
           </Button>
           {download && (
             <Button

@@ -21,6 +21,15 @@ class AuthorizationService
         private readonly CompanyRolePermissionMap $companyRoles,
     ) {}
 
+    /** @var array<string, string[]> */
+    private array $companyPermissionSets = [];
+
+    /** Request-scoped memoization is cleared by the company middleware. */
+    public function flushMemo(): void
+    {
+        $this->companyPermissionSets = [];
+    }
+
     public function platformAllows(User $user, string $permission): bool
     {
         return \App\Models\PlatformAdmin::isPlatformAdmin($user->id)
@@ -49,6 +58,20 @@ class AuthorizationService
      * @return string[]
      */
     public function companyPermissions(User $user, Company $company): array
+    {
+        $key = "{$user->id}:{$company->id}";
+
+        if (array_key_exists($key, $this->companyPermissionSets)) {
+            return $this->companyPermissionSets[$key];
+        }
+
+        return $this->companyPermissionSets[$key] = $this->resolveCompanyPermissions($user, $company);
+    }
+
+    /**
+     * @return string[]
+     */
+    private function resolveCompanyPermissions(User $user, Company $company): array
     {
         if ($company->status !== 'active' || $company->trashed()) {
             return [];

@@ -11,7 +11,7 @@ export default defineConfig({
         react(),
     ],
     build: {
-        minify: false,
+        minify: 'oxc',
     },
     css: {
         transformer: 'postcss',

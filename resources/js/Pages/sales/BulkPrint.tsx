@@ -8,11 +8,21 @@ import type { DocumentContext } from '@/domain/printing/context'
 
 export default function SalesBulkPrintPage() {
   const { props } = usePage()
-  const { documents = [], preview, document, profiles = [], ids = [], total = 0, pdfEndpoint, backUrl } = props as Record<string, any>
+  const { documents = [], preview, printDocuments = [], document, profiles = [], ids = [], total = 0, pdfEndpoint, backUrl } = props as Record<string, any>
   const ctx = document as DocumentContext
   const first = preview || {}
-  const items = printItemsFor('sale-invoice', first.items || [])
   const selectedIds = (ids as Array<number | string>).map(Number)
+
+  const renderDocument = (transaction: any) => (
+    <PrintLayout document={ctx} runningFooter={false}>
+      <DocumentBody
+        document={ctx}
+        transaction={transaction}
+        items={printItemsFor('sale-invoice', transaction.items || [])}
+        variant={variantForDocument(ctx)}
+      />
+    </PrintLayout>
+  )
 
   return (
     <BatchPrintView
@@ -31,10 +41,10 @@ export default function SalesBulkPrintPage() {
       filename={`invoices-${selectedIds.length}.pdf`}
       backUrl={backUrl ?? '/sales'}
       previewLabel={first.invoice_number}
+      printDocuments={printDocuments as any[]}
+      renderDocument={renderDocument}
     >
-      <PrintLayout document={ctx}>
-        <DocumentBody document={ctx} transaction={first} items={items} variant={variantForDocument(ctx)} />
-      </PrintLayout>
+      {renderDocument(first)}
     </BatchPrintView>
   )
 }

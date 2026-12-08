@@ -36,7 +36,7 @@ class TransferNotificationService
                     continue;
                 }
 
-                CompanyNotification::firstOrCreate(
+                $notification = CompanyNotification::firstOrCreate(
                     [
                         'company_id' => $company->id,
                         'user_id' => $user->id,
@@ -50,6 +50,10 @@ class TransferNotificationService
                         'url' => "/transfers/{$transfer->id}",
                     ],
                 );
+
+                if ($notification->wasRecentlyCreated) {
+                    NotificationInboxService::forget($user, $company);
+                }
             }
         } catch (\Throwable $exception) {
             Log::warning('Transfer notification failed.', [

@@ -285,6 +285,64 @@ test.describe('Printing acceptance', () => {
     await expect(page.locator('.print-paper').first()).toBeVisible()
   })
 
+  test('a single-document batch workspace prints the preview, not the legacy PDF', async ({ page }) => {
+    await page.goto('/sales')
+    const firstRow = page.locator('table tbody tr').first()
+    if ((await firstRow.count()) === 0) test.skip(true, 'No sales seeded')
+    await firstRow.click()
+    await page.waitForURL(/\/sales\/\d+/)
+    const saleId = page.url().match(/\/sales\/(\d+)/)?.[1]
+
+    let pdfRequested = false
+    page.on('request', (request) => {
+      if (request.url().includes('/sales/bulk/pdf')) pdfRequested = true
+    })
+
+    await page.goto(`/sales/bulk/print?ids[0]=${saleId}`)
+    await expect(page.getByText(/Sales invoice/i).first()).toBeVisible()
+
+    await page.evaluate(() => {
+      ;(window as any).__printInvoked = false
+      window.print = () => {
+        ;(window as any).__printInvoked = true
+      }
+    })
+
+    await page.getByRole('button', { name: 'Print', exact: true }).first().click()
+
+    expect(await page.evaluate(() => (window as any).__printInvoked)).toBe(true)
+    expect(pdfRequested, 'a one-document batch must not print the legacy PDF').toBe(false)
+  })
+
+  test('a multi-document batch prints every paper with the workspace style', async ({ page }) => {
+    await page.goto('/sales')
+    const checks = page.locator('table tbody').getByRole('checkbox')
+    if ((await checks.count()) < 2) test.skip(true, 'Need at least two sales')
+
+    await checks.nth(0).check()
+    await checks.nth(1).check()
+    await page.getByRole('button', { name: 'Print', exact: true }).first().click()
+    await page.waitForURL(/\/sales\/bulk\/print\?/)
+
+    let pdfRequested = false
+    page.on('request', (request) => {
+      if (request.url().includes('/sales/bulk/pdf')) pdfRequested = true
+    })
+
+    await page.evaluate(() => {
+      ;(window as any).__printInvoked = false
+      window.print = () => {
+        ;(window as any).__printInvoked = true
+      }
+    })
+
+    await page.getByRole('button', { name: 'Print all', exact: true }).first().click()
+
+    expect(await page.evaluate(() => (window as any).__printInvoked)).toBe(true)
+    expect(pdfRequested, 'multi-document print must not use the legacy PDF').toBe(false)
+    await expect(page.locator('.print-only[aria-hidden="true"] .print-paper')).toHaveCount(1)
+  })
+
   const viewports: [string, number, number][] = [
     ['desktop-1440', 1440, 900],
     ['laptop-1366', 1366, 768],

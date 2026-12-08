@@ -5,17 +5,20 @@ namespace App\Providers;
 use App\Domains\Authorization\AuthorizationService;
 use App\Domains\Authorization\PermissionCatalog;
 use App\Domains\Company\CompanyContext;
+use App\Domains\Company\Services\CompanyCapabilityService;
+use App\Domains\Company\Services\CompanyResolver;
 use App\Domains\Contracts\InventoryOperations;
 use App\Domains\Contracts\LedgerOperations;
 use App\Domains\Inventory\Services\InventoryService;
 use App\Domains\Ledger\CashLedgerService;
 use App\Domains\Organization\OrganizationContext;
+use App\Domains\Organization\Services\OrganizationResolver;
+use App\Domains\Settings\Services\CompanySettingService;
 use App\Models\PurchaseBill;
 use App\Models\Sale;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -27,6 +30,13 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(CompanyContext::class, fn () => new CompanyContext);
         $this->app->scoped(OrganizationContext::class, fn () => new OrganizationContext);
+        // One resolver instance per request: repeated context, membership and
+        // role reads reuse their memo rather than querying again.
+        $this->app->scoped(CompanyResolver::class);
+        $this->app->scoped(OrganizationResolver::class);
+        $this->app->scoped(AuthorizationService::class);
+        $this->app->scoped(CompanyCapabilityService::class);
+        $this->app->scoped(CompanySettingService::class);
         $this->app->bind(InventoryOperations::class, InventoryService::class);
         $this->app->bind(LedgerOperations::class, CashLedgerService::class);
     }
@@ -44,8 +54,6 @@ class AppServiceProvider extends ServiceProvider
             'purchase' => PurchaseBill::class,
             'purchase_bill' => PurchaseBill::class,
         ]);
-
-        Vite::prefetch(concurrency: 3);
 
         // Platform administration is deliberately separate from organization
         // and company authorization. The legacy user role only classifies a

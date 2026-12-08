@@ -3,9 +3,11 @@
 namespace App\Http\Middleware;
 
 use App\Domains\Company\CompanyContext;
+use App\Domains\Company\Services\CompanyCapabilityService;
 use App\Domains\Company\Services\CompanyResolver;
 use App\Domains\Organization\OrganizationContext;
 use App\Domains\Organization\Services\OrganizationResolver;
+use App\Domains\Settings\Services\CompanySettingService;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,10 +22,18 @@ class ResolveCompanyContext
         private readonly OrganizationContext $organizationContext,
         private readonly OrganizationResolver $organizationResolver,
         private readonly \App\Domains\Authorization\AuthorizationService $authorization,
+        private readonly CompanyCapabilityService $capabilities,
+        private readonly CompanySettingService $settings,
     ) {}
 
     public function handle(Request $request, Closure $next): Response
     {
+        // New request, new context: clear request-scoped resolution memos.
+        $this->resolver->flushMemo();
+        $this->authorization->flushMemo();
+        $this->capabilities->flushMemo();
+        $this->settings->flushMemo();
+
         $user = $request->user();
 
         if ($user === null) {
