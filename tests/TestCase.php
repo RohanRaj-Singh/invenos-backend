@@ -31,6 +31,33 @@ abstract class TestCase extends BaseTestCase
         }
     }
 
+    /**
+     * Laravel's AuthenticateSession stores a password hash per session. A test
+     * that impersonates a second user in the same session would otherwise be
+     * logged out by the first user's hash; clear it when identity changes.
+     */
+    public function actingAs(\Illuminate\Contracts\Auth\Authenticatable $user, $guard = null)
+    {
+        // Clear only the previous identity, not the rest of the session:
+        // AuthenticateSession keeps a password hash and the guard keeps a login
+        // key, and a test may still need active_company_id or flash data.
+        $guard ??= config('auth.defaults.guard', 'web');
+
+        if ($this->app->bound('session')) {
+            $this->startSession();
+            $guardInstance = $this->app['auth']->guard($guard);
+            $keys = ['password_hash_'.$guard];
+
+            if (method_exists($guardInstance, 'getName')) {
+                $keys[] = $guardInstance->getName();
+            }
+
+            $this->app['session']->forget($keys);
+        }
+
+        return parent::actingAs($user, $guard);
+    }
+
     protected function attachToDefaultCompany(User $user): void
     {
         $company = Company::query()->where('code', 'MAIN')->first();

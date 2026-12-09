@@ -159,4 +159,12 @@ class PosProductSearchTest extends CompanyTestCase
                 ->missing('products')
                 ->has('customers'));
     }
-}
+    public function test_search_terms_are_bound_not_interpolated(): void
+    {
+        $this->product($this->company, 'Bound Widget', 'BD-1');
+
+        $this->acting()
+            ->getJson('/sales/pos/products?q='.urlencode("%' OR 1=1 --"))
+            ->assertOk()
+            ->assertJsonCount(0, 'products');
+    }}

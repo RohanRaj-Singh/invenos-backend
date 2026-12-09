@@ -32,7 +32,9 @@ class LoginRequest extends FormRequest
         $field = filter_var($login, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
 
         if (! Auth::attempt([$field => $login, 'password' => $this->input('password'), 'active' => 1], $this->boolean('remember'))) {
-            RateLimiter::hit($this->throttleKey());
+            // Five failures per normalized account + IP, then a five-minute
+            // cooling window. Per-IP alone would punish a shared office IP.
+            RateLimiter::hit($this->throttleKey(), 300);
 
             throw ValidationException::withMessages([
                 'login' => trans('auth.failed'),
@@ -68,6 +70,8 @@ class LoginRequest extends FormRequest
 
     public function throttleKey(): string
     {
-        return Str::transliterate(Str::lower($this->input('login')).'|'.$this->ip());
+        $login = Str::transliterate(Str::lower(trim((string) $this->input('login'))));
+
+        return $login.'|'.$this->ip();
     }
 }

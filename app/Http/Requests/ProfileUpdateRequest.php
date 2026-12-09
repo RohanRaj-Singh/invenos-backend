@@ -26,6 +26,14 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+            // Changing the address is a password-reset takeover vector if a
+            // session is stolen. Re-authenticate for that field only.
+            'current_password' => [
+                Rule::requiredIf(fn () => $this->input('email') !== $this->user()->email),
+                'nullable',
+                'string',
+                'current_password',
+            ],
         ];
     }
 }

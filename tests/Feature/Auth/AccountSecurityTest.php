@@ -55,6 +55,7 @@ class AccountSecurityTest extends CompanyTestCase
             ->patch('/profile', [
                 'name' => 'Renamed User',
                 'email' => 'renamed@example.com',
+                'current_password' => 'password',
                 'role' => 'admin',
                 'active' => false,
             ])
@@ -65,4 +66,50 @@ class AccountSecurityTest extends CompanyTestCase
         $this->assertSame('salesman', $fresh->role);
         $this->assertTrue((bool) $fresh->active);
     }
-}
+    public function test_changing_email_requires_the_current_password(): void
+    {
+        $user = $this->user('salesman');
+
+        $this->actingAs($user)
+            ->patch('/profile', ['name' => 'Same Name', 'email' => 'new@example.com'])
+            ->assertSessionHasErrors('current_password');
+
+        $this->assertNotSame('new@example.com', $user->fresh()->email);
+    }
+
+    public function test_email_can_change_with_the_current_password(): void
+    {
+        $user = $this->user('salesman');
+
+        $this->actingAs($user)
+            ->patch('/profile', [
+                'name' => 'Same Name',
+                'email' => 'new@example.com',
+                'current_password' => 'password',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('new@example.com', $user->fresh()->email);
+    }
+
+    public function test_a_changed_password_hash_invalidates_an_existing_session(): void
+    {
+        $user = $this->user('salesman');
+
+        $this->actingAs($user)->get('/profile')->assertOk();
+
+        $user->forceFill(['password' => Hash::make('changed-password')])->save();
+
+        // No second actingAs: the existing session must be the thing rejected.
+        $this->get('/profile')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
+    public function test_deactivated_user_is_logged_out_of_an_existing_session(): void
+    {
+        $user = $this->user('salesman');
+        $user->forceFill(['active' => false])->save();
+
+        $this->actingAs($user)->get('/profile')->assertRedirect('/login');
+        $this->assertGuest();
+    }}

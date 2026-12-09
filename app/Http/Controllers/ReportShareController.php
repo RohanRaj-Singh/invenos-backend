@@ -13,6 +13,7 @@ use App\Domains\Reports\Services\InventoryReportService;
 use App\Domains\Settings\Services\CompanySettingService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 
 class ReportShareController extends Controller
 {
@@ -38,8 +39,9 @@ class ReportShareController extends Controller
         if ($format === 'share') {
             $companyId = app(CompanyScope::class)->requireId();
             $sharedName = "invenos-share-{$companyId}-" . bin2hex(random_bytes(16)) . '.pdf';
-            $tempPath = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $sharedName;
-            file_put_contents($tempPath, $pdfContent);
+            // Private storage, not the shared system temp directory: another
+            // cPanel account must not be able to read the generated report.
+            Storage::disk('local')->put("report-shares/{$companyId}/{$sharedName}", $pdfContent);
 
             return response()->json([
                 'url' => route('reports.share.download', ['path' => $sharedName]),
@@ -64,12 +66,13 @@ class ReportShareController extends Controller
             404,
         );
 
-        $file = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.$filename;
+        $disk = Storage::disk('local');
+        $relative = "report-shares/{$companyId}/{$filename}";
 
-        abort_unless(is_file($file), 404);
+        abort_unless($disk->exists($relative), 404);
 
         return response()
-            ->download($file, $filename, ['Content-Type' => 'application/pdf'])
+            ->download($disk->path($relative), $filename, ['Content-Type' => 'application/pdf'])
             ->deleteFileAfterSend(true);
     }
 

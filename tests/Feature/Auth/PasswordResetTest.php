@@ -70,4 +70,66 @@ class PasswordResetTest extends TestCase
             return true;
         });
     }
+    public function test_an_unknown_email_gets_the_same_response(): void
+    {
+        Notification::fake();
+
+        $this->post('/forgot-password', ['email' => 'nobody@example.com'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'If an account exists for that email, a reset link has been sent.');
+    }
+
+    public function test_password_reset_requests_are_throttled(): void
+    {
+        Notification::fake();
+
+        for ($i = 0; $i < 6; $i++) {
+            $this->post('/forgot-password', ['email' => "x{$i}@example.com"]);
+        }
+
+        $this->post('/forgot-password', ['email' => 'x7@example.com'])->assertStatus(429);
+    }
+
+    public function test_a_reset_token_cannot_be_used_twice(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $this->post('/forgot-password', ['email' => $user->email]);
+
+        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+            $payload = [
+                'token' => $notification->token,
+                'email' => $user->email,
+                'password' => 'new-password-123',
+                'password_confirmation' => 'new-password-123',
+            ];
+
+            $this->post('/reset-password', $payload)->assertSessionHasNoErrors();
+            $this->post('/reset-password', $payload)->assertSessionHasErrors('email');
+
+            return true;
+        });
+    }
+
+    public function test_an_expired_reset_token_is_rejected(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create();
+        $this->post('/forgot-password', ['email' => $user->email]);
+
+        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+            $this->travel(61)->minutes();
+
+            $this->post('/reset-password', [
+                'token' => $notification->token,
+                'email' => $user->email,
+                'password' => 'new-password-123',
+                'password_confirmation' => 'new-password-123',
+            ])->assertSessionHasErrors('email');
+
+            return true;
+        });
+    }
 }

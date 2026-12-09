@@ -310,8 +310,54 @@ class RestoreService
         }
 
         try {
-            if (! $zip->extractTo($dir)) {
-                throw new RuntimeException('Backup archive could not be extracted.');
+            // Manual extraction rather than extractTo(): every name is checked
+            // for traversal and every write is confined to the workspace,
+            // even if an archive bypasses the earlier verifier.
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $rawName = $zip->getNameIndex($i);
+
+                if ($rawName === false) {
+                    throw new RuntimeException('Backup archive contains an unreadable entry.');
+                }
+
+                $name = str_replace('\\', '/', $rawName);
+
+                if (str_ends_with($name, '/')) {
+                    continue;
+                }
+
+                $safe = BackupManifest::safePath($name);
+                $target = $dir.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $safe);
+                $targetDir = dirname($target);
+
+                if (! is_dir($targetDir) && ! mkdir($targetDir, 0755, true) && ! is_dir($targetDir)) {
+                    throw new RuntimeException('Unable to create a restore directory.');
+                }
+
+                // The real parent must still be inside the workspace; this
+                // rejects an entry that traversed through a pre-existing link.
+                $base = realpath($dir);
+                $parent = realpath($targetDir);
+
+                if ($base === false || $parent === false
+                    || ($parent !== $base && ! str_starts_with($parent, $base.DIRECTORY_SEPARATOR))) {
+                    throw new RuntimeException('Backup entry escapes the restore workspace.');
+                }
+
+                $input = $zip->getStream($rawName);
+                if (! $input) {
+                    throw new RuntimeException('Backup entry could not be read.');
+                }
+
+                $output = fopen($target, 'wb');
+                if (! $output) {
+                    fclose($input);
+                    throw new RuntimeException('Backup entry could not be written.');
+                }
+
+                stream_copy_to_stream($input, $output);
+                fclose($input);
+                fclose($output);
             }
         } finally {
             $zip->close();

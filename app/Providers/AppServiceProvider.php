@@ -20,6 +20,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -54,6 +55,12 @@ class AppServiceProvider extends ServiceProvider
             'purchase' => PurchaseBill::class,
             'purchase_bill' => PurchaseBill::class,
         ]);
+
+        // Length is the rule that actually resists guessing. Local/testing stays
+        // at Laravel's 8 so existing fixtures remain usable.
+        Password::defaults(fn () => app()->isProduction()
+            ? Password::min(12)
+            : Password::min(8));
 
         // Platform administration is deliberately separate from organization
         // and company authorization. The legacy user role only classifies a

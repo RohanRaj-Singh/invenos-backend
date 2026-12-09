@@ -1,1 +1,0 @@
-import{o as e}from"./index.esm-DeAvzMR0.js";import{t}from"./ProductForm-Cxz4KOAx.js";import{t as n}from"./jsx-runtime-DM7fwwJL.js";var r=n();function i(){let{props:n}=e(),i=n.categories||[],a=n.product,o=n.generated_sku;return(0,r.jsx)(t,{mode:a?`edit`:`create`,categories:i,product:a,generatedSku:o})}export{i as default};

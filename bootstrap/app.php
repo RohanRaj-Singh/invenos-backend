@@ -25,8 +25,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             ResolveOrganizationContext::class,
             ResolveCompanyContext::class,
+            // Password changes and administrative resets invalidate other
+            // browser sessions without preventing multiple devices.
+            \Illuminate\Session\Middleware\AuthenticateSession::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+            \App\Http\Middleware\SecurityHeaders::class,
         ]);
 
         $middleware->alias([

@@ -102,6 +102,58 @@ class BackupVerifier
                 throw new RuntimeException('Backup archive is missing the database dump.');
             }
 
+            // Only the manifest, the database dump and the manifest's own file
+            // entries may exist. A valid manifest must not authorize extra
+            // archive members to be extracted.
+            $allowed = [
+                BackupManifest::FILE => true,
+                BackupManifest::DATABASE_FILE => true,
+            ];
+            foreach ($manifest['files'] as $entry) {
+                $allowed['files/'.$entry['path']] = true;
+            }
+
+            $maxEntries = (int) config('backup.max_archive_entries', 100000);
+            if ($zip->numFiles > $maxEntries) {
+                throw new RuntimeException('Backup archive contains too many entries.');
+            }
+
+            $maxBytes = (int) config('backup.max_restore_bytes', 1024 * 1024 * 1024);
+            $totalBytes = 0;
+            $seen = [];
+
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $rawName = $zip->getNameIndex($i);
+                $stat = $zip->statIndex($i);
+
+                if ($rawName === false || $stat === false) {
+                    throw new RuntimeException('Backup archive contains an unreadable entry.');
+                }
+
+                $name = str_replace('\\', '/', $rawName);
+
+                if (str_ends_with($name, '/')) {
+                    BackupManifest::safePath(rtrim($name, '/'));
+                    continue;
+                }
+
+                BackupManifest::safePath($name);
+
+                if (isset($seen[$name])) {
+                    throw new RuntimeException('Backup archive contains a duplicate entry.');
+                }
+                $seen[$name] = true;
+
+                if (! isset($allowed[$name])) {
+                    throw new RuntimeException('Backup archive contains an unexpected entry.');
+                }
+
+                $totalBytes += (int) ($stat['size'] ?? 0);
+                if ($totalBytes > $maxBytes) {
+                    throw new RuntimeException('Backup archive expands beyond the restore size limit.');
+                }
+            }
+
             foreach ($manifest['files'] as $entry) {
                 $name = 'files/'.$entry['path'];
                 $stream = $zip->getStream($name);

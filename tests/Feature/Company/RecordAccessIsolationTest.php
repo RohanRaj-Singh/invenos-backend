@@ -13,6 +13,7 @@ use App\Models\ReturnModel;
 use App\Models\Sale;
 use App\Models\SaleItem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 class RecordAccessIsolationTest extends CompanyTestCase
@@ -136,10 +137,9 @@ class RecordAccessIsolationTest extends CompanyTestCase
 
         $fileA = 'invenos-share-' . $companyA->id . '-test-a.pdf';
         $fileB = 'invenos-share-' . $companyB->id . '-test-b.pdf';
-        $pathA = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $fileA;
-        $pathB = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $fileB;
-        file_put_contents($pathA, 'pdf');
-        file_put_contents($pathB, 'pdf');
+        $disk = Storage::disk('local');
+        $disk->put("report-shares/{$companyA->id}/{$fileA}", 'pdf');
+        $disk->put("report-shares/{$companyB->id}/{$fileB}", 'pdf');
 
         try {
             $this->actingInCompany($user, $companyA)
@@ -150,8 +150,10 @@ class RecordAccessIsolationTest extends CompanyTestCase
                 ->get("/reports/share/download/{$fileA}")
                 ->assertOk();
         } finally {
-            @unlink($pathA);
-            @unlink($pathB);
+            $disk->delete([
+                "report-shares/{$companyA->id}/{$fileA}",
+                "report-shares/{$companyB->id}/{$fileB}",
+            ]);
         }
     }
 

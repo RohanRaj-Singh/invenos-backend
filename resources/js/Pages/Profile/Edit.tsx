@@ -7,7 +7,7 @@ export default function ProfileEditPage() {
   const { props } = usePage<any>()
   const user = props.auth?.user
 
-  const profileForm = useForm({ name: user?.name ?? '', email: user?.email ?? '' })
+  const profileForm = useForm({ name: user?.name ?? '', email: user?.email ?? '', current_password: '' })
   const passwordForm = useForm({ current_password: '', password: '', password_confirmation: '' })
   const deleteForm = useForm({ password: '' })
 
@@ -29,7 +29,7 @@ export default function ProfileEditPage() {
           <CardContent className="space-y-3 p-4">
             <h2 className="text-sm font-semibold">Account information</h2>
             <form
-              onSubmit={(e) => { e.preventDefault(); profileForm.patch('/profile', { preserveScroll: true }) }}
+              onSubmit={(e) => { e.preventDefault(); profileForm.patch('/profile', { preserveScroll: true, onSuccess: () => profileForm.reset('current_password') }) }}
               className="space-y-3"
             >
               <div>
@@ -41,6 +41,12 @@ export default function ProfileEditPage() {
                 <label className="mb-1 block text-xs font-medium">Email</label>
                 <input type="email" value={profileForm.data.email} onChange={(e) => profileForm.setData('email', e.target.value)} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
                 {profileForm.errors.email && <p className="mt-1 text-xs text-red-500">{profileForm.errors.email}</p>}
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium">Current password</label>
+                <input type="password" autoComplete="current-password" value={profileForm.data.current_password} onChange={(e) => profileForm.setData('current_password', e.target.value)} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+                <p className="mt-1 text-[11px] text-muted-foreground">Required only when changing your email.</p>
+                {profileForm.errors.current_password && <p className="mt-1 text-xs text-red-500">{profileForm.errors.current_password}</p>}
               </div>
               <div>
                 <span className="text-xs text-muted-foreground">Role: {user?.role}</span>

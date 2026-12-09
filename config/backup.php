@@ -21,6 +21,9 @@ return [
 
     'max_restore_bytes' => (int) env('BACKUP_MAX_RESTORE_BYTES', 1024 * 1024 * 1024),
 
+    // Zip entry cap: a small archive can otherwise expand into a huge file set.
+    'max_archive_entries' => (int) env('BACKUP_MAX_ARCHIVE_ENTRIES', 100000),
+
     'exclude_tables' => [
         'cache',
         'cache_locks',

@@ -57,7 +57,7 @@ use Inertia\Inertia;
 
 // First-run setup is public but only works while the installation has no users.
 Route::get('/setup', [SetupController::class, 'show'])->name('setup');
-Route::post('/setup', [SetupController::class, 'store']);
+Route::post('/setup', [SetupController::class, 'store'])->middleware('throttle:10,1');
 
 Route::middleware('auth')->group(function () {
     Route::get('/workspace', [WorkspaceController::class, 'index'])->name('workspace.index');
@@ -284,7 +284,9 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/', [SaleController::class, 'index'])->name('sales.index');
         Route::post('/', [SaleController::class, 'store'])->middleware('company.permission:sales,create')->name('sales.store');
         Route::get('/pos', [SaleController::class, 'create'])->middleware('company.permission:sales,create')->name('sales.pos');
-        Route::get('/pos/products', [SaleController::class, 'posProducts'])->middleware('company.permission:sales,create')->name('sales.pos.products');
+        Route::get('/pos/products', [SaleController::class, 'posProducts'])
+            ->middleware(['company.permission:sales,create', 'throttle:300,1'])
+            ->name('sales.pos.products');
         Route::get('/returns', [SaleReturnController::class, 'index'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('sales.returns.index');
         Route::get('/returns/{id}', [SaleReturnController::class, 'show'])->middleware(['company.capability:returns.core', 'company.permission:returns,view'])->name('sales.returns.show');
         // A return rendered as its own document, shaped by its type's profile.
