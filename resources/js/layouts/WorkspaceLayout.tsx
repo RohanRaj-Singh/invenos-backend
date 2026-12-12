@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Link, usePage } from '@inertiajs/react'
 import { Activity, Building2, Home, LayoutGrid, Package, Settings2, ShieldCheck, Users } from 'lucide-react'
 import UserMenu from '@/features/navigation/UserMenu'
+import { useFlashToasts } from '@/features/shared/use-flash-toasts'
 import { cn } from '@/lib/utils'
 import type { PageProps } from '@/types'
 
@@ -9,6 +10,11 @@ export default function WorkspaceLayout({ children }: { children: ReactNode }) {
     const { url, props } = usePage()
     const page = props as unknown as PageProps
     const organization = page.organization
+
+    // The workspace shell owns utilities and administration pages, which flash
+    // their real outcome (e.g. a refused permanent delete) instead of toasting
+    // optimistically on the client.
+    useFlashToasts()
 
     const isActive = (href: string, exact = false) =>
         exact ? url === href : url === href || url.startsWith(`${href}/`)

@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 
 interface RecycleItem {
@@ -61,20 +60,18 @@ export default function RecycleBinPage() {
   }
 
   const restoreItem = (item: RecycleItem) => {
-    router.post(`/utilities/recycle-bin/${item.type}/${item.id}/restore`, {}, {
-      onSuccess: () => toast.success(`${item.name} restored`),
-      onError: (err) => toast.error(Object.values(err).join(', ')),
-    })
+    // The server's flash message reports the real outcome: Inertia fires
+    // onSuccess for refusals too, so a local toast would lie.
+    router.post(`/utilities/recycle-bin/${item.type}/${item.id}/restore`, {}, { preserveScroll: true })
   }
 
   const permanentDelete = (item: RecycleItem) => {
     router.delete(`/utilities/recycle-bin/${item.type}/${item.id}`, {
-      onSuccess: () => {
-        toast.success(`${item.name} permanently deleted`)
+      preserveScroll: true,
+      onFinish: () => {
         setConfirmPermanent(false)
         setConfirmDelete(null)
       },
-      onError: (err) => toast.error(Object.values(err).join(', ')),
     })
   }
 

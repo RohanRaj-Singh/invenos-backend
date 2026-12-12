@@ -4,13 +4,14 @@ namespace App\Policies\Lifecycle;
 
 use App\Contracts\Lifecycle\Deletable;
 use App\Contracts\Lifecycle\PermanentDeletable;
+use App\Contracts\Lifecycle\PreparesPermanentDelete;
 use App\Contracts\Lifecycle\Restorable;
 use App\Domains\Inventory\Services\InventoryService;
 use App\Models\FinancialTransaction;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
 
-class SalePolicy implements Deletable, Restorable, PermanentDeletable
+class SalePolicy implements Deletable, PermanentDeletable, PreparesPermanentDelete, Restorable
 {
     public function __construct(
         private readonly InventoryService $inventoryService,
@@ -157,13 +158,19 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
             \App\Models\CommissionEntry::where('sale_id', $record->id)->exists(),
             'Cannot permanently delete: commission history references this sale.',
         );
+    }
 
-        // The cash ledger keeps this sale's reference (the database refuses the
-        // delete otherwise), and ledger history is never destroyed. A sale that
-        // moved money stays in the recycle bin instead.
-        throw_if(
-            FinancialTransaction::where('linked_sale_id', $record->id)->exists(),
-            'Cannot permanently delete: this invoice has financial history (payments or reversals). Keep it deleted instead.',
-        );
+    /**
+     * Detach the cash ledger from a sale that is about to disappear.
+     *
+     * The ledger rows are history and are never deleted or edited in their
+     * amounts; only the foreign-key reference is cleared (source_type and
+     * source_id still record where the money came from). Without this the
+     * NO ACTION foreign key refuses the delete.
+     */
+    public function preparePermanentDelete(Model $record, User $user): void
+    {
+        FinancialTransaction::where('linked_sale_id', $record->id)
+            ->update(['linked_sale_id' => null]);
     }
 }

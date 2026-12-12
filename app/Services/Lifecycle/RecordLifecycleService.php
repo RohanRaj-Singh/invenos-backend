@@ -127,8 +127,16 @@ class RecordLifecycleService
         $policy = $this->resolve($record, PermanentDeletable::class);
         $policy->canPermanentDelete($record);
 
-        $this->audit->log($user, class_basename($record) . '.permanently_deleted', $record);
-        $record->forceDelete();
+        DB::transaction(function () use ($record, $user, $policy) {
+            // A policy may detach references first; if the delete then fails,
+            // the detach rolls back with it.
+            if ($policy instanceof \App\Contracts\Lifecycle\PreparesPermanentDelete) {
+                $policy->preparePermanentDelete($record, $user);
+            }
+
+            $this->audit->log($user, class_basename($record) . '.permanently_deleted', $record);
+            $record->forceDelete();
+        });
     }
 
     // ─── Internal ──────────────────────────────────────────────
