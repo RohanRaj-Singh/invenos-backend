@@ -1,0 +1,1 @@
+import{t as e}from"./index.esm-DeAvzMR0.js";import{t}from"./OrderForm-B8GVCgMc.js";import{t as n}from"./jsx-runtime-DM7fwwJL.js";var r=n();function i({order:n,...i}){return(0,r.jsxs)(r.Fragment,{children:[(0,r.jsx)(e,{title:`Edit ${n.order_number}`}),(0,r.jsx)(t,{mode:`edit`,initial:n,...i})]})}export{i as default};

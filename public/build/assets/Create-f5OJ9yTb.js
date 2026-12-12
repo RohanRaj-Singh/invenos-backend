@@ -1,0 +1,1 @@
+import{t as e}from"./index.esm-DeAvzMR0.js";import{t}from"./OrderForm-B8GVCgMc.js";import{t as n}from"./jsx-runtime-DM7fwwJL.js";var r=n();function i(n){return(0,r.jsxs)(r.Fragment,{children:[(0,r.jsx)(e,{title:`New Stitching Order`}),(0,r.jsx)(t,{mode:`create`,...n})]})}export{i as default};
