@@ -157,5 +157,13 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
             \App\Models\CommissionEntry::where('sale_id', $record->id)->exists(),
             'Cannot permanently delete: commission history references this sale.',
         );
+
+        // The cash ledger keeps this sale's reference (the database refuses the
+        // delete otherwise), and ledger history is never destroyed. A sale that
+        // moved money stays in the recycle bin instead.
+        throw_if(
+            FinancialTransaction::where('linked_sale_id', $record->id)->exists(),
+            'Cannot permanently delete: this invoice has financial history (payments or reversals). Keep it deleted instead.',
+        );
     }
 }

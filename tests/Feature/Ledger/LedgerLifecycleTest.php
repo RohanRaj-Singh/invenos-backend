@@ -8,6 +8,8 @@ use App\Domains\Reports\Services\DashboardReportService;
 use App\Models\Contact;
 use App\Models\FinancialTransaction;
 use App\Models\Sale;
+use App\Models\User;
+use App\Services\Lifecycle\RecordLifecycleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -156,6 +158,25 @@ class LedgerLifecycleTest extends TestCase
         $this->assertSame([], $both);
     }
 
+    public function test_soft_deleting_a_sale_removes_it_from_the_collection_mix(): void
+    {
+        $user = $this->adminUser();
+        $this->seedCollection($this->contact);
+
+        $mix = fn (): array => collect($this->report()->paymentMix(now()->toDateString(), now()->toDateString()))
+            ->pluck('value', 'label')->all();
+
+        $this->assertEqualsWithDelta(['Cash' => 200.0], $mix(), 0.001);
+
+        app(RecordLifecycleService::class)->delete($this->sale, 'no longer needed', $user);
+
+        $this->assertSame([], $mix(), 'a soft-deleted sale must not count as collected');
+
+        app(RecordLifecycleService::class)->restore(Sale::withTrashed()->findOrFail($this->sale->id), $user);
+
+        $this->assertEqualsWithDelta(['Cash' => 200.0], $mix(), 0.001);
+    }
+
     public function test_the_audit_reports_duplicated_restorations_without_changing_them(): void
     {
         $original = $this->seedCollection($this->contact);
@@ -183,6 +204,18 @@ class LedgerLifecycleTest extends TestCase
     private function ledger(): CashLedgerService
     {
         return app(CashLedgerService::class);
+    }
+
+    private function adminUser(): User
+    {
+        return User::create([
+            'name' => 'Admin',
+            'username' => 'admin-'.uniqid(),
+            'email' => uniqid().'@example.test',
+            'password' => 'password',
+            'role' => 'salesman',
+            'active' => true,
+        ]);
     }
 
     private function report(): DashboardReportService
