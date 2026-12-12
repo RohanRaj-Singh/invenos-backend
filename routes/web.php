@@ -44,6 +44,13 @@ use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SetupController;
+use App\Http\Controllers\Stitching\DashboardController as StitchingDashboardController;
+use App\Http\Controllers\Stitching\GarmentTypeController as StitchingGarmentTypeController;
+use App\Http\Controllers\Stitching\MeasurementProfileController as StitchingMeasurementProfileController;
+use App\Http\Controllers\Stitching\OrderController as StitchingOrderController;
+use App\Http\Controllers\Stitching\StitchingPrintController;
+use App\Http\Controllers\Stitching\StitchingReportController;
+use App\Http\Controllers\Stitching\StitchingSettingsController;
 use App\Http\Controllers\SystemHealthController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\NotificationController;
@@ -337,8 +344,119 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::delete('/{id}', [ContactController::class, 'destroy'])->middleware('company.permission:contacts,delete')->name('contacts.destroy');
     });
 
-    Route::prefix('payments')->middleware(['company.capability:payments.core', 'company.permission:payments,view'])->group(function () {
-        Route::get('/', [PaymentController::class, 'index'])->name('payments.index');
+    // Stitching & tailoring. The module owns its own routes and tables;
+    // capability decides availability, permissions decide access.
+    Route::prefix('stitching')
+        ->name('stitching.')
+        ->middleware(['company.capability:stitching.core'])
+        ->group(function () {
+            Route::get('/', [StitchingDashboardController::class, 'index'])
+                ->middleware('company.permission:stitching,view')
+                ->name('dashboard');
+
+            Route::get('/customers/lookup', [StitchingOrderController::class, 'customerLookup'])
+                ->name('customers.lookup');
+
+            Route::get('/settings', [StitchingSettingsController::class, 'edit'])
+                ->middleware('company.permission:stitching,manageSettings')
+                ->name('settings.edit');
+            Route::put('/settings', [StitchingSettingsController::class, 'update'])
+                ->middleware('company.permission:stitching,manageSettings')
+                ->name('settings.update');
+
+            Route::get('/reports', [StitchingReportController::class, 'index'])
+                ->middleware('company.permission:stitching,viewReports')
+                ->name('reports.index');
+            Route::get('/reports/export', [StitchingReportController::class, 'export'])
+                ->middleware('company.permission:stitching,viewReports')
+                ->name('reports.export');
+
+            Route::prefix('orders')->name('orders.')->group(function () {
+                Route::get('/', [StitchingOrderController::class, 'index'])
+                    ->middleware('company.permission:stitching,view')
+                    ->name('index');
+                Route::get('/create', [StitchingOrderController::class, 'create'])
+                    ->middleware('company.permission:stitching,create')
+                    ->name('create');
+                Route::post('/', [StitchingOrderController::class, 'store'])
+                    ->middleware('company.permission:stitching,create')
+                    ->name('store');
+                // Keep create above {order}: "create" is not an id.
+                Route::get('/{order}', [StitchingOrderController::class, 'show'])
+                    ->middleware('company.permission:stitching,view')
+                    ->name('show');
+                Route::get('/{order}/edit', [StitchingOrderController::class, 'edit'])
+                    ->middleware('company.permission:stitching,edit')
+                    ->name('edit');
+                Route::put('/{order}', [StitchingOrderController::class, 'update'])
+                    ->middleware('company.permission:stitching,edit')
+                    ->name('update');
+
+                // Receipts on the shared printing pipeline: profile resolution,
+                // paper and layout come from the Printing domain.
+                Route::get('/{order}/print', [StitchingPrintController::class, 'print'])
+                    ->middleware('company.permission:stitching,print')
+                    ->name('print');
+                Route::get('/{order}/pdf', [StitchingPrintController::class, 'pdf'])
+                    ->middleware('company.permission:stitching,print')
+                    ->name('pdf');
+
+                // Production workflow. A normal transition needs update_status;
+                // an override additionally needs override_status (checked in
+                // the controller because it depends on the requested flag).
+                Route::post('/{order}/status', [StitchingOrderController::class, 'updateStatus'])
+                    ->middleware('company.permission:stitching,updateStatus')
+                    ->name('status');
+                Route::post('/{order}/tailor', [StitchingOrderController::class, 'assignTailor'])
+                    ->middleware('company.permission:stitching,assignTailor')
+                    ->name('tailor');
+                Route::post('/{order}/delivery-date', [StitchingOrderController::class, 'changeDeliveryDate'])
+                    ->middleware('company.permission:stitching,overrideDelivery')
+                    ->name('delivery-date');
+                Route::post('/{order}/cancel', [StitchingOrderController::class, 'cancel'])
+                    ->middleware('company.permission:stitching,cancel')
+                    ->name('cancel');
+                Route::post('/{order}/payments', [StitchingOrderController::class, 'recordPayment'])
+                    ->middleware('company.permission:stitching,recordPayment')
+                    ->name('payments.store');
+                Route::post('/{order}/payments/{transaction}/reverse', [StitchingOrderController::class, 'reversePayment'])
+                    ->middleware('company.permission:stitching,reversePayment')
+                    ->name('payments.reverse');
+            });
+
+            Route::prefix('measurement-profiles')->name('measurement-profiles.')->group(function () {
+                Route::get('/lookup', [StitchingMeasurementProfileController::class, 'lookup'])
+                    ->name('lookup');
+                Route::get('/', [StitchingMeasurementProfileController::class, 'index'])
+                    ->middleware('company.permission:stitching,manageMeasurements')
+                    ->name('index');
+                Route::post('/', [StitchingMeasurementProfileController::class, 'store'])
+                    ->middleware('company.permission:stitching,manageMeasurements')
+                    ->name('store');
+                Route::put('/{profile}', [StitchingMeasurementProfileController::class, 'update'])
+                    ->middleware('company.permission:stitching,manageMeasurements')
+                    ->name('update');
+                Route::delete('/{profile}', [StitchingMeasurementProfileController::class, 'destroy'])
+                    ->middleware('company.permission:stitching,manageMeasurements')
+                    ->name('destroy');
+            });
+
+            Route::prefix('garment-types')
+                ->name('garment-types.')
+                ->middleware('company.permission:stitching,manageGarmentTypes')
+                ->group(function () {
+                    Route::get('/', [StitchingGarmentTypeController::class, 'index'])->name('index');
+                    Route::post('/', [StitchingGarmentTypeController::class, 'store'])->name('store');
+                    // Starter catalog: copy-once installation, fully editable afterwards.
+                    Route::post('/catalog', [StitchingGarmentTypeController::class, 'installCatalog'])->name('catalog.install-all');
+                    Route::post('/catalog/{template}', [StitchingGarmentTypeController::class, 'installCatalogTemplate'])->name('catalog.install');
+                    Route::put('/{garmentType}', [StitchingGarmentTypeController::class, 'update'])->name('update');
+                    Route::post('/{garmentType}/fields', [StitchingGarmentTypeController::class, 'storeField'])->name('fields.store');
+                    Route::put('/{garmentType}/fields/{field}', [StitchingGarmentTypeController::class, 'updateField'])->name('fields.update');
+                });
+        });
+
+    Route::prefix('payments')->middleware(['company.capability:payments.core', 'company.permission:payments,view'])->group(function () {        Route::get('/', [PaymentController::class, 'index'])->name('payments.index');
         Route::post('/', [PaymentController::class, 'store'])->middleware('company.permission:payments,create')->name('payments.store');
         Route::post('/customer', [PaymentController::class, 'storeCustomerPayment'])->middleware('company.permission:payments,create')->name('payments.customer.store');
         Route::post('/supplier', [PaymentController::class, 'storeSupplierPayment'])->middleware('company.permission:payments,create')->name('payments.supplier.store');

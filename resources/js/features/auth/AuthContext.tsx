@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react'
 import type { ReactNode } from 'react'
 import type { PageProps, PermissionMap, User } from '@/types'
+import { grantsAction } from './permission-match'
 
 interface AuthContextType {
     user: User | null
@@ -32,7 +33,7 @@ export function useAuth(): AuthContextType {
     const can = (module: string, action: string): boolean => {
         if (!user) return false
 
-        return permissions?.[module]?.[action] === true
+        return grantsAction(permissions?.[module], action)
     }
 
     const canModule = (module: string): boolean => {

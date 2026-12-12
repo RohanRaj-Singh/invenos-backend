@@ -164,6 +164,7 @@
 
 .print-paper {
   color: var(--doc-ink);
+  color-scheme: light;
   border-top: 4px solid var(--doc-brand);
 }
 

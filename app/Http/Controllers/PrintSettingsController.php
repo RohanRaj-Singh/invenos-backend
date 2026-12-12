@@ -195,6 +195,9 @@ class PrintSettingsController extends Controller
                 ->where('type', 'PURCHASE')->with('items.product', 'contact')->latest('id')->first(),
             'payment-receipt' => \App\Models\FinancialTransaction::forCompany($company->id)
                 ->with('contact', 'collectedBy')->latest('id')->first(),
+            // A stitching receipt previews the company's latest real order.
+            'stitching-receipt' => \App\Models\StitchingOrder::forCompany($company->id)
+                ->with('items', 'contact')->latest('id')->first(),
             default => null,
         };
 
@@ -206,9 +209,11 @@ class PrintSettingsController extends Controller
         // toArray() already carries them, so a real preview is honest data.
         return [
             'data' => $record->toArray(),
-            'label' => $documentType === 'sale-invoice'
-                ? ($record->invoice_number ?? '')
-                : ($record->return_number ?? $record->invoice_ref ?? $record->reference ?? ''),
+            'label' => match ($documentType) {
+                'sale-invoice' => $record->invoice_number,
+                'stitching-receipt' => $record->order_number,
+                default => $record->return_number ?? $record->invoice_ref ?? $record->reference ?? '',
+            },
         ];
     }
 
@@ -259,6 +264,59 @@ class PrintSettingsController extends Controller
      */
     private function sampleTransaction(string $documentType): array
     {
+        if ($documentType === 'stitching-receipt') {
+            return [
+                'id' => 0,
+                'order_number' => 'SAMPLE-ST-0001',
+                'order_date' => now()->toDateString(),
+                'created_at' => now()->toISOString(),
+                'customer_name' => 'Sample Customer',
+                'customer_phone' => '0300 0000000',
+                'contact' => ['name' => 'Sample Customer', 'phone' => '0300 0000000', 'address' => '1 Preview Road'],
+                'expected_delivery_date' => now()->addDays(5)->toDateString(),
+                'priority' => 'standard',
+                'production_status' => 'received',
+                'payment_status' => 'partial',
+                'stitching_charges' => 2200,
+                'additional_charges' => 100,
+                'discount' => 50,
+                'total_amount' => 2250,
+                'paid_amount' => 1000,
+                'outstanding_balance' => 1250,
+                'customer_instructions' => 'Keep the collar slightly loose.',
+                'terms_snapshot' => 'Sample terms for preview only.',
+                'items' => [
+                    [
+                        'garment_name' => 'Shalwar Kameez',
+                        'quantity' => 1,
+                        'unit_price' => 1500,
+                        'line_total' => 1500,
+                        'measurements' => [
+                            ['field_id' => 1, 'code' => 'chest', 'label' => 'Chest', 'unit' => 'in', 'value' => '40'],
+                            ['field_id' => 2, 'code' => 'waist', 'label' => 'Waist', 'unit' => 'in', 'value' => '34'],
+                            ['field_id' => 3, 'code' => 'length', 'label' => 'Shirt Length', 'unit' => 'in', 'value' => '30'],
+                        ],
+                        'fabric_description' => 'Cotton',
+                        'design_notes' => 'Ban collar',
+                        'item_notes' => null,
+                    ],
+                    [
+                        'garment_name' => 'Waistcoat',
+                        'quantity' => 1,
+                        'unit_price' => 700,
+                        'line_total' => 700,
+                        'measurements' => [
+                            ['field_id' => 4, 'code' => 'chest', 'label' => 'Chest', 'unit' => 'in', 'value' => '38'],
+                            ['field_id' => 5, 'code' => 'length', 'label' => 'Length', 'unit' => 'in', 'value' => '24'],
+                        ],
+                        'fabric_description' => null,
+                        'design_notes' => 'Three buttons',
+                        'item_notes' => null,
+                    ],
+                ],
+            ];
+        }
+
         $supplier = $documentType === 'purchase-bill' || $documentType === 'purchase-return';
         $return = $documentType === 'sale-return' || $documentType === 'purchase-return';
         $party = $supplier

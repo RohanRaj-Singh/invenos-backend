@@ -160,6 +160,13 @@ class PaymentController extends Controller
         DB::transaction(function () use ($id) {
             $transaction = FinancialTransaction::with('contact')->lockForUpdate()->findOrFail($id);
 
+            // A stitching payment owns an order balance cache. Reversing it
+            // here would move cash and the contact balance without the order
+            // ever knowing, so it must go through the stitching order.
+            if ($transaction->source_type === \App\Domains\Stitching\Services\StitchingPaymentService::SOURCE_TYPE) {
+                abort(422, 'Stitching payments must be reversed from the stitching order.');
+            }
+
             abort_unless(
                 app(\App\Domains\Ledger\CashLedgerService::class)->isCashType($transaction->type),
                 422,

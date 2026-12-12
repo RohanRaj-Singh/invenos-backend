@@ -78,6 +78,19 @@ final class DocumentTypes
                 'formats' => ['a4', 'thermal-80', 'thermal-58'],
                 'defaultFormat' => 'a4',
             ],
+            'stitching-receipt' => [
+                'id' => 'stitching-receipt',
+                'label' => 'Stitching Order Receipt',
+                'category' => 'Stitching',
+                'description' => 'Customer copy of a stitching order: garments, measurements, balance and terms.',
+                // A sheet receipt for the customer file and a thermal slip for
+                // the counter. The thermal layout is a separate document, not
+                // the A4 page shrunk.
+                'layouts' => ['classic', 'compact', 'thermal'],
+                'defaultLayout' => 'classic',
+                'formats' => ['a4', 'a5', 'letter', 'thermal-80', 'thermal-58'],
+                'defaultFormat' => 'a4',
+            ],
         ];
     }
 

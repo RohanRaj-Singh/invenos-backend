@@ -8,7 +8,12 @@
   .theme {
     --font-heading: var(--font-sans);
     --font-sans: 'Geist Variable', sans-serif}
-  :root {
+  /* `.print-paper` is a light document surface, not app chrome. Re-declaring
+     the light palette on it keeps printed documents readable when the app runs
+     in dark mode: Tailwind utilities inside the paper (text-foreground,
+     text-muted-foreground, border-border, bg-muted…) resolve to their light
+     values instead of inheriting the dark theme's near-white text. */
+  :root, .print-paper {
     --background: oklch(1 0 0);
     --foreground: oklch(0.145 0 0);
     --card: oklch(1 0 0);

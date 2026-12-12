@@ -31,6 +31,12 @@ final class CompanyRolePermissionMap
             'transfers.receive', 'transfers.cancel', 'transfers.reverse',
             'reports.view',
         ],
+        'stitching' => [
+            'view', 'create', 'edit', 'cancel', 'print',
+            'assignTailor', 'updateStatus', 'overrideStatus', 'overrideDelivery',
+            'recordPayment', 'reversePayment',
+            'manageMeasurements', 'manageGarmentTypes', 'viewReports', 'manageSettings',
+        ],
         'lifecycle' => ['viewRecycleBin', 'restore', 'permanentDelete'],
     ];
 

@@ -62,6 +62,11 @@ export default function AddContactPage() {
       if (companyName.trim()) payload.name = companyName.trim()
     }
 
+    // A caller (e.g. Stitching) can ask to return to the page that sent the
+    // user here after the contact is created.
+    const redirectUrl = new URLSearchParams(window.location.search).get('_redirect_url')
+    if (redirectUrl && redirectUrl.startsWith('/')) payload._redirect_url = redirectUrl
+
     router.post('/contacts', payload, {
       onSuccess: () => {
         toast.success(`Contact created!`)

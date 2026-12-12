@@ -89,4 +89,30 @@ class CompanyInertiaPropsTest extends CompanyTestCase
                 ->where('company', null)
                 ->where('companies', []));
     }
+
+    public function test_company_role_comes_from_membership_not_the_legacy_user_flag(): void
+    {
+        // First-run setup creates the owner with users.role = 'salesman' even
+        // though they own the organization and administer the company.
+        $owner = $this->user('salesman');
+        $company = $this->company($this->organization('ORG-A'), 'LHR');
+        $this->member($owner, $company, CompanyRole::Admin);
+
+        $this->actingInCompany($owner, $company)
+            ->get('/')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('auth.user.role', 'salesman')
+                ->where('companyRole', 'Admin'));
+
+        $cashier = $this->user('admin');
+        $this->member($cashier, $company, CompanyRole::Cashier);
+
+        $this->actingInCompany($cashier, $company)
+            ->get('/')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('auth.user.role', 'admin')
+                ->where('companyRole', 'Salesman'));
+    }
 }

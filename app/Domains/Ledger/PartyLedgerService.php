@@ -7,6 +7,7 @@ use App\Models\FinancialTransaction;
 use App\Models\PurchaseBill;
 use App\Models\ReturnModel;
 use App\Models\Sale;
+use App\Models\StitchingOrder;
 
 /**
  * Single derivation of a party's ledger.
@@ -142,6 +143,24 @@ class PartyLedgerService
                         'credit' => (float) $return->grand_total,
                     ];
                 });
+
+            // Stitching orders are receivables like sales. A cancelled order's
+            // receivable is reversed (see the stitching cancel action), so it
+            // is excluded here; its payments still appear as cash rows below.
+            StitchingOrder::where('contact_id', $party->id)
+                ->where('production_status', '!=', 'cancelled')
+                ->whereBetween('order_date', [$from, $to])
+                ->get()
+                ->each(function (StitchingOrder $order) use (&$rows) {
+                    $rows[] = [
+                        'date' => $order->order_date->format('Y-m-d'),
+                        'type' => 'Stitching',
+                        'ref' => $order->order_number,
+                        'description' => 'Stitching order — ' . $order->order_number,
+                        'debit' => (float) $order->total_amount,
+                        'credit' => 0.0,
+                    ];
+                });
         } else {
             PurchaseBill::where('supplier_id', $party->id)
                 ->whereNull('deleted_at')
@@ -203,15 +222,20 @@ class PartyLedgerService
             ->get()
             ->each(function (FinancialTransaction $transaction) use (&$rows) {
                 $isRefund = $transaction->type === 'refund';
+                // A compensating row carries the original type but the
+                // opposite direction, so it must offset the original instead
+                // of being displayed as a second payment.
+                $isReversal = $transaction->reversal_of_id !== null;
+                $isDebit = $isReversal ? ! $isRefund : $isRefund;
                 $amount = (float) $transaction->amount;
 
                 $rows[] = [
                     'date' => $transaction->date->format('Y-m-d'),
-                    'type' => $isRefund ? 'Refund' : 'Payment',
+                    'type' => $isReversal ? 'Reversal' : ($isRefund ? 'Refund' : 'Payment'),
                     'ref' => $transaction->reference ?: '—',
                     'description' => $transaction->description ?: ucfirst($transaction->type),
-                    'debit' => $isRefund ? $amount : 0.0,
-                    'credit' => $isRefund ? 0.0 : $amount,
+                    'debit' => $isDebit ? $amount : 0.0,
+                    'credit' => $isDebit ? 0.0 : $amount,
                 ];
             });
 

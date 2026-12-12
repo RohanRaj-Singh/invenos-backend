@@ -109,6 +109,17 @@ class SettingService
                 'enabled' => true,
                 'approval_required' => true,
             ],
+            'stitching' => [
+                'order_prefix' => 'ST',
+                'standard_working_days' => 5,
+                'urgent_working_days' => 2,
+                // ISO weekdays: 1 = Monday … 7 = Sunday.
+                'working_days' => [1, 2, 3, 4, 5, 6],
+                'holidays' => [],
+                'default_terms' => '',
+                'default_unit' => 'in',
+                'default_stitching_charge' => 0,
+            ],
             'backup' => [
                 'enabled' => false,
                 'frequency' => 'daily',

@@ -22,6 +22,7 @@ const PRINT_PAGES = new Set([
     'returns/SaleReturnPrint',
     'returns/PurchaseReturnPrint',
     'expenses/ExpensePrint',
+    'stitching/Print/OrderReceipt',
 ]);
 
 createInertiaApp({

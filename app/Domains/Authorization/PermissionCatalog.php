@@ -76,6 +76,11 @@ final class PermissionCatalog
             'warehouse.transfers.view', 'warehouse.transfers.create', 'warehouse.transfers.dispatch',
             'warehouse.transfers.receive', 'warehouse.transfers.cancel', 'warehouse.transfers.reverse',
             'warehouse.reports.view',
+            'stitching.view', 'stitching.create', 'stitching.edit', 'stitching.cancel', 'stitching.print',
+            'stitching.assign_tailor', 'stitching.update_status', 'stitching.override_status',
+            'stitching.override_delivery', 'stitching.record_payment', 'stitching.reverse_payment',
+            'stitching.manage_measurements', 'stitching.manage_garment_types', 'stitching.view_reports',
+            'stitching.manage_settings',
         ];
     }
 

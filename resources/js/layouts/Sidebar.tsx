@@ -149,7 +149,7 @@ export default function Sidebar({ mobile, onClose }: SidebarProps) {
           </div>
           <div className="flex flex-col min-w-0">
             <span className="text-sm font-medium truncate">{user?.name || 'Not logged in'}</span>
-            <span className="text-xs text-muted-foreground capitalize">{user?.role || ''}</span>
+            <span className="text-xs text-muted-foreground">{(pageProps as any).companyRole || ''}</span>
           </div>
         </div>
       </div>

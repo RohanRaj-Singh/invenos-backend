@@ -35,6 +35,7 @@ return [
             'commission.core',
             'reports.core',
             'warehouse.transfers.receive',
+            'stitching.core',
         ],
         'warehouse' => [
             'contacts.core',
@@ -73,6 +74,10 @@ return [
         'returns.core' => ['label' => 'Returns', 'depends' => ['sales.core', 'purchasing.core']],
         'commission.core' => ['label' => 'Commission', 'depends' => ['sales.core']],
         'reports.core' => ['label' => 'Reports', 'depends' => []],
+
+        // Stitching & tailoring: a vertical module that reuses contacts,
+        // payments, printing and settings rather than duplicating them.
+        'stitching.core' => ['label' => 'Stitching & Tailoring', 'depends' => ['contacts.core']],
 
         // Warehouse extension capabilities. They enable extension workflows,
         // never permissions; the permission catalog remains authoritative.

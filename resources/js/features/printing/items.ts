@@ -13,6 +13,8 @@ type Row = Record<string, any>
  */
 export function printItemsFor(documentType: string, items: Row[]): PrintItem[] {
   if (documentType === 'payment-receipt') return []
+  // A stitching receipt renders its own garment blocks with measurements.
+  if (documentType === 'stitching-receipt') return []
 
   const isPurchaseBill = documentType === 'purchase-bill'
   const isReturn = documentType === 'sale-return' || documentType === 'purchase-return'

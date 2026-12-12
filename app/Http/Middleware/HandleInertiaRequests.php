@@ -81,6 +81,9 @@ class HandleInertiaRequests extends Middleware
                 : [],
             'organizationAdmin' => $organizationContext->isAdmin(),
             'organizationRole' => $organizationContext->role()?->value,
+            // The active company membership role. `auth.user.role` is the legacy
+            // platform flag and says nothing about a user's role in a company.
+            'companyRole' => $companyContext->role()?->label(),
             'organizationPermissions' => $organizationContext->permissions(),
             'companies' => $companyContext->accessibleCompanies()
                 ->map(fn (Company $accessible) => $this->companyPayload($accessible))

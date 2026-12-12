@@ -6,17 +6,21 @@ import InvoiceFooter from './InvoiceFooter'
 import ReceiptBody from './ReceiptBody'
 import PaymentBody from './PaymentBody'
 import ReturnBody from './ReturnBody'
+import StitchingBody from './StitchingBody'
 import { type DocumentContext } from '@/domain/printing/context'
 
-export type DocumentVariant = 'sale' | 'purchase' | 'return' | 'payment' | 'receipt'
+export type DocumentVariant = 'sale' | 'purchase' | 'return' | 'payment' | 'receipt' | 'stitching'
 
 /**
  * The body shape for a resolved document.
  *
  * A sale on a thermal roll is a receipt even though its document type is still
- * Sales Invoice; the paper, not a separate POS Receipt entity, decides.
+ * Sales Invoice; the paper, not a separate POS Receipt entity, decides. A
+ * stitching receipt keeps its own variant on every paper size because its
+ * sheet and roll layouts are both stitching-specific.
  */
 export function variantForDocument(ctx: DocumentContext): DocumentVariant {
+  if (ctx.document_type === 'stitching-receipt') return 'stitching'
   if (ctx.document_type === 'payment-receipt') return 'payment'
   if (ctx.document_type === 'purchase-bill') return 'purchase'
   if (ctx.document_type === 'sale-return' || ctx.document_type === 'purchase-return') return 'return'
@@ -43,6 +47,10 @@ interface DocumentBodyProps {
  * the document type.
  */
 export default function DocumentBody({ document: ctx, transaction: tx, items, variant, compact = false }: DocumentBodyProps) {
+  if (variant === 'stitching') {
+    return <StitchingBody ctx={ctx} transaction={tx} />
+  }
+
   if (variant === 'receipt') {
     return <ReceiptBody ctx={ctx} transaction={tx} items={items} />
   }

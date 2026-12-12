@@ -57,6 +57,7 @@ export type PageProps<
     organizations: OrganizationMembershipSummary[];
     organizationAdmin: boolean;
     organizationRole?: string | null;
+    companyRole?: string | null;
     organizationPermissions: string[];
     companies: CompanySummary[];
     permissions: PermissionMap;
