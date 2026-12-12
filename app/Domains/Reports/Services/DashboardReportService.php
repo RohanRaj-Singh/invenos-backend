@@ -2,15 +2,17 @@
 
 namespace App\Domains\Reports\Services;
 
+use App\Domains\Ledger\CashLedgerService;
 use App\Models\CompanyProductStock;
 use App\Models\Expense;
+use App\Models\InventoryTransaction;
 use App\Models\PurchaseBill;
 use App\Models\ReturnModel;
 use App\Models\Sale;
+use Illuminate\Support\Carbon;
 
 class DashboardReportService
 {
-
     /**
      * Today's summary metrics.
      *
@@ -89,8 +91,8 @@ class DashboardReportService
             : collect();
 
         $rows = [];
-        $cursor = \Illuminate\Support\Carbon::parse($from);
-        $end = \Illuminate\Support\Carbon::parse($to);
+        $cursor = Carbon::parse($from);
+        $end = Carbon::parse($to);
 
         while ($cursor->lte($end)) {
             $day = $cursor->format('Y-m-d');
@@ -106,7 +108,13 @@ class DashboardReportService
     }
 
     /**
-     * Cash collected per payment method over a period.
+     * Net cash movement per payment method over a period.
+     *
+     * Ledger convention: `amount` is always positive and `direction` carries
+     * the sign, so a reversal (direction out) subtracts. This reports money
+     * moved in the period; "currently collected" is the same net without a
+     * start date (from the first row through today), and must not be mixed
+     * with a period figure.
      *
      * Built on the cash ledger rather than `sales`, because a sale can be split
      * across methods and only the ledger records what actually moved.
@@ -115,11 +123,10 @@ class DashboardReportService
      */
     public function paymentMix(string $from, string $to): array
     {
-        $rows = app(\App\Domains\Ledger\CashLedgerService::class)
+        $rows = app(CashLedgerService::class)
             ->cashQuery()
-            ->where('direction', 'in')
             ->whereBetween('date', [$from, $to])
-            ->selectRaw('method, SUM(amount) as total')
+            ->selectRaw("method, SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) as total")
             ->groupBy('method')
             ->pluck('total', 'method');
 
@@ -136,7 +143,7 @@ class DashboardReportService
                 'label' => $labels[$method] ?? ucfirst((string) $method),
                 'value' => round((float) $total, 2),
             ])
-            ->filter(fn (array $row) => $row['value'] > 0)
+            ->filter(fn (array $row) => abs($row['value']) > 0.00001)
             ->sortByDesc('value')
             ->values()
             ->all();
@@ -156,7 +163,7 @@ class DashboardReportService
         $inTypes = ['purchase', 'sale-return', 'production', 'transfer-in'];
         $outTypes = ['sale', 'purchase-return', 'damage', 'consumption', 'transfer-out'];
 
-        $rows = \App\Models\InventoryTransaction::query()
+        $rows = InventoryTransaction::query()
             ->whereBetween('date', [$from, $to])
             ->selectRaw('DATE(date) as day, type, SUM(quantity) as total')
             ->groupByRaw('DATE(date), type')
@@ -180,8 +187,8 @@ class DashboardReportService
         }
 
         $series = [];
-        $cursor = \Illuminate\Support\Carbon::parse($from);
-        $end = \Illuminate\Support\Carbon::parse($to);
+        $cursor = Carbon::parse($from);
+        $end = Carbon::parse($to);
 
         while ($cursor->lte($end)) {
             $day = $cursor->format('Y-m-d');

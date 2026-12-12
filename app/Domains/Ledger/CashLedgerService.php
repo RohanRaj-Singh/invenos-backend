@@ -3,6 +3,7 @@
 namespace App\Domains\Ledger;
 
 use App\Domains\Contracts\LedgerOperations;
+use App\Models\Contact;
 use App\Models\FinancialTransaction;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -74,7 +75,7 @@ class CashLedgerService implements LedgerOperations
             return $transaction;
         }
 
-        $reversalKey = 'reversal:' . ($transaction->event_key ?: $transaction->id);
+        $reversalKey = 'reversal:'.($transaction->event_key ?: $transaction->id);
 
         $existing = FinancialTransaction::where('event_key', $reversalKey)->first();
         if ($existing) {
@@ -88,8 +89,8 @@ class CashLedgerService implements LedgerOperations
             'date' => now()->toDateString(),
             'amount' => $transaction->amount,
             'method' => $transaction->method,
-            'reference' => 'REV-' . $transaction->reference,
-            'description' => 'Reversal: ' . $reason,
+            'reference' => 'REV-'.$transaction->reference,
+            'description' => 'Reversal: '.$reason,
             'linked_sale_id' => $transaction->linked_sale_id,
             'linked_purchase_id' => $transaction->linked_purchase_id,
             'linked_return_id' => $transaction->linked_return_id,
@@ -105,12 +106,29 @@ class CashLedgerService implements LedgerOperations
         return $reversal;
     }
 
-    /** Reverse every active cash row attached to a document. */
-    public function reverseForDocument(string $column, int $id, ?\App\Models\Contact $contact, string $reason, ?string $user = null): int
+    /**
+     * Reverse every active cash row attached to a document.
+     *
+     * Only the tip of each chain is active: an earlier row already has a
+     * successor (its reversal, or that reversal's restoration), so reversing
+     * it again would undo history that is no longer current.
+     */
+    public function reverseForDocument(string $column, int $id, ?Contact $contact, string $reason, ?string $user = null): int
     {
-        $rows = FinancialTransaction::where($column, $id)
+        $rows = FinancialTransaction::query()
+            ->where($column, $id)
             ->whereIn('type', self::CASH_TYPES)
             ->whereNull('reversed_at')
+            ->whereNotExists(function ($query) {
+                $query->selectRaw('1')
+                    ->from('financial_transactions as successors')
+                    ->where(function ($chain) {
+                        $chain->whereColumn('successors.reversal_of_id', 'financial_transactions.id')
+                            ->orWhereColumn('successors.restoration_of_id', 'financial_transactions.id');
+                    });
+            })
+            ->orderBy('id')
+            ->lockForUpdate()
             ->get();
 
         foreach ($rows as $row) {
@@ -121,37 +139,66 @@ class CashLedgerService implements LedgerOperations
         return $rows->count();
     }
 
-    /** Re-post cash rows that a document deletion reversed. */
-    public function repostForDocument(string $column, int $id, ?\App\Models\Contact $contact, ?string $user = null): int
+    /**
+     * Re-post a document's cash rows after a restore.
+     *
+     * Only the newest reversal of each cash chain is restored, once. A
+     * restoration points at the reversal it undoes (`restoration_of_id`), so
+     * later delete/restore cycles operate on the currently active row instead
+     * of re-posting every row that was ever reversed. History is preserved:
+     * nothing is deleted or edited.
+     */
+    public function repostForDocument(string $column, int $id, ?Contact $contact, ?string $user = null): int
     {
-        $rows = FinancialTransaction::where($column, $id)
+        $reversals = FinancialTransaction::query()
+            ->where($column, $id)
             ->whereIn('type', self::CASH_TYPES)
-            ->whereNotNull('reversed_at')
+            ->whereNotNull('reversal_of_id')
+            ->whereDoesntHave('restoration')
+            // shortcut: restorations written before restoration_of_id existed
+            // are identified by their 'restore:{reversed row id}:' event key.
+            // They count as restored so a legacy duplicate is never extended.
+            ->whereNotExists(function ($query) {
+                $query->selectRaw('1')
+                    ->from('financial_transactions as legacy_restorations')
+                    ->whereColumn('legacy_restorations.company_id', 'financial_transactions.company_id')
+                    ->whereRaw(
+                        "legacy_restorations.event_key LIKE CONCAT('restore:', financial_transactions.reversal_of_id, ':%')",
+                    );
+            })
+            ->orderBy('id')
+            ->lockForUpdate()
             ->get();
 
-        foreach ($rows as $row) {
-            $this->record([
-                'contact_id' => $row->contact_id,
-                'direction' => $row->direction,
-                'type' => $row->type,
+        foreach ($reversals as $reversal) {
+            $original = $reversal->reversalOf;
+
+            $result = $this->record([
+                'contact_id' => $reversal->contact_id,
+                'direction' => $reversal->direction === 'in' ? 'out' : 'in',
+                'type' => $reversal->type,
                 'date' => now()->toDateString(),
-                'amount' => $row->amount,
-                'method' => $row->method,
-                'reference' => 'RESTORE-' . $row->reference,
-                'description' => 'Restored: ' . ($row->description ?: $row->reference),
-                'linked_sale_id' => $row->linked_sale_id,
-                'linked_purchase_id' => $row->linked_purchase_id,
-                'linked_return_id' => $row->linked_return_id,
-                'source_type' => $row->source_type,
-                'source_id' => $row->source_id,
-                'event_key' => 'restore:' . $row->id . ':' . now()->format('YmdHis'),
+                'amount' => $reversal->amount,
+                'method' => $reversal->method,
+                'reference' => 'RESTORE-'.($original->reference ?? $reversal->reference),
+                'description' => 'Restored: '.(($original->description ?? null) ?: ($original->reference ?? $reversal->reference)),
+                'linked_sale_id' => $reversal->linked_sale_id,
+                'linked_purchase_id' => $reversal->linked_purchase_id,
+                'linked_return_id' => $reversal->linked_return_id,
+                'source_type' => $reversal->source_type,
+                'source_id' => $reversal->source_id,
+                'restoration_of_id' => $reversal->id,
+                // Deterministic: one restoration per reversal, even on a retry.
+                'event_key' => 'restoration:'.$reversal->id,
                 'created_by' => $user ?? 'System',
             ]);
 
-            PartyBalance::applyCash($contact, $row->type, (float) $row->amount);
+            if ($result['created']) {
+                PartyBalance::applyCash($contact, $reversal->type, (float) $reversal->amount);
+            }
         }
 
-        return $rows->count();
+        return $reversals->count();
     }
 
     /** Cash on hand before a date, from the ledger only. */
