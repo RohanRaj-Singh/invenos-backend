@@ -5,9 +5,9 @@ interface MobileStickyActionsProps {
   children: React.ReactNode
   className?: string
   /**
-   * Set on pages that hide BottomNav (e.g. POS). When BottomNav is visible its
-   * own spacer already reserves room, so adding safe-area padding here again
-   * would double-count.
+   * Set on pages that hide BottomNav (e.g. POS): the bar then sits on the
+   * viewport edge and pays the home-indicator inset itself. When BottomNav is
+   * visible the bar stacks on top of it instead, and the nav owns the inset.
    */
   standalone?: boolean
   /**
@@ -63,7 +63,13 @@ export function MobileStickyActions({ children, className, standalone = false, h
         className={cn(
           // sm:hidden is load-bearing: this is a fixed overlay, and both callers
           // render a desktop action bar at the same breakpoint.
-          'fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur sm:hidden',
+          'fixed inset-x-0 z-30 border-t border-border bg-background/95 backdrop-blur sm:hidden',
+          // With BottomNav visible the bar stacks directly on top of it. The
+          // max() lets --kb-inset (added as margin below) slide the bar down
+          // onto the keyboard instead of leaving the nav's height as a gap.
+          standalone
+            ? 'bottom-0'
+            : 'bottom-[max(0px,calc(4rem_+_var(--safe-bottom)_-_var(--kb-inset)))]',
           'px-4 pt-3',
           hidden && 'hidden',
           className

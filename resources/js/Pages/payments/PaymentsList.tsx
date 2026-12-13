@@ -352,7 +352,7 @@ export default function PaymentsListPage() {
 
       {/* ── Mobile FAB ── */}
       <button onClick={() => setShowRecordPayment(true)}
-        className="fixed bottom-6 right-4 sm:hidden flex items-center justify-center size-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 active:scale-95 transition-all z-20">
+        className="fixed bottom-[calc(4rem_+_var(--safe-bottom)_+_1rem)] right-4 sm:hidden flex items-center justify-center size-14 rounded-full bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 active:scale-95 transition-all z-20">
         <Plus className="size-6" />
       </button>
 

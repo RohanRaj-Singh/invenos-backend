@@ -1,8 +1,8 @@
 import { useState, useEffect, type ReactNode } from 'react'
-import { Head } from '@inertiajs/react'
+import { Head, usePage } from '@inertiajs/react'
 import Sidebar from './Sidebar'
 import Header from './Header'
-import BottomNav from './BottomNav'
+import BottomNav, { hidesBottomNav } from './BottomNav'
 import { cn } from '@/lib/utils'
 import { useFlashToasts } from '@/features/shared/use-flash-toasts'
 import { RouteProgress } from '@/components/RouteProgress'
@@ -12,6 +12,7 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ children, title }: AppLayoutProps) {
+  const { url } = usePage()
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [dark, setDark] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -101,8 +102,13 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
           <Sidebar />
         </div>
 
-        {/* Main area */}
-        <div className="flex flex-col flex-1 min-w-0">
+        {/* Main area. On mobile the BottomNav is a fixed overlay, so the
+            scroll area itself is shortened by the nav's height (plus the home
+            indicator inset) instead of leaving page content underneath it. */}
+        <div className={cn(
+          'flex flex-col flex-1 min-w-0',
+          !hidesBottomNav(url) && 'pb-nav-safe md:pb-0 print:pb-0'
+        )}>
           <Header
             onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
             dark={dark}

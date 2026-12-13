@@ -1,1 +1,0 @@
-import e from"./CreateProduct-C2nJp36U.js";var t=e;export{t as default};

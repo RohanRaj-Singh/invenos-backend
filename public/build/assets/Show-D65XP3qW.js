@@ -1,0 +1,1 @@
+import e from"./ProductDetails-DIFJYyTp.js";export{e as default};

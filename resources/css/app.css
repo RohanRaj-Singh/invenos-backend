@@ -176,15 +176,8 @@
   }
 
   /* Bottom padding that accounts for both the fixed nav and the safe area, for
-     scrolling page content that must not end underneath the nav. */
+     the mobile scroll area that must not end underneath the nav. */
   .pb-nav-safe {
     padding-bottom: calc(4rem + var(--safe-bottom));
-  }
-
-  /* Height of the nav plus the home-indicator inset. Used by the spacer that
-     reserves room for the fixed bottom navigation: a plain h-16 would not grow
-     with the inset because border-box counts padding inside the height. */
-  .h-nav-safe {
-    height: calc(4rem + var(--safe-bottom));
   }
 }
