@@ -1,0 +1,1 @@
+import e from"./CreateProduct-TXmtfWxC.js";export{e as default};
