@@ -5,9 +5,9 @@ interface MobileStickyActionsProps {
   children: React.ReactNode
   className?: string
   /**
-   * Set on pages that hide BottomNav (e.g. POS). When BottomNav is visible its
-   * own spacer already reserves room, so adding safe-area padding here again
-   * would double-count.
+   * Set on pages that hide BottomNav (e.g. POS). When BottomNav is visible it
+   * owns the safe-area inset and the bar stacks above it, so adding safe-area
+   * padding here again would double-count.
    */
   standalone?: boolean
   /**
@@ -24,9 +24,10 @@ interface MobileStickyActionsProps {
  * Sits above the on-screen keyboard using the --kb-inset variable published by
  * AppLayout (M1), and above the home indicator using --safe-bottom.
  *
- * The bar itself is sm:hidden. It is a `fixed inset-x-0 bottom-0` surface, so
- * without the breakpoint it rendered on desktop too and covered the real
- * payment panel underneath it — the two layouts appeared together.
+ * The bar itself is sm:hidden. It is a `fixed inset-x-0` surface anchored to
+ * the bottom (or above BottomNav), so without the breakpoint it rendered on
+ * desktop too and covered the real payment panel underneath it — the two
+ * layouts appeared together.
  */
 export function MobileStickyActions({ children, className, standalone = false, hidden = false }: MobileStickyActionsProps) {
   // One expression for both the bar's padding and the reserved flow height, so
@@ -63,7 +64,10 @@ export function MobileStickyActions({ children, className, standalone = false, h
         className={cn(
           // sm:hidden is load-bearing: this is a fixed overlay, and both callers
           // render a desktop action bar at the same breakpoint.
-          'fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 backdrop-blur sm:hidden',
+          'fixed inset-x-0 z-30 border-t border-border bg-background/95 backdrop-blur sm:hidden',
+          standalone
+            ? 'bottom-0'
+            : 'bottom-[max(0px,calc(4rem_+_var(--safe-bottom)_-_var(--kb-inset)))]',
           'px-4 pt-3',
           hidden && 'hidden',
           className

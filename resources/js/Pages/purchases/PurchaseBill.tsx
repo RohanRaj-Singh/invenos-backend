@@ -958,7 +958,7 @@ export default function PurchaseBillPage() {
       {/* Checkout bar: shares MobileStickyActions with POS so it lifts above the
           keyboard and reserves its own height instead of a calc() guess. */}
       {cart.length > 0 && (
-        <MobileStickyActions standalone hidden={showMobilePayment}>
+        <MobileStickyActions hidden={showMobilePayment}>
           <MobileCartActions
             discount={discount}
             onDiscount={() => setDiscountSummaryOpen(true)}

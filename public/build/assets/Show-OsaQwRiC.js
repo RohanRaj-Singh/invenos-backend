@@ -1,0 +1,1 @@
+import e from"./ProductDetails-CU7ryYmB.js";export{e as default};
