@@ -444,12 +444,8 @@ export default function ProductForm({ mode, categories = [], product = null, gen
             </div>
           </div>
 
-          {/* Unit + Category (Unit always visible, Category is full-width in quick entry) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-foreground">Unit</label>
-              <UnitSelect value={baseUnitId} onChange={setBaseUnitId} />
-            </div>
+          {/* Category */}
+          <div className="grid grid-cols-1 gap-4">
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-foreground">Category</label>
               <CategorySelector
@@ -602,50 +598,6 @@ export default function ProductForm({ mode, categories = [], product = null, gen
 }
 
 // ── Sub-components ──
-
-function UnitSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
-  const panelRef = useRef<HTMLDivElement>(null)
-  const allOptions = getBaseUnitOptions().flatMap((g: any) => g.options.map((o: any) => ({ id: o.value, label: o.label })))
-  const filtered = useMemo(() => {
-    if (!search) return allOptions.filter(o => o.id !== value)
-    return allOptions.filter(o => o.label.toLowerCase().includes(search.toLowerCase()) && o.id !== value)
-  }, [search, allOptions, value])
-
-  useEffect(() => {
-    function handleClick(e: MouseEvent) {
-      if (panelRef.current && !panelRef.current.contains(e.target as Node) && inputRef.current && !inputRef.current.contains(e.target as Node)) {
-        setOpen(false); setSearch('')
-      }
-    }
-    document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
-  }, [])
-
-  return (
-    <div className="relative">
-      <input ref={inputRef} type="text" value={open ? search : (allOptions.find(o => o.id === value)?.label || value)}
-        placeholder="Unit" onChange={e => { setSearch(e.target.value); if (!open) setOpen(true) }}
-        onFocus={() => { setOpen(true); setSearch('') }}
-        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" />
-      {open && (
-        <div ref={panelRef} className="absolute z-50 mt-1 w-full bg-popover border border-border rounded-lg shadow-lg max-h-40 overflow-y-auto">
-          {filtered.map((o) => (
-            <button key={o.id} type="button" onClick={() => { onChange(o.id); setOpen(false); setSearch('') }}
-              className={cn('w-full px-3 py-2 text-sm text-left hover:bg-muted transition-colors', o.id === value && 'bg-primary/5 text-primary font-medium')}>
-              {o.label}
-            </button>
-          ))}
-          {!search && filtered.length === 0 && (
-            <div className="px-3 py-2 text-xs text-muted-foreground">No units</div>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
 
 function CategorySelector({ categories, value, onChange, onCreate }: { categories: any[]; value: string; onChange: (v: string) => void; onCreate?: (name: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false)

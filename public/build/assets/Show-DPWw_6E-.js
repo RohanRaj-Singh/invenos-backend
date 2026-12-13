@@ -1,0 +1,1 @@
+import e from"./ProductDetails-7w9tC-dw.js";export{e as default};
