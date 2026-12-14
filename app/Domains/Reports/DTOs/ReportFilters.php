@@ -29,11 +29,24 @@ class ReportFilters
 
     public static function fromRequest(Request $request): self
     {
+        $string = static function (Request $request, string $key): ?string {
+            $value = $request->get($key);
+            return is_string($value) && $value !== '' ? $value : null;
+        };
+
         $range = DateRangeResolver::resolve(
-            $request->get('preset'),
-            $request->get('date_from') ?: $request->get('from'),
-            $request->get('date_to') ?: $request->get('to'),
+            $string($request, 'preset'),
+            $string($request, 'date_from') ?: $string($request, 'from'),
+            $string($request, 'date_to') ?: $string($request, 'to'),
         );
+
+        // Sort input reaches raw orderBy() calls. Keep it to a safe identifier
+        // and a known direction so a crafted query cannot throw (or inject).
+        $sortBy = $string($request, 'sort_by') ?? 'date';
+        if (! preg_match('/^[a-z_]+$/', $sortBy)) {
+            $sortBy = 'date';
+        }
+        $sortDir = strtolower($string($request, 'sort_dir') ?? 'desc') === 'asc' ? 'asc' : 'desc';
 
         return new self(
             dateFrom: $range['from'],
@@ -42,13 +55,13 @@ class ReportFilters
             contactId: $request->integer('contact_id', 0) ?: ($request->integer('customer_id', 0) ?: ($request->integer('supplier_id', 0) ?: null)),
             productId: $request->integer('product_id', 0) ?: null,
             categoryId: $request->integer('category_id', 0) ?: null,
-            type: $request->get('type'),
-            status: $request->get('status'),
-            search: $request->get('search'),
+            type: $string($request, 'type'),
+            status: $string($request, 'status'),
+            search: $string($request, 'search'),
             perPage: $request->has('per_page') ? max(0, $request->integer('per_page')) : 0,
             page: $request->integer('page', 0) ?: null,
-            sortBy: $request->get('sort_by', 'date'),
-            sortDir: $request->get('sort_dir', 'desc'),
+            sortBy: $sortBy,
+            sortDir: $sortDir,
             salesmanId: $request->integer('salesman_id', 0) ?: null,
             cashierId: $request->integer('cashier_id', 0) ?: null,
             createdBy: $request->filled('created_by') ? (string) $request->get('created_by') : null,

@@ -8,6 +8,7 @@ import {
     Package,
     Pencil,
     Plus,
+    Search,
     Settings2,
     ShieldCheck,
     UserCog,
@@ -108,6 +109,14 @@ export default function WorkspaceHubPage() {
 
     const companies = page.managedCompanies ?? []
     const currentCompany = companies.find((company) => company.id === page.currentCompanyId) ?? null
+    const [companySearch, setCompanySearch] = useState('')
+    const filteredCompanies = useMemo(() => {
+        const query = companySearch.trim().toLowerCase()
+        if (!query) return companies
+        return companies.filter((company) =>
+            `${company.name} ${company.code} ${company.legal_name ?? ''}`.toLowerCase().includes(query),
+        )
+    }, [companies, companySearch])
 
     const selectedRoles = useMemo(
         () => new Map(memberForm.data.members.map((member) => [member.user_id, member.role])),
@@ -223,7 +232,7 @@ export default function WorkspaceHubPage() {
         <>
             <Head title="Workspace" />
             <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                     <div className="flex items-start gap-3">
                         <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10">
                             <Building2 className="size-5 text-primary" />
@@ -244,7 +253,7 @@ export default function WorkspaceHubPage() {
                     </div>
 
                     {page.canCreateCompany && (
-                        <Button className="gap-2" onClick={startCreate}>
+                        <Button className="w-full gap-2 sm:w-auto" onClick={startCreate}>
                             <Plus className="size-4" />
                             New company
                         </Button>
@@ -325,8 +334,32 @@ export default function WorkspaceHubPage() {
                         </CardContent>
                     </Card>
                 ) : (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        {companies.map((company) => (
+                    <div className="space-y-3">
+                        {companies.length > 4 && (
+                            <div className="relative">
+                                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                                <input
+                                    value={companySearch}
+                                    onChange={(event) => setCompanySearch(event.target.value)}
+                                    placeholder="Search companies by name or code..."
+                                    aria-label="Search companies"
+                                    className="h-11 w-full rounded-lg border border-input bg-background pl-9 pr-9 text-sm outline-none transition-colors focus:border-ring focus:ring-1 focus:ring-ring/30"
+                                />
+                                {companySearch && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setCompanySearch('')}
+                                        aria-label="Clear company search"
+                                        className="absolute right-0 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        <X className="size-4" />
+                                    </button>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {filteredCompanies.map((company) => (
                             <Card key={company.id} size="sm">
                                 <CardContent className="flex h-full flex-col gap-4 p-4">
                                     <div className="min-w-0">
@@ -342,7 +375,7 @@ export default function WorkspaceHubPage() {
                                                     Inactive
                                                 </Badge>
                                             )}
-                                            <Badge variant="secondary" className="text-[10px]">
+                                            <Badge variant="secondary" className="hidden text-[10px] sm:inline-flex">
                                                 {company.business_type_label}
                                             </Badge>
                                             {company.my_role && (
@@ -353,7 +386,9 @@ export default function WorkspaceHubPage() {
                                         </div>
                                         <p className="mt-0.5 truncate text-xs text-muted-foreground">
                                             {company.code}
-                                            {company.legal_name ? ` · ${company.legal_name}` : ''}
+                                            {company.legal_name && (
+                                                <span className="hidden sm:inline"> · {company.legal_name}</span>
+                                            )}
                                         </p>
                                         <p className="mt-1 text-xs text-muted-foreground">
                                             {company.members.length}{' '}
@@ -364,7 +399,7 @@ export default function WorkspaceHubPage() {
                                     <div className="mt-auto flex flex-wrap items-center gap-2">
                                         <Button
                                             size="sm"
-                                            className="gap-1.5"
+                                            className="w-full gap-1.5 sm:w-auto"
                                             onClick={() => openCompany(company.id)}
                                             disabled={!company.is_member}
                                         >
@@ -377,7 +412,7 @@ export default function WorkspaceHubPage() {
                                                 type="button"
                                                 variant="outline"
                                                 size="sm"
-                                                className="gap-1.5"
+                                                className="flex-1 gap-1.5 sm:flex-none"
                                                 onClick={() => openAccess(company)}
                                             >
                                                 <UserCog className="size-3.5" />
@@ -390,7 +425,7 @@ export default function WorkspaceHubPage() {
                                                 type="button"
                                                 variant="ghost"
                                                 size="sm"
-                                                className="gap-1.5"
+                                                className="flex-1 gap-1.5 sm:flex-none"
                                                 onClick={() => startEdit(company)}
                                             >
                                                 <Pencil className="size-3.5" />
@@ -400,7 +435,7 @@ export default function WorkspaceHubPage() {
                                     </div>
 
                                     {company.members.length > 0 && (
-                                        <div className="flex flex-wrap gap-1">
+                                        <div className="hidden flex-wrap gap-1 sm:flex">
                                             {company.members.slice(0, 4).map((member) => (
                                                 <Badge key={member.id} variant="secondary" className="text-[10px]">
                                                     {member.name}
@@ -416,6 +451,13 @@ export default function WorkspaceHubPage() {
                                 </CardContent>
                             </Card>
                         ))}
+                        </div>
+
+                        {filteredCompanies.length === 0 && (
+                            <p className="py-8 text-center text-sm text-muted-foreground">
+                                No companies match "{companySearch.trim()}".
+                            </p>
+                        )}
                     </div>
                 )}
 

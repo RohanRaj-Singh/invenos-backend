@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Calendar } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { toLocalDateString } from '@/lib/format'
 
 export interface DateFilterValue {
   dateFrom: string
@@ -28,7 +29,7 @@ function getDateRange(key: string): { dateFrom: string; dateTo: string } {
   const y = now.getFullYear()
   const m = now.getMonth()
   const d = now.getDate()
-  const fmt = (dt: Date) => dt.toISOString().split('T')[0]
+  const fmt = (dt: Date) => toLocalDateString(dt)
 
   switch (key) {
     case 'today':

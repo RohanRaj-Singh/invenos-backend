@@ -63,7 +63,10 @@ export function ReportTable<T>({
   }, [filtered, sortKey, sortDir, columns])
 
   const pages = Math.max(1, Math.ceil(sorted.length / pageSize))
-  const paged = sorted.slice(page * pageSize, (page + 1) * pageSize)
+  // Clamp for display/slicing: shrinking the data set must not strand the
+  // table on "Page 3 of 1" with no rows.
+  const currentPage = Math.min(page, pages - 1)
+  const paged = sorted.slice(currentPage * pageSize, (currentPage + 1) * pageSize)
   const rows = printing ? sorted : paged
 
   const toggleSort = (key: string) => {
@@ -141,15 +144,15 @@ export function ReportTable<T>({
         <span>{sorted.length} record{sorted.length !== 1 ? 's' : ''}</span>
         <div className="flex items-center gap-2">
           <button
-            disabled={page === 0}
-            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            disabled={currentPage === 0}
+            onClick={() => setPage(Math.max(0, currentPage - 1))}
             className="flex items-center justify-center size-7 rounded-md border border-border disabled:opacity-30 hover:bg-muted transition-colors"
           >
             <ChevronLeft className="size-3.5" />
           </button>
-          <span className="tabular-nums">Page {page + 1} of {pages}</span>
+          <span className="tabular-nums">Page {currentPage + 1} of {pages}</span>
           <button
-            disabled={page >= pages - 1}
+            disabled={currentPage >= pages - 1}
             onClick={() => setPage((p) => Math.min(pages - 1, p + 1))}
             className="flex items-center justify-center size-7 rounded-md border border-border disabled:opacity-30 hover:bg-muted transition-colors"
           >

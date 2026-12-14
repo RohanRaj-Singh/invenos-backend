@@ -58,9 +58,9 @@ export function ReportToolbar({
 
     // Check Web Share API support
     if (!navigator.share || !navigator.canShare) {
-      // Fallback: download PDF
+      // Fallback: open the PDF; the browser owns the download/save decision.
       window.open(buildShareUrl('pdf'), '_blank')
-      toast.success('PDF downloaded')
+      toast.info('Opened the PDF in a new tab')
       return
     }
 
@@ -68,12 +68,15 @@ export function ReportToolbar({
     try {
       // Fetch the PDF
       const response = await fetch(buildShareUrl('share'))
+      if (!response.ok) throw new Error(`Share request failed (${response.status})`)
       const data = await response.json()
+      if (!data.url) throw new Error('Share response had no file URL')
 
       // Fetch the file content
       const pdfResponse = await fetch(data.url)
+      if (!pdfResponse.ok) throw new Error(`PDF download failed (${pdfResponse.status})`)
       const blob = await pdfResponse.blob()
-      const file = new File([blob], data.filename, { type: 'application/pdf' })
+      const file = new File([blob], data.filename || 'report.pdf', { type: 'application/pdf' })
 
       // Try native share
       if (navigator.canShare({ files: [file] })) {
@@ -92,10 +95,10 @@ export function ReportToolbar({
       }
     } catch (err: any) {
       if (err.name !== 'AbortError') {
-        // User cancelled — not an error
         toast.error('Share failed. Try downloading instead.')
         window.open(buildShareUrl('pdf'), '_blank')
       }
+      // AbortError means the user cancelled the native share sheet.
     } finally {
       setSharing(false)
       setShareOpen(false)
@@ -117,8 +120,8 @@ export function ReportToolbar({
         </button>
       )}
 
-      {/* Export dropdown */}
-      {canExport && (
+      {/* Export dropdown, only when this report actually offers an export */}
+      {canExport && (csvExportUrl || excelExportUrl || pdfExportUrl) && (
       <div className="relative" ref={exportRef}>
         <button onClick={() => setExportOpen(!exportOpen)}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors cursor-pointer">
@@ -157,8 +160,8 @@ export function ReportToolbar({
       </div>
       )}
 
-      {/* Share dropdown */}
-      {canExport && (
+      {/* Share dropdown, only when this report has a share endpoint */}
+      {canExport && shareUrl && (
       <div className="relative" ref={shareRef}>
         <button onClick={() => setShareOpen(!shareOpen)} disabled={sharing}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border text-xs font-medium hover:bg-muted transition-colors cursor-pointer disabled:opacity-50">
@@ -179,13 +182,6 @@ export function ReportToolbar({
               <Download className="size-3.5" />
               Download PDF
             </a>
-            {shareUrl && (
-              <a href={buildShareUrl('pdf')} target="_blank" rel="noopener"
-                className="flex items-center gap-2 px-3 py-2 text-xs text-foreground hover:bg-muted transition-colors">
-                <Printer className="size-3.5" />
-                Print PDF
-              </a>
-            )}
           </div>
         )}
       </div>

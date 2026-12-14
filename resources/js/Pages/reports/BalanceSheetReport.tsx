@@ -19,7 +19,9 @@ export default function BalanceSheetReport() {
   const liabilities = report.liabilities || {}
   const equity = report.equity || {}
   const totals = report.totals || {}
-  const balanced = totals.balanced !== false
+  const hasTotals = Object.keys(totals).length > 0
+  // null = no data: do not claim the sheet is balanced (or unbalanced).
+  const balanced = hasTotals ? totals.balanced !== false : null
 
   return (
     <ReportLayout
@@ -44,7 +46,7 @@ export default function BalanceSheetReport() {
         { label: 'Total Assets', value: formatCurrency(assets.total_assets ?? 0), positive: true },
         { label: 'Total Liabilities', value: formatCurrency(liabilities.total_liabilities ?? 0), negative: (liabilities.total_liabilities ?? 0) > 0 },
         { label: 'Total Equity', value: formatCurrency(equity.total_equity ?? 0) },
-        { label: 'Difference', value: formatCurrency(Math.abs(totals.difference ?? 0)), negative: !balanced },
+        { label: 'Difference', value: formatCurrency(Math.abs(totals.difference ?? 0)), negative: balanced === false },
       ]} />
 
       <div className="grid md:grid-cols-2 gap-4">
@@ -74,16 +76,18 @@ export default function BalanceSheetReport() {
         </Card>
       </div>
 
-      <div className={cn(
-        'rounded-lg border p-3 text-xs leading-relaxed',
-        balanced
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300'
-          : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300',
-      )}>
-        {balanced
-          ? 'Assets equal liabilities plus equity.'
-          : `Unreconciled difference: ${formatCurrency(Math.abs(totals.difference ?? 0))}. This is a management view — capital contributions, drawings and loans are not recorded.`}
-      </div>
+      {balanced !== null && (
+        <div className={cn(
+          'rounded-lg border p-3 text-xs leading-relaxed',
+          balanced
+            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300'
+            : 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300',
+        )}>
+          {balanced
+            ? 'Assets equal liabilities plus equity.'
+            : `Unreconciled difference: ${formatCurrency(Math.abs(totals.difference ?? 0))}. This is a management view - capital contributions, drawings and loans are not recorded.`}
+        </div>
+      )}
     </ReportLayout>
   )
 }

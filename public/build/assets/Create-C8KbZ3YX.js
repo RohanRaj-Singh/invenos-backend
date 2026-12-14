@@ -1,0 +1,1 @@
+import e from"./CreateProduct-D0mEB5xR.js";export{e as default};

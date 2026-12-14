@@ -26,6 +26,10 @@ class CompanySwitchController extends Controller
 
         $request->session()->put('active_company_id', $company->id);
         $request->session()->put('active_organization_id', $company->organization_id);
+
+        // The newest choice becomes the default for the next login.
+        $request->user()->forceFill(['last_company_id' => $company->id])->save();
+
         $request->session()->regenerate();
 
         return redirect()->route('dashboard')

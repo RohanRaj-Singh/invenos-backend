@@ -46,18 +46,17 @@ export default function Header({ dark, onToggleDark, onToggleNavigation }: Heade
           <Menu className="size-5" />
         </Button>
         <div className="flex items-center gap-2 md:hidden">
-          <div className="flex items-center justify-center size-7 rounded-md bg-primary text-primary-foreground">
+          <div className="flex items-center justify-center size-7 shrink-0 rounded-md bg-primary text-primary-foreground">
             <span className="text-xs font-bold">I</span>
           </div>
-          <span className="text-sm font-semibold">Invenos</span>
-          <CompanySwitcher compact />
+          <CompanySwitcher compact variant="title" />
         </div>
       </div>
 
       {/* Right */}
       <div className="flex items-center gap-1">
         <div className="hidden md:block mr-2">
-          <CompanySwitcher />
+          <CompanySwitcher variant="title" />
         </div>
 
         {/* Desktop quick actions */}

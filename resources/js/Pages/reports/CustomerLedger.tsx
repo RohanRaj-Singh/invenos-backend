@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { usePage } from '@inertiajs/react'
+import { router, usePage } from '@inertiajs/react'
 import { Users } from 'lucide-react'
+import { ReportEntityPicker } from '@/features/reporting/components/ReportEntityPicker'
 import { ReportLayout } from './components/ReportLayout'
 import { ReportToolbar } from './components/ReportToolbar'
 import { ReportTable, type ColumnDef } from './components/ReportTable'
@@ -20,8 +21,28 @@ interface LedgerRow {
 export default function CustomerLedgerPage() {
   const { props } = usePage()
   const report = (props as any).report || { contact: null, rows: [] }
+  const filters = (props as any).filters || {}
+  const customers = ((props as any).customers || []) as { id: number; name: string; phone?: string }[]
   const contact = report.contact
   const rows: LedgerRow[] = report.rows || []
+
+  const picker = (
+    <ReportEntityPicker
+      label="Customer"
+      options={customers.map((customer) => ({
+        id: String(customer.id),
+        label: customer.name,
+        subtitle: customer.phone || undefined,
+      }))}
+      selectedId={filters.contact_id ? String(filters.contact_id) : null}
+      onSelect={(id) =>
+        router.get('/reports/customers/ledger', { customer_id: id }, {
+          preserveState: true,
+          preserveScroll: true,
+        })
+      }
+    />
+  )
 
   const openingBalance = rows.length > 0 ? 0 : 0
   const closingBalance = rows.length > 0 ? rows[rows.length - 1].balance : 0
@@ -54,9 +75,10 @@ export default function CustomerLedgerPage() {
   if (!contact) {
     return (
       <ReportLayout title="Customer Ledger" subtitle="Select a customer to view their financial statement" icon={<Users className="size-5 text-primary" />}>
-        <div className="text-center py-24 text-sm text-muted-foreground">
+        {picker}
+        <div className="text-center py-16 text-sm text-muted-foreground">
           <Users className="size-12 mx-auto mb-3 text-muted-foreground/20" />
-          <p>No customer selected. Navigate from a customer profile or use the contact filter.</p>
+          <p>No customer selected. Choose one above to view their ledger.</p>
         </div>
       </ReportLayout>
     )
@@ -69,6 +91,8 @@ export default function CustomerLedgerPage() {
       icon={<Users className="size-5 text-primary" />}
       toolbar={<ReportToolbar onPrint={() => window.print()} />}
     >
+      {picker}
+
       {/* Contact info + balance summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-xl border border-border bg-card p-3.5">

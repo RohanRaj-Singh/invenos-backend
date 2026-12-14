@@ -13,12 +13,15 @@ class PurchaseReportService
      */
     public function register(ReportFilters $filters): array
     {
-        $bills = PurchaseBill::with('supplier')
+        $query = PurchaseBill::with('supplier')
             ->whereBetween('date', [$filters->dateFrom ?? '2000-01-01', $filters->dateTo ?? now()->format('Y-m-d')])
             ->when($filters->contactId, fn($q) => $q->where('supplier_id', $filters->contactId))
             ->when($filters->status, fn($q) => $q->where('payment_status', $filters->status))
-            ->orderBy($filters->sortBy, $filters->sortDir)
-            ->paginate($filters->perPage);
+            ->orderBy($filters->sortBy, $filters->sortDir);
+
+        // perPage 0 means "everything": paginate(0) would silently fall back to
+        // the model default and truncate shared/printed reports.
+        $bills = $filters->perPage ? $query->paginate($filters->perPage) : $query->get();
 
         $returnsTotal = ReturnModel::where('type', 'PURCHASE')
             ->where('status', 'completed')
@@ -32,12 +35,17 @@ class PurchaseReportService
             ->get();
 
         return [
-            'bills' => $bills->items(),
-            'meta' => [
+            'bills' => $filters->perPage ? $bills->items() : $bills,
+            'meta' => $filters->perPage ? [
                 'current_page' => $bills->currentPage(),
                 'last_page' => $bills->lastPage(),
                 'per_page' => $bills->perPage(),
                 'total' => $bills->total(),
+            ] : [
+                'current_page' => 1,
+                'last_page' => 1,
+                'per_page' => $bills->count(),
+                'total' => $bills->count(),
             ],
             'summary' => [
                 'total_purchases' => $allBills->count(),

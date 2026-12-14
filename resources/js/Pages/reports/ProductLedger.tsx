@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { usePage } from '@inertiajs/react'
+import { router, usePage } from '@inertiajs/react'
 import { Package, TrendingUp, TrendingDown, Minus } from 'lucide-react'
+import { ReportEntityPicker } from '@/features/reporting/components/ReportEntityPicker'
 import { ReportLayout } from './components/ReportLayout'
 import { ReportToolbar } from './components/ReportToolbar'
 import { SummaryCards } from './components/SummaryCards'
@@ -21,9 +22,29 @@ interface MovementRow {
 export default function ProductLedgerPage() {
   const { props } = usePage()
   const report = (props as any).report || { product: null, movements: [], summary: {} }
+  const filters = (props as any).filters || {}
+  const products = ((props as any).products || []) as { id: number; name: string; sku?: string }[]
   const product = report.product
   const summary = report.summary || {}
   const movements: MovementRow[] = report.movements || []
+
+  const picker = (
+    <ReportEntityPicker
+      label="Product"
+      options={products.map((option) => ({
+        id: String(option.id),
+        label: option.name,
+        subtitle: option.sku || undefined,
+      }))}
+      selectedId={filters.product_id ? String(filters.product_id) : null}
+      onSelect={(id) =>
+        router.get('/reports/product-ledger', { product_id: id }, {
+          preserveState: true,
+          preserveScroll: true,
+        })
+      }
+    />
+  )
 
   const cards = useMemo(() => [
     { label: 'Current Stock', value: (summary.current_stock || 0).toLocaleString() },
@@ -40,6 +61,7 @@ export default function ProductLedgerPage() {
       header: 'Date',
       render: (r) => <span className="text-xs font-medium">{formatDate(r.date) || '—'}</span>,
       sortable: true,
+      sortValue: (r) => r.date,
     },
     {
       key: 'type',
@@ -97,10 +119,11 @@ export default function ProductLedgerPage() {
     return (
       <ReportLayout title="Product Ledger" subtitle="Complete inventory audit trail for any product" icon={<Package className="size-5 text-primary" />}
         toolbar={<ReportToolbar onPrint={() => window.print()} />}>
-        <div className="text-center py-24 text-sm text-muted-foreground">
+        {picker}
+        <div className="text-center py-16 text-sm text-muted-foreground">
           <Package className="size-12 mx-auto mb-3 text-muted-foreground/20" />
           <p>Select a product to view its complete inventory timeline.</p>
-          <p className="text-xs mt-1">Navigate from the Stock Report or a product detail page.</p>
+          <p className="text-xs mt-1">Choose one above or open it from a product page.</p>
         </div>
       </ReportLayout>
     )
@@ -113,6 +136,7 @@ export default function ProductLedgerPage() {
       icon={<Package className="size-5 text-primary" />}
       toolbar={<ReportToolbar onPrint={() => window.print()} />}
     >
+      {picker}
       <SummaryCards cards={cards} />
 
       {/* Movement summary strip */}

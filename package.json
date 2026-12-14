@@ -5,7 +5,7 @@
     "scripts": {
         "build": "tsc && vite build",
         "dev": "vite",
-        "test": "node --experimental-strip-types --test tests/js/payment-domain.test.ts tests/js/unit-quantity.test.ts tests/js/quick-product.test.ts tests/js/unit-stepping.test.ts tests/js/unit-selector-shortcuts.test.ts tests/js/unit-selection.test.ts tests/js/pricing-precision.test.ts tests/js/unit-step-precision.test.ts tests/js/share-capability.test.ts tests/js/paper-format-alias.test.ts tests/js/pos-search-gate.test.ts tests/js/device-profile.test.ts tests/js/focused-workflows.test.ts tests/js/mobile-navigation.test.ts tests/js/navigation-mode.test.ts tests/js/picker-sheet.test.ts tests/js/confirm-sheet.test.ts tests/js/unsaved-changes.test.ts tests/js/navigation-search.test.ts",
+        "test": "node --experimental-strip-types --test tests/js/payment-domain.test.ts tests/js/unit-quantity.test.ts tests/js/quick-product.test.ts tests/js/unit-stepping.test.ts tests/js/unit-selector-shortcuts.test.ts tests/js/unit-selection.test.ts tests/js/pricing-precision.test.ts tests/js/unit-step-precision.test.ts tests/js/share-capability.test.ts tests/js/paper-format-alias.test.ts tests/js/pos-search-gate.test.ts tests/js/device-profile.test.ts tests/js/focused-workflows.test.ts tests/js/mobile-navigation.test.ts tests/js/navigation-mode.test.ts tests/js/picker-sheet.test.ts tests/js/confirm-sheet.test.ts tests/js/unsaved-changes.test.ts tests/js/navigation-search.test.ts tests/js/report-catalog.test.ts",
         "test:e2e": "playwright test",
         "test:e2e:report": "playwright show-report storage/playwright-report"
     },

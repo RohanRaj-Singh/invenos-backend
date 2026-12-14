@@ -118,7 +118,7 @@ export default function SalesReportPage() {
 
   const columns: ColumnDef<SaleRow>[] = [
     { key: 'invoice_number', header: 'Invoice', render: (r) => <span className="font-medium font-mono text-xs">{r.invoice_number}</span>, sortable: true, sortValue: (r) => r.invoice_number },
-    { key: 'date', header: 'Date', render: (r) => formatDate(r.date), sortable: true },
+    { key: 'date', header: 'Date', render: (r) => formatDate(r.date), sortable: true, sortValue: (r) => r.date },
     { key: 'customer', header: 'Customer', render: (r) => r.customer?.name || r.customer_name || 'Walk-in', sortable: true, sortValue: (r) => r.customer?.name || r.customer_name || '' },
     { key: 'salesman', header: 'Salesman', render: (r) => r.salesman?.name || 'Unassigned' },
     { key: 'cashier', header: 'Cashier', render: (r) => r.cashier?.name || 'Unassigned' },
@@ -141,14 +141,14 @@ export default function SalesReportPage() {
     { key: 'product_name', header: 'Product', render: (r) => <span className="font-medium">{r.product_name}</span>, sortable: true, sortValue: (r) => r.product_name },
     { key: 'total_qty', header: 'Qty Sold', render: (r) => r.total_qty.toLocaleString(), className: 'text-right', sortable: true, sortValue: (r) => r.total_qty },
     { key: 'invoice_count', header: 'Invoices', render: (r) => String(r.invoice_count), className: 'text-center' },
-    { key: 'total_revenue', header: 'Revenue', render: (r) => formatCurrency(r.total_revenue), className: 'text-right font-semibold', sortable: true, sortValue: (r) => r.total_revenue },
+    { key: 'total_revenue', header: 'Revenue', render: (r) => formatCurrency(Number(r.total_revenue) || 0), className: 'text-right font-semibold', sortable: true, sortValue: (r) => Number(r.total_revenue) || 0 },
   ]
 
   const customerColumns: ColumnDef<CustomerRow>[] = [
     { key: 'customer_name', header: 'Customer', render: (r) => <span className="font-medium">{r.customer_name}</span>, sortable: true, sortValue: (r) => r.customer_name },
     { key: 'invoice_count', header: 'Invoices', render: (r) => String(r.invoice_count), className: 'text-center' },
-    { key: 'total_revenue', header: 'Revenue', render: (r) => formatCurrency(r.total_revenue), className: 'text-right font-semibold', sortable: true, sortValue: (r) => r.total_revenue },
-    { key: 'total_paid', header: 'Collected', render: (r) => formatCurrency(r.total_paid), className: 'text-right', sortable: true, sortValue: (r) => r.total_paid },
+    { key: 'total_revenue', header: 'Revenue', render: (r) => formatCurrency(Number(r.total_revenue) || 0), className: 'text-right font-semibold', sortable: true, sortValue: (r) => Number(r.total_revenue) || 0 },
+    { key: 'total_paid', header: 'Collected', render: (r) => formatCurrency(Number(r.total_paid) || 0), className: 'text-right', sortable: true, sortValue: (r) => Number(r.total_paid) || 0 },
   ]
 
   return (

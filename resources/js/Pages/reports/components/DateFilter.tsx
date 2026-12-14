@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { router } from '@inertiajs/react'
 import { cn } from '@/lib/utils'
+import { toLocalDateString } from '@/lib/format'
 
 export type DatePreset =
   | 'today' | 'yesterday'
@@ -13,20 +14,20 @@ export type DatePreset =
 
 export function getDateRange(preset: DatePreset): { from: string; to: string } {
   const now = new Date()
-  const today = now.toISOString().split('T')[0]
-  const d = (days: number) => new Date(now.getTime() - days * 86400000).toISOString().split('T')[0]
+  const today = toLocalDateString(now)
+  const d = (days: number) => toLocalDateString(new Date(now.getTime() - days * 86400000))
 
   switch (preset) {
     case 'today': return { from: today, to: today }
     case 'yesterday': return { from: d(1), to: d(1) }
     case 'thisWeek': {
       const start = new Date(now); start.setDate(now.getDate() - now.getDay())
-      return { from: start.toISOString().split('T')[0], to: today }
+      return { from: toLocalDateString(start), to: today }
     }
     case 'lastWeek': {
       const end = new Date(now); end.setDate(now.getDate() - now.getDay() - 1)
       const start = new Date(end); start.setDate(end.getDate() - 6)
-      return { from: start.toISOString().split('T')[0], to: end.toISOString().split('T')[0] }
+      return { from: toLocalDateString(start), to: toLocalDateString(end) }
     }
     case 'last7': return { from: d(6), to: today }
     case 'last30': return { from: d(29), to: today }
@@ -34,27 +35,27 @@ export function getDateRange(preset: DatePreset): { from: string; to: string } {
     case 'last365': return { from: d(364), to: today }
     case 'thisMonth': {
       const start = new Date(now.getFullYear(), now.getMonth(), 1)
-      return { from: start.toISOString().split('T')[0], to: today }
+      return { from: toLocalDateString(start), to: today }
     }
     case 'lastMonth': {
       const start = new Date(now.getFullYear(), now.getMonth() - 1, 1)
       const end = new Date(now.getFullYear(), now.getMonth(), 0)
-      return { from: start.toISOString().split('T')[0], to: end.toISOString().split('T')[0] }
+      return { from: toLocalDateString(start), to: toLocalDateString(end) }
     }
     case 'thisQuarter': {
       const q = Math.floor(now.getMonth() / 3)
       const start = new Date(now.getFullYear(), q * 3, 1)
-      return { from: start.toISOString().split('T')[0], to: today }
+      return { from: toLocalDateString(start), to: today }
     }
     case 'lastQuarter': {
       const q = Math.floor(now.getMonth() / 3) - 1
       const start = new Date(now.getFullYear(), q * 3, 1)
       const end = new Date(now.getFullYear(), q * 3 + 3, 0)
-      return { from: start.toISOString().split('T')[0], to: end.toISOString().split('T')[0] }
+      return { from: toLocalDateString(start), to: toLocalDateString(end) }
     }
     case 'thisYear': {
       const start = new Date(now.getFullYear(), 0, 1)
-      return { from: start.toISOString().split('T')[0], to: today }
+      return { from: toLocalDateString(start), to: today }
     }
     default: return { from: today, to: today }
   }
@@ -72,8 +73,8 @@ export function getPreviousPeriod(preset: DatePreset): { from: string; to: strin
   const from = new Date(to.getTime() - (days - 1) * 86400000)
 
   return {
-    from: from.toISOString().split('T')[0],
-    to: to.toISOString().split('T')[0],
+    from: toLocalDateString(from),
+    to: toLocalDateString(to),
   }
 }
 

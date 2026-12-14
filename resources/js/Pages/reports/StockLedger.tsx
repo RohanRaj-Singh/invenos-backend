@@ -5,13 +5,14 @@ import { ReportLayout } from './components/ReportLayout'
 import { ReportToolbar } from './components/ReportToolbar'
 import { SummaryCards } from './components/SummaryCards'
 import { ReportTable, type ColumnDef } from './components/ReportTable'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 
 interface StockLedgerRow {
   id: number
   date: string
   type: string
-  product_name: string
+  /** The backend returns the InventoryTransaction with its product relation. */
+  product?: { name?: string } | null
   quantity: number
   running_balance: number
   reference: string
@@ -19,11 +20,16 @@ interface StockLedgerRow {
   notes: string
 }
 
+const productName = (row: StockLedgerRow) => row.product?.name ?? ''
+
 export default function StockLedgerPage() {
   const { props } = usePage()
   const report = (props as any).report || { movements: [], meta: null }
-  const filters = (props as any).filters || {}
+  const filters = ((props as any).filters || {}) as Record<string, unknown>
   const movements: StockLedgerRow[] = report.movements || []
+  const exportFilters = Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => typeof value === 'string' && value !== ''),
+  ) as Record<string, string>
 
   const cards = useMemo(() => {
     const totalIn = movements.filter(m => m.quantity > 0).reduce((s, m) => s + m.quantity, 0)
@@ -46,11 +52,11 @@ export default function StockLedgerPage() {
       sortValue: (r) => r.date,
     },
     {
-      key: 'product_name',
+      key: 'product',
       header: 'Product',
-      render: (r) => <span className="font-medium">{r.product_name || '—'}</span>,
+      render: (r) => <span className="font-medium">{productName(r) || '—'}</span>,
       sortable: true,
-      sortValue: (r) => r.product_name,
+      sortValue: (r) => productName(r),
     },
     {
       key: 'type',
@@ -99,7 +105,7 @@ export default function StockLedgerPage() {
       title="Stock Ledger"
       subtitle="All inventory movements in chronological order"
       icon={<ClipboardList className="size-5 text-primary" />}
-      toolbar={<ReportToolbar csvExportUrl="/reports/stock/ledger/export/csv" onPrint={() => window.print()} />}
+      toolbar={<ReportToolbar csvExportUrl="/reports/stock/ledger/export/csv" currentFilters={exportFilters} onPrint={() => window.print()} />}
     >
       <SummaryCards cards={cards} />
       <ReportTable
@@ -111,7 +117,7 @@ export default function StockLedgerPage() {
         searchPlaceholder="Search by product or reference..."
         onSearch={(data, q) =>
           data.filter((r) =>
-            (r.product_name || '').toLowerCase().includes(q) ||
+            productName(r).toLowerCase().includes(q) ||
             (r.reference || '').toLowerCase().includes(q)
           )
         }

@@ -75,6 +75,14 @@ export default function CashFlowReport() {
         pageSize={25}
         searchable
         searchPlaceholder="Search reference or description..."
+        onSearch={(data, q) => {
+          const needle = q.toLowerCase()
+          return data.filter(
+            (r) =>
+              (r.reference || '').toLowerCase().includes(needle) ||
+              (r.description || '').toLowerCase().includes(needle),
+          )
+        }}
         emptyMessage="No cash movements in this period."
       />
     </ReportLayout>
