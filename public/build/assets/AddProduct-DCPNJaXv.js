@@ -1,0 +1,1 @@
+import e from"./CreateProduct-DdYc-_GM.js";var t=e;export{t as default};

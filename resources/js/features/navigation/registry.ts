@@ -15,6 +15,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { REPORT_CATALOG, reportPermissionAction } from '@/features/reporting/report-catalog'
 
 export interface NavigationPermission {
   module: string
@@ -239,13 +240,14 @@ export const companyNavigation: NavigationItem[] = [
     capability: 'reports.core',
     permission: { module: 'reports', action: 'view' },
     children: [
-      { key: 'report-day-book', label: 'Day Book', href: '/reports/day-book', icon: BarChart3, permission: { module: 'reports', action: 'view' } },
-      { key: 'report-sales', label: 'Sales Report', href: '/reports/sales', icon: BarChart3, permission: { module: 'reports', action: 'view' } },
-      { key: 'report-purchases', label: 'Purchase Report', href: '/reports/purchases', icon: BarChart3, permission: { module: 'reports', action: 'view' } },
-      { key: 'report-stock', label: 'Stock Report', href: '/reports/stock', icon: BarChart3, permission: { module: 'reports', action: 'view_financial' } },
-      { key: 'report-financial', label: 'Financial Overview', href: '/reports/financial-overview', icon: BarChart3, permission: { module: 'reports', action: 'view_financial' } },
-      { key: 'report-pnl', label: 'Profit & Loss', href: '/reports/pnl', icon: BarChart3, permission: { module: 'reports', action: 'view_financial' } },
-      { key: 'report-product-ledger', label: 'Product Ledger', href: '/reports/product-ledger', icon: BarChart3, permission: { module: 'reports', action: 'view_financial' } },
+      { key: 'report-overview', label: 'All Reports', href: '/reports', icon: BarChart3, permission: { module: 'reports', action: 'view' } },
+      ...REPORT_CATALOG.map((report) => ({
+        key: report.key,
+        label: report.label,
+        href: report.href,
+        icon: report.icon,
+        permission: { module: 'reports', action: reportPermissionAction(report) },
+      })),
     ],
   },
 ]

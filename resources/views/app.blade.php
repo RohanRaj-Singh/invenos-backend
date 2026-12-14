@@ -7,6 +7,18 @@
              always 0 and the bottom navigation sits under the home indicator. --}}
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
+        {{-- Installable web app: Chrome (Android) uses the manifest and service
+             worker; iOS uses the Apple meta tags and touch icon because Chrome
+             on iOS cannot install PWAs at all. --}}
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <meta name="theme-color" content="#111827" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="Invenos" />
+        <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
 
         <!-- Fonts -->

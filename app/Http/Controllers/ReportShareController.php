@@ -26,8 +26,17 @@ class ReportShareController extends Controller
         private readonly CompanySettingService $settings,
     ) {}
 
-    public function share(string $report, Request $request): Response
+    public function share(string $report, Request $request): \Symfony\Component\HttpFoundation\Response
     {
+        abort_unless(in_array($report, ['day-book', 'sales', 'purchases', 'stock'], true), 404);
+
+        // The stock report includes valuation, so the share route must not be a
+        // way around the page's view_financial requirement.
+        if ($report === 'stock' && ! app(\App\Domains\Authorization\AuthorizationService::class)
+            ->companyAllows($request->user(), app(CompanyContext::class)->requireCompany(), 'reports.view_financial')) {
+            abort(403);
+        }
+
         $format = $request->get('format', 'pdf');
         $filters = ReportFilters::fromRequest($request);
         $data = $this->resolveReport($report, $filters);
@@ -83,7 +92,7 @@ class ReportShareController extends Controller
             'sales' => $this->salesReportData($filters),
             'purchases' => $this->purchasesReportData($filters),
             'stock' => $this->stockReportData($filters),
-            default => throw new \InvalidArgumentException("Unknown report: {$report}"),
+            default => abort(404),
         };
     }
 

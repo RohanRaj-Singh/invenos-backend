@@ -1,0 +1,1 @@
+import e from"./ProductList-B0VSnhCJ.js";export{e as default};

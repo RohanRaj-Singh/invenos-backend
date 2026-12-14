@@ -60,6 +60,9 @@ class ReportController extends Controller
         return Inertia::render('reports/PartyReport', [
             'report' => $report,
             'filters' => array_merge($filters->toArray(), ['party_type' => $type]),
+            // Suggestions for the exact-name lookup, so the operator does not
+            // have to guess the stored spelling.
+            'parties' => \App\Models\Contact::query()->orderBy('name')->get(['id', 'name'])->toArray(),
         ]);
     }
 
@@ -202,8 +205,14 @@ class ReportController extends Controller
     {
         $filters = ReportFilters::fromRequest(request());
         return Inertia::render('reports/CustomerLedger', [
-            'report' => $this->contactReport->customerLedger($filters),
+            // No contact selected is a normal empty state, not an exception.
+            'report' => $filters->contactId ? $this->contactReport->customerLedger($filters) : null,
             'filters' => $filters->toArray(),
+            'customers' => \App\Models\Contact::query()
+                ->whereJsonContains('roles', 'customer')
+                ->orderBy('name')
+                ->get(['id', 'name', 'phone'])
+                ->toArray(),
         ]);
     }
 
@@ -211,8 +220,13 @@ class ReportController extends Controller
     {
         $filters = ReportFilters::fromRequest(request());
         return Inertia::render('reports/SupplierLedger', [
-            'report' => $this->contactReport->supplierLedger($filters),
+            'report' => $filters->contactId ? $this->contactReport->supplierLedger($filters) : null,
             'filters' => $filters->toArray(),
+            'suppliers' => \App\Models\Contact::query()
+                ->whereJsonContains('roles', 'supplier')
+                ->orderBy('name')
+                ->get(['id', 'name', 'phone'])
+                ->toArray(),
         ]);
     }
 
@@ -220,32 +234,15 @@ class ReportController extends Controller
 
     public function dayBook(): Response
     {
-        $preset = request('preset', 'today');
-        $dates = $this->resolveDatePreset($preset);
-
-        $filters = ReportFilters::fromRequest(request()->merge([
-            'date_from' => $dates['from'],
-            'date_to' => $dates['to'],
-        ]));
+        // DateRangeResolver understands every preset the filter bar offers,
+        // including custom ranges. Resolving here again used to silently
+        // collapse most presets back to today.
+        $filters = ReportFilters::fromRequest(request());
 
         return Inertia::render('reports/DayBookReport', [
             'report' => $this->dayBookReport->generate($filters),
-            'filters' => array_merge($filters->toArray(), ['preset' => $preset]),
+            'filters' => $filters->toArray(),
         ]);
-    }
-
-    private function resolveDatePreset(string $preset): array
-    {
-        $now = now();
-        return match ($preset) {
-            'yesterday' => ['from' => $now->copy()->subDay()->format('Y-m-d'), 'to' => $now->copy()->subDay()->format('Y-m-d')],
-            'thisWeek' => ['from' => $now->copy()->startOfWeek()->format('Y-m-d'), 'to' => $now->format('Y-m-d')],
-            'lastWeek' => ['from' => $now->copy()->subWeek()->startOfWeek()->format('Y-m-d'), 'to' => $now->copy()->subWeek()->endOfWeek()->format('Y-m-d')],
-            'lastMonth' => ['from' => $now->copy()->subMonth()->startOfMonth()->format('Y-m-d'), 'to' => $now->copy()->subMonth()->endOfMonth()->format('Y-m-d')],
-            'quarter' => ['from' => $now->copy()->startOfQuarter()->format('Y-m-d'), 'to' => $now->format('Y-m-d')],
-            'year' => ['from' => $now->copy()->startOfYear()->format('Y-m-d'), 'to' => $now->format('Y-m-d')],
-            default => ['from' => $now->format('Y-m-d'), 'to' => $now->format('Y-m-d')], // today
-        };
     }
 
     // ─── Financial Overview ──────────────────────────────────
@@ -265,8 +262,16 @@ class ReportController extends Controller
     {
         $filters = ReportFilters::fromRequest(request());
         return Inertia::render('reports/ProductLedger', [
-            'report' => $this->productReport->timeline($filters),
+            'report' => $filters->productId ? $this->productReport->timeline($filters) : null,
             'filters' => $filters->toArray(),
+            'products' => collect(app(\App\Domains\Products\Services\ProductService::class)->search(perPage: 500)->items())
+                ->map(fn ($product) => [
+                    'id' => $product->id,
+                    'name' => $product->name,
+                    'sku' => $product->sku,
+                ])
+                ->values()
+                ->all(),
         ]);
     }
 

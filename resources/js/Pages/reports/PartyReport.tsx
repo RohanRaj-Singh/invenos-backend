@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { router, usePage } from '@inertiajs/react'
 import { Users } from 'lucide-react'
 import { ReportLayout } from './components/ReportLayout'
@@ -29,12 +29,19 @@ export default function PartyReport() {
     rows?: PartyTransactionRow[]
   } | null
   const serverFilters = (props as any).filters || {}
+  const parties = ((props as any).parties || []) as { id: number; name: string }[]
 
   const [partyName, setPartyName] = useState(report?.party?.name ?? '')
+  const [searchedName, setSearchedName] = useState(report?.party?.name ?? '')
   const [partyType, setPartyType] = useState<'customer' | 'supplier'>(
     serverFilters.party_type === 'supplier' ? 'supplier' : 'customer',
   )
-  const { filters, setFilters, setPreset } = useReportFilters()
+  // Seed the filter bar from the server so changing a date does not silently
+  // reset the range to the local default.
+  const { filters, setFilters, setPreset } = useReportFilters({
+    dateFrom: serverFilters.date_from,
+    dateTo: serverFilters.date_to,
+  })
 
   const rows = report?.rows ?? []
   const closingBalance = report?.summary?.closing_balance ?? 0
@@ -44,6 +51,7 @@ export default function PartyReport() {
 
   const search = (type = partyType) => {
     if (!partyName.trim()) return
+    setSearchedName(partyName.trim())
     router.get('/reports/party', {
       party_name: partyName.trim(),
       party_type: type,
@@ -51,6 +59,18 @@ export default function PartyReport() {
       date_to: filters.dateTo,
     }, { preserveState: true, preserveScroll: true })
   }
+
+  // Preset/custom date changes apply immediately; the first render must not
+  // fire a redundant request.
+  const firstDateRun = useRef(true)
+  useEffect(() => {
+    if (firstDateRun.current) {
+      firstDateRun.current = false
+      return
+    }
+    search()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.dateFrom, filters.dateTo])
 
   const columns: ColumnDef<PartyTransactionRow>[] = [
     { key: 'date', header: 'Date', render: (r) => formatDate(r.date), sortable: true },
@@ -75,14 +95,23 @@ export default function PartyReport() {
         </div>
         <input
           type="text"
+          list="party-names"
           value={partyName}
           onChange={(e) => setPartyName(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') search() }}
           placeholder={`Enter ${partyType} name...`}
-          className="h-9 px-3 rounded-lg border border-input bg-background text-xs outline-none focus:border-ring w-64"
+          className="h-11 w-64 rounded-lg border border-input bg-background px-3 text-xs outline-none focus:border-ring fine:h-9"
         />
+        <datalist id="party-names">
+          {parties.map((party) => <option key={party.id} value={party.name} />)}
+        </datalist>
         {partyName && <span className="text-xs text-muted-foreground">{rows.length} transactions</span>}
       </div>
+      {searchedName && !report?.party && (
+        <p className="text-xs text-amber-600 dark:text-amber-400">
+          No {partyType} named "{searchedName}" was found. Pick a name from the suggestions.
+        </p>
+      )}
       {partyName && rows.length > 0 && (
         <SummaryCards cards={[
           { label: 'Opening Balance', value: formatCurrency(openingBalance) },

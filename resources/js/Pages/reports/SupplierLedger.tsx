@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import { usePage } from '@inertiajs/react'
+import { router, usePage } from '@inertiajs/react'
 import { Building2 } from 'lucide-react'
+import { ReportEntityPicker } from '@/features/reporting/components/ReportEntityPicker'
 import { ReportLayout } from './components/ReportLayout'
 import { ReportToolbar } from './components/ReportToolbar'
 import { ReportTable, type ColumnDef } from './components/ReportTable'
@@ -20,8 +21,28 @@ interface LedgerRow {
 export default function SupplierLedgerPage() {
   const { props } = usePage()
   const report = (props as any).report || { contact: null, rows: [] }
+  const filters = (props as any).filters || {}
+  const suppliers = ((props as any).suppliers || []) as { id: number; name: string; phone?: string }[]
   const contact = report.contact
   const rows: LedgerRow[] = report.rows || []
+
+  const picker = (
+    <ReportEntityPicker
+      label="Supplier"
+      options={suppliers.map((supplier) => ({
+        id: String(supplier.id),
+        label: supplier.name,
+        subtitle: supplier.phone || undefined,
+      }))}
+      selectedId={filters.contact_id ? String(filters.contact_id) : null}
+      onSelect={(id) =>
+        router.get('/reports/suppliers/ledger', { supplier_id: id }, {
+          preserveState: true,
+          preserveScroll: true,
+        })
+      }
+    />
+  )
 
   const closingBalance = rows.length > 0 ? rows[rows.length - 1].balance : 0
 
@@ -53,9 +74,10 @@ export default function SupplierLedgerPage() {
   if (!contact) {
     return (
       <ReportLayout title="Supplier Ledger" subtitle="Select a supplier to view their financial statement" icon={<Building2 className="size-5 text-primary" />}>
-        <div className="text-center py-24 text-sm text-muted-foreground">
+        {picker}
+        <div className="text-center py-16 text-sm text-muted-foreground">
           <Building2 className="size-12 mx-auto mb-3 text-muted-foreground/20" />
-          <p>No supplier selected. Navigate from a supplier profile or use the contact filter.</p>
+          <p>No supplier selected. Choose one above to view their ledger.</p>
         </div>
       </ReportLayout>
     )
@@ -68,6 +90,8 @@ export default function SupplierLedgerPage() {
       icon={<Building2 className="size-5 text-primary" />}
       toolbar={<ReportToolbar onPrint={() => window.print()} />}
     >
+      {picker}
+
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-xl border border-border bg-card p-3.5">
           <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">Opening Balance</div>

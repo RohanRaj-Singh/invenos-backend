@@ -66,3 +66,14 @@ createInertiaApp({
     },
     progress: { color: 'var(--primary)', showSpinner: false, delay: 0 },
 });
+
+// Installability needs a registered service worker with a fetch handler.
+// Production only: in dev it would interfere with Vite's module reloading.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {
+            // Installation is progressive; a failed registration must never
+            // break the application.
+        });
+    });
+}

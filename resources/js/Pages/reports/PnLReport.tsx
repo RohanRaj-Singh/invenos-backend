@@ -38,7 +38,7 @@ interface ProfitData {
 
 export default function PnLReport() {
   const { props } = usePage()
-  const report: ProfitData = (props as any).report || { revenue: 0, sale_returns: 0, net_revenue: 0, cogs: 0, gross_profit: 0, gross_margin_pct: 0, total_expenses: 0, net_profit: 0, bill_wise: [] }
+  const report: ProfitData = (props as any).report || { revenue: 0, sale_returns: 0, net_revenue: 0, cogs: 0, gross_profit: 0, gross_margin_pct: 0, total_expenses: 0, commission_expense: 0, net_profit: 0, bill_wise: [] }
   const filters = (props as any).filters || {}
   const range = useReportDateRange('/reports/pnl', filters, { only: ['report', 'filters'] })
 
@@ -81,7 +81,14 @@ export default function PnLReport() {
         pageSize={25}
         searchable
         searchPlaceholder="Search invoices..."
-        onSearch={(data, q) => data.filter((r) => r.invoice_number.toLowerCase().includes(q.toLowerCase()) || r.customer_name.toLowerCase().includes(q.toLowerCase()))}
+        onSearch={(data, q) => {
+          const needle = q.toLowerCase()
+          return data.filter(
+            (r) =>
+              (r.invoice_number || '').toLowerCase().includes(needle) ||
+              (r.customer_name || '').toLowerCase().includes(needle),
+          )
+        }}
         emptyMessage="No sales in this period."
       />
 
@@ -95,7 +102,7 @@ export default function PnLReport() {
             <ReportRow label="Cost of Goods Sold" value={formatCurrency(report.cogs)} negative />
             <div className="border-t border-border pt-2">
               <ReportRow label="Gross Profit" value={formatCurrency(report.gross_profit)} bold positive={report.gross_profit >= 0} />
-              <ReportRow label="Gross Margin" value={`${report.gross_margin_pct}%`} />
+              <ReportRow label="Gross Margin" value={`${report.gross_margin_pct ?? 0}%`} />
             </div>
             <ReportRow label="Operating Expenses" value={formatCurrency(report.total_expenses)} negative />
             <ReportRow label="Commission Expense" value={formatCurrency(report.commission_expense ?? 0)} negative />

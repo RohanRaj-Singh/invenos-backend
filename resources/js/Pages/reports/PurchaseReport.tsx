@@ -40,7 +40,7 @@ export default function PurchaseReportPage() {
 
   const columns: ColumnDef<BillRow>[] = [
     { key: 'invoice_ref', header: 'Reference', render: (r) => <span className="font-medium font-mono text-xs">{r.invoice_ref}</span>, sortable: true, sortValue: (r) => r.invoice_ref },
-    { key: 'date', header: 'Date', render: (r) => formatDate(r.date), sortable: true },
+    { key: 'date', header: 'Date', render: (r) => formatDate(r.date), sortable: true, sortValue: (r) => r.date },
     { key: 'supplier', header: 'Supplier', render: (r) => r.supplier?.name || r.supplier_name || '—', sortable: true, sortValue: (r) => r.supplier?.name || r.supplier_name || '' },
     { key: 'total_amount', header: 'Total', render: (r) => formatCurrency(r.total_amount), className: 'text-right font-semibold', sortable: true, sortValue: (r) => r.total_amount },
     { key: 'amount_paid', header: 'Paid', render: (r) => <span className="text-emerald-600">{formatCurrency(r.amount_paid)}</span>, className: 'text-right', sortable: true, sortValue: (r) => r.amount_paid },

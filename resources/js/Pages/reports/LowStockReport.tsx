@@ -6,7 +6,6 @@ import { ReportToolbar } from './components/ReportToolbar'
 import { SummaryCards } from './components/SummaryCards'
 import { ReportTable, type ColumnDef } from './components/ReportTable'
 import { StatusBadge } from './components/StatusBadge'
-import { formatCurrency } from '@/lib/format'
 
 interface LowStockRow {
   id: number
@@ -65,6 +64,7 @@ export default function LowStockReportPage() {
       ),
       className: 'text-right',
       sortable: true,
+      sortValue: (r) => r.stock_quantity,
     },
     {
       key: 'low_stock_threshold',
@@ -77,6 +77,7 @@ export default function LowStockReportPage() {
       header: 'Status',
       render: (r) => <StatusBadge status={r.status} kind="stock" />,
       sortable: true,
+      sortValue: (r) => r.status,
     },
     {
       key: 'shortfall',
@@ -108,7 +109,7 @@ export default function LowStockReportPage() {
         searchPlaceholder="Search by product name or SKU..."
         onSearch={(data, q) =>
           data.filter((r) =>
-            r.name.toLowerCase().includes(q) ||
+            (r.name || '').toLowerCase().includes(q) ||
             (r.sku || '').toLowerCase().includes(q)
           )
         }

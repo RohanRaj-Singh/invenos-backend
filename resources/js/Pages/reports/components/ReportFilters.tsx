@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { cn } from '@/lib/utils'
+import { toLocalDateString } from '@/lib/format'
 
 export interface DateRange {
   from: string
@@ -10,23 +11,23 @@ export type DatePreset = 'today' | 'yesterday' | 'last7' | 'last30' | 'thisMonth
 
 export function getDateRange(preset: DatePreset, customFrom?: string, customTo?: string): DateRange {
   const now = new Date()
-  const today = now.toISOString().split('T')[0]
-  const yesterday = new Date(now.getTime() - 86400000).toISOString().split('T')[0]
+  const today = toLocalDateString(now)
+  const yesterday = toLocalDateString(new Date(now.getTime() - 86400000))
 
   switch (preset) {
     case 'today': return { from: today, to: today }
     case 'yesterday': return { from: yesterday, to: yesterday }
     case 'last7': {
       const d = new Date(now.getTime() - 6 * 86400000)
-      return { from: d.toISOString().split('T')[0], to: today }
+      return { from: toLocalDateString(d), to: today }
     }
     case 'last30': {
       const d = new Date(now.getTime() - 29 * 86400000)
-      return { from: d.toISOString().split('T')[0], to: today }
+      return { from: toLocalDateString(d), to: today }
     }
     case 'thisMonth': {
       const d = new Date(now.getFullYear(), now.getMonth(), 1)
-      return { from: d.toISOString().split('T')[0], to: today }
+      return { from: toLocalDateString(d), to: today }
     }
     case 'custom': return { from: customFrom || today, to: customTo || today }
   }
@@ -39,12 +40,15 @@ export interface ReportFiltersState {
   paymentMethod: string
 }
 
-export function useReportFilters() {
-  const [filters, setFilters] = useState<ReportFiltersState>({
-    datePreset: 'thisMonth',
-    dateFrom: getDateRange('thisMonth').from,
-    dateTo: getDateRange('thisMonth').to,
-    paymentMethod: '',
+export function useReportFilters(initial: Partial<ReportFiltersState> = {}) {
+  const [filters, setFilters] = useState<ReportFiltersState>(() => {
+    const month = getDateRange('thisMonth')
+    return {
+      datePreset: initial.datePreset ?? 'thisMonth',
+      dateFrom: initial.dateFrom || month.from,
+      dateTo: initial.dateTo || month.to,
+      paymentMethod: initial.paymentMethod ?? '',
+    }
   })
 
   const setPreset = (preset: DatePreset) => {

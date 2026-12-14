@@ -1,0 +1,1 @@
+import e from"./ProductDetails-CtaybW0t.js";export{e as default};

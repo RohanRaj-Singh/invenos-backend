@@ -1,5 +1,6 @@
 import defaultTheme from 'tailwindcss/defaultTheme';
 import forms from '@tailwindcss/forms';
+import plugin from 'tailwindcss/plugin';
 
 /** @type {import('tailwindcss').Config} */
 export default {
@@ -74,5 +75,13 @@ export default {
         },
     },
 
-    plugins: [forms],
+    plugins: [
+        forms,
+        // Capability variants, not width breakpoints: touch-primary devices
+        // get larger controls while a fine-pointer desktop keeps its density.
+        plugin(({ addVariant }) => {
+            addVariant('coarse', '@media (pointer: coarse)');
+            addVariant('fine', '@media (pointer: fine)');
+        }),
+    ],
 };

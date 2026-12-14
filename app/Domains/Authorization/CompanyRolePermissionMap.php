@@ -63,6 +63,9 @@ final class CompanyRolePermissionMap
                 'contacts.view',
                 'products.view',
                 'inventory.view',
+                // Operational reports only: financial reports stay behind
+                // reports.view_financial, which Salesman does not receive.
+                'reports.view',
                 'commissions.view',
             ],
             default => [],

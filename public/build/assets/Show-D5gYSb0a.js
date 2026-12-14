@@ -1,1 +1,0 @@
-import e from"./ProductDetails-C3cR891A.js";export{e as default};

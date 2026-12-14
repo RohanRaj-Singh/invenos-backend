@@ -160,7 +160,13 @@ export default function DayBookReportPage() {
         csvExportUrl="/reports/day-book/export/csv"
         shareUrl="/reports/share/day-book"
         reportTitle="Day Book"
-        currentFilters={{ preset: (filters as any).preset || 'today' }}
+        currentFilters={Object.fromEntries(
+          Object.entries({
+            preset: (filters as any).preset,
+            date_from: (filters as any).date_from,
+            date_to: (filters as any).date_to,
+          }).filter(([, value]) => typeof value === 'string' && value !== ''),
+        ) as Record<string, string>}
         onPrint={() => window.print()}
       />}
       pending={range.pending}
@@ -384,14 +390,15 @@ export default function DayBookReportPage() {
           pageSize={25}
           searchable
           searchPlaceholder="Search by reference, type, party..."
-          onSearch={(data, q) =>
-            data.filter((r) =>
-              r.ref.toLowerCase().includes(q) ||
-              r.type.toLowerCase().includes(q) ||
-              r.party.toLowerCase().includes(q) ||
-              r.description.toLowerCase().includes(q)
+          onSearch={(data, q) => {
+            const needle = q.toLowerCase()
+            return data.filter((r) =>
+              (r.ref || '').toLowerCase().includes(needle) ||
+              (r.type || '').toLowerCase().includes(needle) ||
+              (r.party || '').toLowerCase().includes(needle) ||
+              (r.description || '').toLowerCase().includes(needle)
             )
-          }
+          }}
           emptyMessage="No events found for this filter and date range."
         />
       </div>
