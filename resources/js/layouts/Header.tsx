@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { router } from '@inertiajs/react'
-import { Moon, Sun, Search, Menu, Plus, ShoppingCart, Package, Receipt } from 'lucide-react'
+import { Moon, Sun, Menu, Plus, ShoppingCart, Package, Receipt } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import CompanySwitcher from '@/components/CompanySwitcher'
 import NotificationMenu from '@/features/navigation/NotificationMenu'
@@ -9,9 +9,10 @@ import { useAuth } from '@/features/auth/AuthContext'
 import { cn } from '@/lib/utils'
 
 interface HeaderProps {
-  onToggleSidebar: () => void
   dark: boolean
   onToggleDark: () => void
+  /** Opens the sidebar Drawer, or collapses the persistent sidebar. */
+  onToggleNavigation: () => void
 }
 
 const quickActions = [
@@ -20,7 +21,7 @@ const quickActions = [
   { label: 'Sales List', href: '/sales', icon: Receipt, color: 'text-amber-600' },
 ]
 
-export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderProps) {
+export default function Header({ dark, onToggleDark, onToggleNavigation }: HeaderProps) {
   const [actionsOpen, setActionsOpen] = useState(false)
   const { user, can, canManageCatalog } = useAuth()
 
@@ -35,7 +36,13 @@ export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderPr
     <header data-print="hide" className="sticky top-0 z-30 flex items-center justify-between h-14 px-4 border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
       {/* Left */}
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" className="md:hidden" onClick={onToggleSidebar} aria-label="Toggle menu">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onToggleNavigation}
+          aria-label="Toggle navigation"
+          className="size-11 shrink-0 fine:size-9"
+        >
           <Menu className="size-5" />
         </Button>
         <div className="flex items-center gap-2 md:hidden">
@@ -44,19 +51,6 @@ export default function Header({ onToggleSidebar, dark, onToggleDark }: HeaderPr
           </div>
           <span className="text-sm font-semibold">Invenos</span>
           <CompanySwitcher compact />
-        </div>
-      </div>
-
-      {/* Center search */}
-      <div className="hidden sm:flex items-center flex-1 max-w-md mx-4">
-        <div className="relative w-full">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-          <input
-            type="text" placeholder="Search anything..."
-            className="w-full h-9 pl-9 pr-3 rounded-lg border border-input bg-background text-sm text-foreground placeholder:text-muted-foreground/60 outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 transition-colors"
-          />
-          {/* The ⌘K badge was removed: no command palette exists, so the hint
-              pointed at a feature that was never built. */}
         </div>
       </div>
 

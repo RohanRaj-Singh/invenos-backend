@@ -33,7 +33,7 @@ export default function SetupPage() {
   return (
     <>
       <Head title="Set up Invenos" />
-      <div className="min-h-screen bg-gray-50 px-4 py-10">
+      <div className="min-h-screen bg-gray-50 dark:bg-background px-4 py-10">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
           <div className="flex items-center gap-3">
             <div className="flex size-12 items-center justify-center rounded-xl bg-primary/10">

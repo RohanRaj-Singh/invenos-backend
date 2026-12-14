@@ -42,7 +42,7 @@ export default function ContactDetailPage() {
 
   if (!contact) {
     return (
-      <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto pb-[calc(5rem+var(--safe-bottom))] sm:pb-8">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto pb-6 sm:pb-8">
         <div className="flex flex-col items-center justify-center py-24 text-sm text-muted-foreground">
           <User className="size-12 text-muted-foreground/30 mb-4" />
           <h2 className="text-lg font-semibold text-foreground mb-1">Contact not found</h2>
@@ -57,7 +57,7 @@ export default function ContactDetailPage() {
   const isPayable = contact.balance_type === 'payable'
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-5 pb-20 sm:pb-8">
+    <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto space-y-5 pb-6 sm:pb-8">
       <div className="flex items-center justify-between">
         <button onClick={() => router.visit('/contacts')} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
           <ArrowLeft className="size-4" /> <span>Back to contacts</span>

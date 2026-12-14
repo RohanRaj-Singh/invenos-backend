@@ -27,7 +27,7 @@ export function MobileCartActions({ discount, onDiscount, onHold, onClear }: Mob
       <button
         type="button"
         onClick={onDiscount}
-        className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+        className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
       >
         <Percent className="size-3.5" />
         {discount > 0 ? formatCurrency(discount) : 'Discount'}
@@ -37,7 +37,7 @@ export function MobileCartActions({ discount, onDiscount, onHold, onClear }: Mob
         <button
           type="button"
           onClick={onHold}
-          className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+          className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
         >
           <Pause className="size-3.5" /> Hold
         </button>
@@ -47,7 +47,7 @@ export function MobileCartActions({ discount, onDiscount, onHold, onClear }: Mob
         type="button"
         onClick={onClear}
         aria-label="Clear cart"
-        className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-border text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
       >
         <Trash2 className="size-3.5" />
       </button>

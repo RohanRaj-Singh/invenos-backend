@@ -12,7 +12,7 @@ export default function ResetPasswordPage() {
   const [saving, setSaving] = useState(false)
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-background px-4">
       <Card className="w-full max-w-sm shadow-lg">
         <CardHeader className="pb-2">
           <CardTitle className="text-xl">Choose a new password</CardTitle>

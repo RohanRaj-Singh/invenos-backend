@@ -1,6 +1,4 @@
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Trash2 } from 'lucide-react'
+import { ConfirmSheet } from '@/features/mobile'
 
 interface ClearConfirmDialogProps {
   open: boolean
@@ -9,6 +7,12 @@ interface ClearConfirmDialogProps {
   onConfirm: () => void
 }
 
+/**
+ * Clear-cart confirmation shared by POS and Purchase Bill.
+ *
+ * The public API is unchanged; the surface is now ConfirmSheet, so phones get
+ * the bottom sheet and desktop keeps the centred dialog.
+ */
 export function ConfirmClearDialog({
   open,
   onOpenChange,
@@ -16,25 +20,14 @@ export function ConfirmClearDialog({
   onConfirm,
 }: ClearConfirmDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm gap-0 p-0">
-        <DialogHeader className="p-5 pb-0">
-          <DialogTitle className="text-base">Clear Cart?</DialogTitle>
-        </DialogHeader>
-        <div className="p-5 space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Remove all {itemCount} item{itemCount > 1 ? 's' : ''}? This cannot be undone.
-          </p>
-          <div className="flex gap-2">
-            <Button variant="outline" className="flex-1 h-10" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" className="flex-1 h-10 gap-1.5" onClick={onConfirm}>
-              <Trash2 className="size-4" /> Clear All
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <ConfirmSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Clear Cart?"
+      description={`Remove all ${itemCount} item${itemCount === 1 ? '' : 's'}? This cannot be undone.`}
+      confirmLabel="Clear All"
+      variant="destructive"
+      onConfirm={onConfirm}
+    />
   )
 }

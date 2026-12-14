@@ -65,7 +65,7 @@ function EditableQty({ value, onSave }: { value: number; onSave: (v: number) => 
           if (e.key === 'Enter') { const v = parseFloat(input); if (!isNaN(v) && v > 0) onSave(v); setEditing(false) }
           if (e.key === 'Escape') setEditing(false)
         }}
-        className="w-14 h-8 text-center text-sm font-bold rounded-lg border border-primary bg-background outline-none tabular-nums"
+        className="w-14 h-11 text-center text-sm font-bold rounded-lg border border-primary bg-background outline-none tabular-nums"
         autoFocus
       />
     )
@@ -73,7 +73,7 @@ function EditableQty({ value, onSave }: { value: number; onSave: (v: number) => 
 
   return (
     <button onClick={() => { setEditing(true); setInput(String(value)) }}
-      className="w-12 h-8 flex items-center justify-center text-sm font-semibold tabular-nums hover:bg-muted/50 rounded-lg transition-colors border border-dashed border-transparent hover:border-border"
+      className="w-12 h-11 flex items-center justify-center text-sm font-semibold tabular-nums hover:bg-muted/50 rounded-lg transition-colors border border-dashed border-transparent hover:border-border"
     >
       {value}
     </button>
@@ -100,7 +100,7 @@ function EditablePrice({ value, onSave, label }: { value: number; onSave: (v: nu
           onChange={(e) => setInput(e.target.value)}
           onBlur={() => { const v = parseFloat(input); if (!isNaN(v) && v > 0) onSave(v); setEditing(false) }}
           onKeyDown={(e) => { if (e.key === 'Enter') { const v = parseFloat(input); if (!isNaN(v) && v > 0) onSave(v); setEditing(false) } if (e.key === 'Escape') setEditing(false) }}
-          className="w-20 h-7 px-2 rounded border border-primary bg-background text-sm font-semibold text-right outline-none tabular-nums"
+          className="w-20 h-11 px-2 rounded border border-primary bg-background text-sm font-semibold text-right outline-none tabular-nums"
           autoFocus
         />
       </div>
@@ -109,7 +109,7 @@ function EditablePrice({ value, onSave, label }: { value: number; onSave: (v: nu
 
   return (
     <button onClick={() => setEditing(true)}
-      className="text-sm font-semibold tabular-nums hover:bg-muted/50 px-1.5 py-0.5 rounded transition-colors"
+      className="inline-flex min-h-11 items-center text-sm font-semibold tabular-nums hover:bg-muted/50 px-1.5 rounded transition-colors"
     >
       {formatUnitPrice(value)}
     </button>
@@ -193,14 +193,14 @@ export default function MobileCartList({
                   <button
                     onClick={() => setActionItem(item)}
                     aria-label={`More actions for ${item.productName}`}
-                    className="flex items-center justify-center size-8 rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="flex items-center justify-center size-11 rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     <MoreVertical className="size-4" />
                   </button>
                 )}
                 <button
                   onClick={() => onRemove(item.id)}
-                  className="flex items-center justify-center size-8 rounded-lg hover:bg-red-50 text-muted-foreground hover:text-red-500 transition-colors"
+                  className="flex items-center justify-center size-11 rounded-lg hover:bg-red-50 text-muted-foreground hover:text-red-500 transition-colors"
                   aria-label={`Remove ${item.productName}`}
                 >
                   <Trash2 className="size-3.5" />
@@ -227,7 +227,7 @@ export default function MobileCartList({
               <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => onUpdateQty(item.id, -step)}
-                  className="flex items-center justify-center size-9 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:border-ring transition-colors"
+                  className="flex items-center justify-center size-11 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:border-ring transition-colors"
                   aria-label="Decrease quantity"
                 >
                   <Minus className="size-3.5" />
@@ -235,7 +235,7 @@ export default function MobileCartList({
                 <EditableQty value={item.quantity} onSave={(v) => onUpdateQty(item.id, v - item.quantity)} />
                 <button
                   onClick={() => onUpdateQty(item.id, step)}
-                  className="flex items-center justify-center size-9 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:border-ring transition-colors"
+                  className="flex items-center justify-center size-11 rounded-lg border border-input bg-background text-muted-foreground hover:text-foreground hover:border-ring transition-colors"
                   aria-label="Increase quantity"
                 >
                   <Plus className="size-3.5" />

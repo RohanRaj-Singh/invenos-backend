@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { router } from '@inertiajs/react'
+import { router, usePage } from '@inertiajs/react'
 import {
   ArrowLeft, FileDown, Maximize2, Printer, Share2, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
@@ -7,7 +7,9 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { formatCurrency, formatDate } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { shareInvoice } from '@/lib/share-invoice'
+import { isPrintPage } from '@/layouts/print-pages'
 import type { DocumentContext } from '@/domain/printing/context'
 import ProfileSelector, { type PrintProfileChoice } from './ProfileSelector'
 import ScaledPaper from './ScaledPaper'
@@ -61,6 +63,8 @@ export default function PrintWorkspace({
   profiles, profileSwitchUrl, profileSwitchParams, pdfUrl, pdfFilename, whatsappNumber,
   alternatePdf, backUrl, printLabel, actions, batch, children,
 }: PrintWorkspaceProps) {
+  const { component } = usePage()
+  const bare = isPrintPage(component)
   const [zoom, setZoom] = useState(1)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -258,7 +262,17 @@ export default function PrintWorkspace({
         </aside>
       </div>
 
-      <div className="no-print fixed inset-x-0 bottom-[calc(4rem+var(--safe-bottom))] z-30 border-t bg-background/95 px-3 py-2 backdrop-blur md:hidden">
+      <div
+        className={cn(
+          'no-print fixed inset-x-0 z-30 border-t bg-background/95 px-3 pt-2 backdrop-blur md:hidden',
+          // A bare print page has no BottomNav, so the bar owns the bottom
+          // edge and the home-indicator inset. Inside the shell the nav owns
+          // both, and the bar stacks directly above it.
+          bare
+            ? 'bottom-0 pb-[calc(0.5rem+var(--safe-bottom))]'
+            : 'bottom-[calc(4rem+var(--safe-bottom))] pb-2',
+        )}
+      >
         <div className="mx-auto flex max-w-lg items-center gap-2">
           <Button className="min-h-11 flex-1" onClick={print}>
             <Printer className="size-4" /> {printLabel ?? 'Print'}

@@ -1,120 +1,101 @@
-import { usePage, router } from '@inertiajs/react'
-import { useState } from 'react'
+import { router, usePage } from '@inertiajs/react'
 import { MoreHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/features/auth/AuthContext'
 import { useCompanyContext } from '@/features/company/use-company'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
-import {
-  moreNavigation,
-  mobileNavigation,
-  navigationLabel,
-  visibleNavigation,
-  type NavigationItem,
-} from '@/features/navigation/registry'
+import { navigationLabel } from '@/features/navigation/registry'
+import { activeNavigationKey, primaryMobileNavigation } from '@/features/navigation/mobile-navigation'
 
-export function hidesBottomNav(url: string) {
-  return url === '/sales/pos'
+interface BottomNavProps {
+  /** Opens the shared full-navigation Drawer. */
+  onOpenMore: () => void
 }
 
-export default function BottomNav() {
-  const { url, props } = usePage()
-  const page = props as any
+/**
+ * Mobile bottom navigation.
+ *
+ * Visibility is owned by AppLayout (`navigationMode`), so this component has
+ * no responsive hiding of its own. It presents permitted primary shortcuts
+ * plus More, which opens the full sidebar navigation Drawer.
+ */
+export default function BottomNav({ onOpenMore }: BottomNavProps) {
+  const { url } = usePage()
   const { company } = useCompanyContext()
   const { can, canModule, hasCapability } = useAuth()
-  const [moreOpen, setMoreOpen] = useState(false)
-
-  if (hidesBottomNav(url)) return null
 
   const businessType = company?.business_type
-  const auth = { can, canModule, hasCapability, businessType }
-  const moreItems = visibleNavigation(moreNavigation, auth).filter((item) => {
-    if (item.key !== 'workspace') return true
-    return page.organizationAdmin === true
-      || (page.companies ?? []).length > 1
-      || page.auth?.user?.is_platform_admin === true
-  })
-  const visibleMobileNav = visibleNavigation(mobileNavigation, auth)
-    .filter((item) => item.key !== 'home' || !!company)
-    .filter((item) => item.key !== 'more' || moreItems.length > 0)
-
-  const isActive = (href: string) => href === '/' ? url === '/' : url.startsWith(href)
-
-  const renderMoreItem = (item: NavigationItem) => {
-    const Icon = item.icon
-    return (
-      <button
-        key={item.key}
-        onClick={() => {
-          setMoreOpen(false)
-          router.visit(item.href ?? '/')
-        }}
-        className={cn(
-          'flex flex-col items-center gap-2 py-4 rounded-xl text-sm font-medium transition-colors',
-          isActive(item.href ?? '/')
-            ? 'bg-primary/10 text-primary'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-        )}
-      >
-        <Icon className="size-6" />
-        <span>{navigationLabel(item, businessType)}</span>
-      </button>
-    )
-  }
+  const items = primaryMobileNavigation({ can, canModule, hasCapability, businessType })
+  const activeKey = activeNavigationKey(items, url)
+  const moreActive = activeKey === null
 
   return (
-    <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-background border-t border-border pb-safe">
-      <div className="flex items-center justify-around h-16 px-2">
-        {visibleMobileNav.map((item) => {
-          const Icon = item.icon
-          const active = isActive(item.href ?? '/')
+    <nav
+      aria-label="Primary"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background pb-safe"
+      >
+        <div className="flex h-16 items-center justify-around px-2">
+          {items.map((item) => {
+            const Icon = item.icon
+            const active = item.key === activeKey
+            const label = navigationLabel(item, businessType)
 
-          if (item.key === 'more') {
-            return (
-              <Sheet key={item.key} open={moreOpen} onOpenChange={setMoreOpen}>
-                <SheetTrigger>
-                  <span className={cn('flex flex-col items-center justify-center gap-0.5 h-full px-3 py-1 min-w-[64px] text-[10px] font-medium transition-colors cursor-pointer', moreOpen ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-                    <MoreHorizontal className="size-5" />
-                    <span>More</span>
-                  </span>
-                </SheetTrigger>
-                <SheetContent side="bottom" className="pb-8 rounded-t-2xl">
-                  <SheetHeader className="pb-2">
-                    <SheetTitle className="text-left text-base">More</SheetTitle>
-                  </SheetHeader>
-                  <div className="grid grid-cols-3 gap-3 px-4 pt-2">
-                    {moreItems.map(renderMoreItem)}
+            if (item.prominent) {
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => router.visit(item.href ?? '/')}
+                  aria-current={active ? 'page' : undefined}
+                  className="relative -mt-4 flex flex-col items-center justify-center"
+                >
+                  <div
+                    className={cn(
+                      'flex size-14 items-center justify-center rounded-full shadow-lg transition-all',
+                      active
+                        ? 'scale-110 bg-primary text-primary-foreground shadow-primary/25'
+                        : 'bg-primary text-primary-foreground',
+                    )}
+                  >
+                    <Icon className="size-6" />
                   </div>
-                </SheetContent>
-              </Sheet>
-            )
-          }
+                  <span className={cn('mt-0.5 text-[10px] font-medium', active ? 'text-foreground' : 'text-muted-foreground')}>
+                    {label}
+                  </span>
+                </button>
+              )
+            }
 
-          if (item.prominent) {
             return (
-              <button key={item.key} onClick={() => router.visit(item.href ?? '/')} className="relative flex flex-col items-center justify-center -mt-4">
-                <div className={cn('flex items-center justify-center size-14 rounded-full shadow-lg transition-all', active ? 'bg-primary text-primary-foreground scale-110 shadow-primary/25' : 'bg-primary text-primary-foreground')}>
-                  <Icon className="size-6" />
-                </div>
-                <span className={cn('text-[10px] font-medium mt-0.5', active ? 'text-foreground' : 'text-muted-foreground')}>{navigationLabel(item, businessType)}</span>
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => router.visit(item.href ?? '/')}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex h-full min-w-[64px] flex-col items-center justify-center gap-0.5 px-3 py-1 text-[10px] font-medium transition-colors',
+                  active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Icon className="size-5" />
+                <span>{label}</span>
               </button>
             )
-          }
+          })}
 
-          return (
-            <button key={item.key} onClick={() => router.visit(item.href ?? '/')} className={cn('flex flex-col items-center justify-center gap-0.5 h-full px-3 py-1 min-w-[64px] text-[10px] font-medium transition-colors', active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-              <Icon className="size-5" />
-              <span>{navigationLabel(item, businessType)}</span>
-            </button>
-          )
-        })}
-      </div>
-    </nav>
+          <button
+            type="button"
+            onClick={onOpenMore}
+            aria-haspopup="dialog"
+            aria-current={moreActive ? 'page' : undefined}
+            className={cn(
+              'flex h-full min-w-[64px] flex-col items-center justify-center gap-0.5 px-3 py-1 text-[10px] font-medium transition-colors',
+              moreActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <MoreHorizontal className="size-5" />
+            <span>More</span>
+          </button>
+        </div>
+      </nav>
   )
 }

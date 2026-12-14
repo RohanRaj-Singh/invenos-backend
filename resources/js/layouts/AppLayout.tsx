@@ -2,29 +2,40 @@ import { useState, useEffect, type ReactNode } from 'react'
 import { Head, usePage } from '@inertiajs/react'
 import Sidebar from './Sidebar'
 import Header from './Header'
-import BottomNav, { hidesBottomNav } from './BottomNav'
+import BottomNav from './BottomNav'
+import { navigationMode } from './navigation-mode'
+import { SidebarDrawer } from '@/features/navigation/SidebarDrawer'
 import { cn } from '@/lib/utils'
+import { useDeviceProfile } from '@/features/mobile/useDeviceProfile'
 import { useFlashToasts } from '@/features/shared/use-flash-toasts'
 import { RouteProgress } from '@/components/RouteProgress'
+import { initialDarkMode, setDarkMode } from '@/lib/theme'
+
 interface AppLayoutProps {
   children?: ReactNode
   title?: string
 }
 
 export default function AppLayout({ children, title }: AppLayoutProps) {
-  const { url } = usePage()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [dark, setDark] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches
-    }
-    return false
-  })
+  const { component } = usePage()
+  const device = useDeviceProfile()
+  const mode = navigationMode(device, component)
+  // Persistent sidebar visibility (desktop/large tablet) and the side Drawer
+  // (phone/small tablet) are separate surfaces with separate state.
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const [dark, setDark] = useState(() => initialDarkMode())
 
   useFlashToasts()
 
+  /** Same trigger: collapse the persistent rail, or open the Drawer. */
+  const toggleNavigation = () => {
+    if (mode.sidebar) setSidebarOpen((open) => !open)
+    else setDrawerOpen(true)
+  }
+
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark)
+    setDarkMode(dark)
   }, [dark])
 
   // One central keyboard-inset strategy for the whole app.
@@ -77,37 +88,30 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
       <RouteProgress />
 
       <div className="app-shell flex overflow-hidden bg-background">
-        {/* Mobile sidebar overlay */}
-        {sidebarOpen && (
-          <div
-            data-print="hide"
-            className="fixed inset-0 z-40 bg-black/30 md:hidden"
-            onClick={() => setSidebarOpen(false)}
-          />
+        {mode.sidebar && sidebarOpen && (
+          <div data-print="hide">
+            <Sidebar />
+          </div>
         )}
 
-        {/* Mobile sidebar drawer */}
+        {/* Main area */}
         <div
-          data-print="hide"
           className={cn(
-            'fixed inset-y-0 left-0 z-50 w-64 flex flex-col bg-background border-r border-border transform transition-transform duration-200 ease-in-out md:hidden',
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+            'flex flex-col flex-1 min-w-0',
+            mode.bottomNav && 'pb-nav-safe print:pb-0',
+            mode.safeArea && 'pb-safe print:pb-0',
           )}
         >
-          <Sidebar mobile onClose={() => setSidebarOpen(false)} />
-        </div>
-
-        {/* Desktop sidebar */}
-        <div className="hidden md:block" data-print="hide">
-          <Sidebar />
-        </div>
-
-        {/* Main area */}
-        <div className={cn('flex flex-col flex-1 min-w-0', !hidesBottomNav(url) && 'pb-nav-safe md:pb-0 print:pb-0')}>
           <Header
-            onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
             dark={dark}
-            onToggleDark={() => setDark(!dark)}
+            onToggleDark={() => {
+              const next = !dark
+              setDark(next)
+              // A user choice survives navigation and reloads, including print
+              // pages that do not mount this layout.
+              setDarkMode(next, true)
+            }}
+            onToggleNavigation={toggleNavigation}
           />
 
           <main className="app-main flex-1 overflow-y-auto">
@@ -115,10 +119,15 @@ export default function AppLayout({ children, title }: AppLayoutProps) {
           </main>
         </div>
 
-        {/* Bottom navigation (mobile only) */}
-        <div data-print="hide">
-          <BottomNav />
-        </div>
+        {/* Bottom navigation (mobile/tablet portrait) */}
+        {mode.bottomNav && (
+          <div data-print="hide">
+            <BottomNav onOpenMore={() => setDrawerOpen(true)} />
+          </div>
+        )}
+
+        {/* Full navigation Drawer for phones and small tablets. */}
+        <SidebarDrawer open={drawerOpen} onOpenChange={setDrawerOpen} />
       </div>
     </>
   )

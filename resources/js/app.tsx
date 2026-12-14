@@ -7,22 +7,15 @@ import { createRoot } from 'react-dom/client';
 import { Toaster } from 'sonner';
 import AppLayout from './layouts/AppLayout';
 import WorkspaceLayout from './layouts/WorkspaceLayout';
+import { isPrintPage } from './layouts/print-pages';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { configureFormatting } from '@/lib/format';
+import { initializeTheme } from './lib/theme';
 
 const appName = import.meta.env.VITE_APP_NAME || 'Invenos';
 
-// Print documents render without the app shell; the shell's overflow clips
-// everything below the first viewport when the browser paginates.
-const PRINT_PAGES = new Set([
-    'sales/SalePrint',
-    'purchases/PurchasePrint',
-    'payments/PaymentPrint',
-    'reports/StockPrint',
-    'returns/SaleReturnPrint',
-    'returns/PurchaseReturnPrint',
-    'expenses/ExpensePrint',
-]);
+// Every layout (company shell, workspace, print pages) shares one theme.
+initializeTheme();
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
@@ -31,7 +24,7 @@ createInertiaApp({
             `./Pages/${name}.tsx`,
             import.meta.glob('./Pages/**/*.tsx'),
         ).then((page: any) => {
-            if (PRINT_PAGES.has(name)) {
+            if (isPrintPage(name)) {
                 page.default.layout = (page: any) => page;
                 return page;
             }

@@ -25,7 +25,10 @@ function Checkbox({ className, expandHitArea = false, ...props }: CheckboxProps)
         // The pseudo-element extends the pointer target over the surrounding
         // padding. It is absolutely positioned, so it does not move anything and
         // clicks still resolve to this single element (no double trigger).
-        expandHitArea && 'relative after:absolute after:-inset-3 after:content-[""]',
+        // On touch-primary devices this is automatic (~44px); desktop keeps the
+        // compact 16px control.
+        'coarse:relative coarse:after:absolute coarse:after:-inset-3.5 coarse:after:content-[""]',
+        expandHitArea && 'relative after:absolute after:-inset-3.5 after:content-[""]',
         className
       )}
       {...props}

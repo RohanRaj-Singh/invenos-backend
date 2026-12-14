@@ -115,8 +115,10 @@ export default function PaymentsListPage() {
     })
   }
 
+  // Bottom-nav clearance belongs to AppLayout; the extra mobile padding is
+  // only for the floating action button, which overlays the page.
   return (
-    <div className="min-h-screen bg-muted/30 pb-[calc(7rem+var(--safe-bottom))] sm:pb-8">
+    <div className="min-h-full bg-muted/30 pb-24 sm:pb-8">
       {/* ── Sticky header ── */}
       <div className="sticky top-0 z-10 bg-background/90 backdrop-blur-md border-b border-border">
         <div className="flex items-center justify-between px-4 sm:px-6 lg:px-8 h-14 sm:h-16 max-w-7xl mx-auto">

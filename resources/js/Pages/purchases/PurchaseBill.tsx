@@ -49,7 +49,7 @@ import { ConfirmClearDialog } from '@/features/transactions/dialogs/ClearConfirm
 import { toast } from 'sonner'
 import type { PaymentMethod } from '@/types'
 import MobileCartList from '@/features/billing/MobileCartList'
-import { MobileStickyActions, MobileBottomSheet, MobilePageContainer, MobileEmptyState } from '@/features/mobile'
+import { MobileStickyActions, MobileBottomSheet, MobilePageContainer, MobileEmptyState, useUnsavedChanges, UnsavedChangesConfirm } from '@/features/mobile'
 import { MobileCartActions } from '@/features/billing/MobileCartActions'
 import MobilePaymentDrawer from '@/features/billing/MobilePaymentDrawer'
 import QuickProductSheet from '@/features/products/QuickProductSheet'
@@ -311,16 +311,10 @@ export default function PurchaseBillPage() {
     })
   }, [cart, supplier, discount, discountPercent, discountMode, amountPaid, paymentMethod, date])
 
-  // The bill is only persisted in the browser, so a navigation would lose it.
-  useEffect(() => {
-    if (cart.length === 0) return
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [cart.length])
+  // The bill is only persisted in the browser, so leaving must not silently
+  // discard it. Same dirty definition as the previous unload guard: a
+  // non-empty cart.
+  const unsavedChanges = useUnsavedChanges({ isDirty: cart.length > 0 })
 
   // ── Stock labels ──
   const getStockLabel = useCallback(
@@ -1202,6 +1196,8 @@ export default function PurchaseBillPage() {
         documentLabel="purchase"
         extra={[PARTY_SHORTCUT, QUANTITY_SHORTCUT]}
       />
+
+      <UnsavedChangesConfirm changes={unsavedChanges} />
     </div>
   )
 }

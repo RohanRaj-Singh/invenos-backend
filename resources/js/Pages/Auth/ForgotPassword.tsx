@@ -10,7 +10,7 @@ export default function ForgotPasswordPage() {
   const [sending, setSending] = useState(false)
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-background px-4">
       <Card className="w-full max-w-sm shadow-lg">
         <CardHeader className="pb-2">
           <CardTitle className="text-xl">Reset your password</CardTitle>

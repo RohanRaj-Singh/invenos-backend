@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { formatCurrency } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { ConfirmSheet, MobileEmptyState } from '@/features/mobile'
 
 const METHOD_COLORS: Record<string, string> = {
   cash: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400',
@@ -169,9 +170,16 @@ export default function ExpenseListPage() {
       {/* Card list (mobile) */}
       <div className="sm:hidden space-y-2">
         {filtered.length === 0 ? (
-          <div className="text-center py-16 text-sm text-muted-foreground">
-            {allExpenses.length === 0 ? 'No expenses recorded yet.' : 'No expenses match your filters.'}
-          </div>
+          <MobileEmptyState
+            compact
+            icon={<Wallet />}
+            title={allExpenses.length === 0 ? 'No expenses yet' : 'No expenses match your filters'}
+            description={
+              allExpenses.length === 0
+                ? 'Recorded expenses will appear here.'
+                : 'Try a different search or clear the filters.'
+            }
+          />
         ) : (
           filtered.map((exp: any) => (
             <button key={exp.id} onClick={() => router.visit(`/expenses/${exp.id}`)} className="w-full text-left group">
@@ -200,19 +208,16 @@ export default function ExpenseListPage() {
         )}
       </div>
 
-      {/* Delete confirmation dialog */}
-      {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setConfirmDelete(null)}>
-          <div className="bg-background rounded-xl p-6 max-w-sm mx-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-semibold mb-2">Delete Expense?</h3>
-            <p className="text-sm text-muted-foreground mb-4">This action cannot be undone. Are you sure you want to delete this expense?</p>
-            <div className="flex items-center justify-end gap-2">
-              <button onClick={() => setConfirmDelete(null)} className="px-4 py-2 text-sm font-medium rounded-lg border border-border hover:bg-muted transition-colors">Cancel</button>
-              <button onClick={() => handleDelete(confirmDelete)} className="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors">Delete</button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Delete confirmation */}
+      <ConfirmSheet
+        open={confirmDelete !== null}
+        onOpenChange={(open) => { if (!open) setConfirmDelete(null) }}
+        title="Delete Expense?"
+        description="This action cannot be undone. Are you sure you want to delete this expense?"
+        confirmLabel="Delete expense"
+        variant="destructive"
+        onConfirm={() => { if (confirmDelete) handleDelete(confirmDelete) }}
+      />
     </div>
   )
 }

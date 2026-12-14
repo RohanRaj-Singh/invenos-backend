@@ -69,7 +69,7 @@ export default function UnitSelector({
               disabled={disabled}
               onClick={() => { if (!selected) onChange(option.id) }}
               className={cn(
-                'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-50',
+                'rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 coarse:min-h-11',
                 selected
                   ? 'bg-primary text-primary-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',
@@ -90,7 +90,7 @@ export default function UnitSelector({
       disabled={disabled}
       aria-label="Unit"
       className={cn(
-        'h-8 w-full rounded-lg border border-input bg-background px-2 text-xs outline-none focus:border-ring disabled:opacity-50',
+        'h-8 w-full rounded-lg border border-input bg-background px-2 text-xs outline-none focus:border-ring disabled:opacity-50 coarse:h-11',
         className,
       )}
     >

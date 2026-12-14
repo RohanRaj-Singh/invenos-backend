@@ -11,6 +11,7 @@ import DateFilter, { type DateFilterValue } from '@/features/shared/DateFilter'
 import { BulkActionBar } from '@/features/shared/BulkActionBar'
 import { ConfirmActionDialog } from '@/features/shared/ConfirmActionDialog'
 import { useRowSelection } from '@/features/shared/use-row-selection'
+import { MobileEmptyState } from '@/features/mobile'
 import { toast } from 'sonner'
 
 const sourceBadge: Record<string, string> = {
@@ -68,6 +69,11 @@ export default function SalesListPage() {
       return true
     })
   }, [list, filterSource])
+
+  const hasActiveFilters =
+    search.trim() !== '' ||
+    filterSource !== 'all' ||
+    Boolean(dateFilter.dateFrom || dateFilter.dateTo)
 
   const totalAmount = useMemo(() => filtered.reduce((s: number, x: any) => s + (x.grand_total || 0), 0), [filtered])
 
@@ -345,10 +351,16 @@ export default function SalesListPage() {
       {/* ── Mobile Cards ── */}
       <div className="md:hidden space-y-2">
         {filtered.length === 0 ? (
-          <div className="text-center py-16">
-            <Receipt className="size-10 text-muted-foreground/50 mx-auto mb-3" />
-            <p className="text-sm text-muted-foreground">No sales found.</p>
-          </div>
+          <MobileEmptyState
+            compact
+            icon={<Receipt />}
+            title={hasActiveFilters ? 'No sales match your filters' : 'No sales yet'}
+            description={
+              hasActiveFilters
+                ? 'Try a different search or clear the filters.'
+                : 'Completed sales will appear here.'
+            }
+          />
         ) : (
           filtered.map((s: any) => {
             const srcText = sourceText[s.source] || sourceText.pos

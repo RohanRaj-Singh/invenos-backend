@@ -11,6 +11,7 @@ import { getUnit, getBaseUnitOptions, getDefaultUnitForCategory } from '@/lib/un
 import { resolveUnitDisplay, formatStock } from '@/lib/product-unit-display'
 import { calculateMargin } from '@/lib/product-adapter'
 import UnitRelationEditor from '@/components/unit/UnitRelationEditor'
+import { useUnsavedChanges, UnsavedChangesConfirm } from '@/features/mobile'
 import { useAuth } from '@/features/auth/AuthContext'
 import { transformRelationships } from '@/lib/unit-relation-transformer'
 import type { UnitRelation } from '@/lib/unit-relation-validator'
@@ -298,6 +299,25 @@ export default function ProductForm({ mode, categories = [], product = null, gen
     isEditing, product, localCategories,
   ])
 
+  // ── Unsaved changes ──
+  // The submitted payload is the dirty definition: it covers every field the
+  // server receives, so a new field cannot be forgotten. The baseline is
+  // captured on mount and refreshed after a successful save (including
+  // Save & Add Next, which resets the form in place).
+  const payloadSnapshot = useMemo(() => JSON.stringify(buildPayload()), [buildPayload])
+  const baselineRef = useRef<string | null>(null)
+  const [baselineVersion, setBaselineVersion] = useState(0)
+
+  useEffect(() => {
+    baselineRef.current = payloadSnapshot
+    // Only on mount and after an explicit baseline bump; ordinary edits must
+    // not move the baseline.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [baselineVersion])
+
+  const isDirty = baselineRef.current !== null && payloadSnapshot !== baselineRef.current
+  const unsavedChanges = useUnsavedChanges({ isDirty })
+
   // ── Save handlers ──
 
   const validate = useCallback((): boolean => {
@@ -339,6 +359,8 @@ export default function ProductForm({ mode, categories = [], product = null, gen
           }])
           setTimeout(() => nameInputRef.current?.focus(), 0)
         }
+        // The save succeeded: the current payload becomes the clean baseline.
+        setBaselineVersion((version) => version + 1)
         setSaving(false)
       },
       onError: (errs) => {
@@ -593,6 +615,8 @@ export default function ProductForm({ mode, categories = [], product = null, gen
           </div>
         </CardContent>
       </Card>
+
+      <UnsavedChangesConfirm changes={unsavedChanges} />
     </div>
   )
 }

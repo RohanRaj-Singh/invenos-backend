@@ -3,7 +3,9 @@
 .print-only { display: none; }
 
 @media screen {
-  body { background: #f3f4f6 !important; }
+  /* Theme-aware workspace backdrop. The paper below stays white in both
+     themes, so the surrounding chrome must not be forced light in dark mode. */
+  body { background: var(--muted) !important; }
 
   /* Width is set inline by PrintLayout from the resolved paper size: an 80 mm
      roll and an A4 sheet are visibly different pages, not both "full width". */
@@ -160,6 +162,33 @@
   --doc-brand: #0f766e;
   --doc-ink: #111827;
   --doc-line: #e5e7eb;
+}
+
+/* The paper is a light document even when the application chrome is dark.
+   Scoping the palette here makes every theme utility inside the document
+   resolve to the values print media already forces, so the preview and the
+   printed page agree in both themes. */
+.print-paper {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --popover: #ffffff;
+  --popover-foreground: #111827;
+  --muted: #f3f4f6;
+  --muted-foreground: #4b5563;
+  --border: #e5e7eb;
+  --input: #e5e7eb;
+  --primary: #0f766e;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f4f6;
+  --secondary-foreground: #111827;
+  --accent: #f3f4f6;
+  --accent-foreground: #111827;
+  --destructive: #b91c1c;
+  --destructive-foreground: #ffffff;
+  --ring: #94a3b8;
 }
 
 .print-paper {

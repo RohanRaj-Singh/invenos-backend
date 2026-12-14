@@ -330,7 +330,7 @@ export default function PrintSettingsPage() {
   )
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 pb-24 sm:p-6 sm:pb-24 md:pb-8 lg:p-8">
+    <div className="mx-auto max-w-7xl space-y-5 p-4 pb-6 sm:p-6 sm:pb-6 md:pb-8 lg:p-8">
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
           <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-teal-600/20 to-teal-600/5">

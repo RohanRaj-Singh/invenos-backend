@@ -248,9 +248,6 @@ Route::middleware(['auth', 'company.required'])->group(function () {
             ->middleware('company.permission:products,edit')
             ->name('inventory.import-template');
 
-        Route::get('/movements', [InventoryController::class, 'movements'])->middleware('company.permission:inventory,view')->name('inventory.movements');
-        Route::get('/low-stock', [InventoryController::class, 'lowStock'])->middleware('company.permission:inventory,view')->name('inventory.low-stock');
-        Route::get('/valuation', [InventoryController::class, 'valuation'])->middleware('company.permission:inventory,view')->name('inventory.valuation');
         Route::post('/adjust', [InventoryController::class, 'adjust'])->middleware('company.permission:inventory,adjustStock')->name('inventory.adjust');
         Route::get('/add', [ProductController::class, 'create'])->middleware('company.permission:products,create')->name('inventory.create');
         Route::post('/', [ProductController::class, 'store'])->middleware('company.permission:products,create')->name('inventory.store');
@@ -475,8 +472,6 @@ Route::middleware(['auth', 'company.required'])->group(function () {
     Route::prefix('reports')->middleware(['company.capability:reports.core', 'company.permission:reports,view'])->group(function () {
         Route::get('/', [ReportController::class, 'index'])->name('reports.index');
         Route::get('/sales', [ReportController::class, 'salesRegister'])->name('reports.sales');
-        Route::get('/sales/by-customer', [ReportController::class, 'salesByCustomer'])->name('reports.sales.by-customer');
-        Route::get('/sales/top-products', [ReportController::class, 'topProducts'])->name('reports.sales.top-products');
         Route::get('/purchases', [ReportController::class, 'purchaseRegister'])->name('reports.purchases');
         Route::get('/stock', [ReportController::class, 'stockSummary'])
             ->middleware('company.permission:reports,view_financial')

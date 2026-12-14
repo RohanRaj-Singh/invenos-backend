@@ -124,7 +124,7 @@ export default function MobilePaymentDrawer({
             <div className="w-8 h-1 rounded-full bg-muted-foreground/20 mx-auto shrink-0" />
             <span className="text-sm font-semibold">Payment</span>
           </div>
-          <button onClick={onClose} aria-label="Close payment" className="flex items-center justify-center size-7 rounded-md hover:bg-muted transition-colors">
+          <button onClick={onClose} aria-label="Close payment" className="flex items-center justify-center size-11 rounded-md hover:bg-muted transition-colors">
             <X className="size-4" />
           </button>
         </div>
@@ -148,7 +148,7 @@ export default function MobilePaymentDrawer({
                     onClick={() => onMethodChange(pm.value)}
                     aria-pressed={selected}
                     className={cn(
-                      'px-2 py-2.5 rounded-xl border text-xs font-medium transition-all text-center',
+                      'min-h-11 rounded-xl border px-2 py-2.5 text-center text-xs font-medium transition-all',
                       selected
                         ? `${METHOD_COLORS[pm.value] || 'bg-primary/10 text-primary border-primary'} ring-1 ring-inset`
                         : 'border-input text-muted-foreground hover:text-foreground hover:border-ring'
@@ -201,7 +201,7 @@ export default function MobilePaymentDrawer({
                     onClick={() => onAmountChange(option.value)}
                     disabled={isZero && !canCredit}
                     className={cn(
-                      'rounded-lg border border-border py-2 text-xs font-medium transition-colors',
+                      'min-h-11 rounded-lg border border-border py-2 text-xs font-medium transition-colors',
                       'hover:bg-muted disabled:pointer-events-none disabled:opacity-40',
                       String(paid) === option.value && 'bg-foreground text-background border-foreground',
                     )}

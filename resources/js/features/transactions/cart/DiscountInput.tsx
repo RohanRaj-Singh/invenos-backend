@@ -144,7 +144,7 @@ export function DiscountInput({
             value={discount > 0 ? String(discount) : ''}
             onChange={(e) => applyFlat(e.target.value)}
             placeholder="0"
-            className="w-20 h-9 px-2 rounded-md border border-input bg-background text-sm text-right outline-none focus:border-ring tabular-nums"
+            className="w-20 h-9 px-2 rounded-md border border-input bg-background text-sm text-right outline-none focus:border-ring tabular-nums coarse:h-11"
             min="0"
           />
         </div>
@@ -155,7 +155,7 @@ export function DiscountInput({
             value={localPercent}
             onChange={(e) => applyPercent(e.target.value)}
             placeholder="0"
-            className="w-16 h-9 px-2 rounded-md border border-input bg-background text-sm text-right outline-none focus:border-ring tabular-nums"
+            className="w-16 h-9 px-2 rounded-md border border-input bg-background text-sm text-right outline-none focus:border-ring tabular-nums coarse:h-11"
             min="0"
             max="100"
           />
