@@ -22,41 +22,90 @@ class DashboardReportService
     {
         $today = now()->format('Y-m-d');
         $month = now()->format('Y-m');
+        $summary = $this->periodSummary($today, $today, $userId);
 
-        $ownSales = fn () => Sale::query()->when($userId !== null, function ($query) use ($userId) {
+        return [
+            'today_sales' => $summary['sales'],
+            'today_returns' => $summary['returns'],
+            'today_net_sales' => $summary['net_sales'],
+            'today_purchases' => $summary['purchases'],
+            'today_expenses' => $summary['expenses'],
+            'month_sales' => round($this->ownSales($userId)->where('date', 'like', "{$month}%")->sum('grand_total')),
+            'month_expenses' => $userId === null ? round(Expense::where('date', 'like', "{$month}%")->sum('amount')) : 0,
+            'low_stock_items' => $this->lowStockCount(),
+            'outstanding_receivables' => round($this->ownSales($userId)->where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
+            'recent_sales' => $this->recentSales($today, $today, $userId),
+        ];
+    }
+
+    /**
+     * Summary metrics for an arbitrary period.
+     *
+     * The dashboard's period selector drives these; keeping them identical to
+     * today()'s shape would have hidden the fact that they were always today.
+     */
+    public function forPeriod(string $from, string $to, ?int $userId = null): array
+    {
+        $summary = $this->periodSummary($from, $to, $userId);
+
+        return [
+            'sales' => $summary['sales'],
+            'returns' => $summary['returns'],
+            'net_sales' => $summary['net_sales'],
+            'purchases' => $summary['purchases'],
+            'expenses' => $summary['expenses'],
+            'low_stock_items' => $this->lowStockCount(),
+            'outstanding_receivables' => round($this->ownSales($userId)->where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
+            'recent_sales' => $this->recentSales($from, $to, $userId),
+        ];
+    }
+
+    private function ownSales(?int $userId)
+    {
+        return Sale::query()->when($userId !== null, function ($query) use ($userId) {
             $query->where(function ($scoped) use ($userId) {
                 $scoped->where('salesman_id', $userId)->orWhere('cashier_id', $userId);
             });
         });
+    }
 
-        $todaySales = $ownSales()->whereDate('date', $today)->sum('grand_total');
-        $todayReturns = $userId === null
+    /** @return array{sales: float, returns: float, net_sales: float, purchases: float, expenses: float} */
+    private function periodSummary(string $from, string $to, ?int $userId): array
+    {
+        $sales = $this->ownSales($userId)->whereBetween('date', [$from, $to])->sum('grand_total');
+        $returns = $userId === null
             ? ReturnModel::where('type', 'SALE')
                 ->where('status', 'completed')
-                ->whereDate('return_date', $today)
+                ->whereBetween('return_date', [$from, $to])
                 ->sum('grand_total')
             : 0;
-        $todayPurchases = $userId === null ? PurchaseBill::whereDate('date', $today)->sum('total_amount') : 0;
-        $todayExpenses = $userId === null ? Expense::whereDate('date', $today)->sum('amount') : 0;
+        $purchases = $userId === null ? PurchaseBill::whereBetween('date', [$from, $to])->sum('total_amount') : 0;
+        $expenses = $userId === null ? Expense::whereBetween('date', [$from, $to])->sum('amount') : 0;
 
         return [
-            'today_sales' => round($todaySales),
-            'today_returns' => round($todayReturns),
-            'today_net_sales' => round($todaySales - $todayReturns),
-            'today_purchases' => round($todayPurchases),
-            'today_expenses' => round($todayExpenses),
-            'month_sales' => round($ownSales()->where('date', 'like', "{$month}%")->sum('grand_total')),
-            'month_expenses' => $userId === null ? round(Expense::where('date', 'like', "{$month}%")->sum('amount')) : 0,
-            'low_stock_items' => CompanyProductStock::query()
-                ->whereIn('status', ['low-stock', 'out-of-stock'])
-                ->count(),
-            'outstanding_receivables' => round($ownSales()->where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
-            'recent_sales' => $ownSales()
-                ->with('customer')
-                ->orderBy('created_at', 'desc')
-                ->limit(5)
-                ->get(),
+            'sales' => round((float) $sales),
+            'returns' => round((float) $returns),
+            'net_sales' => round((float) $sales - (float) $returns),
+            'purchases' => round((float) $purchases),
+            'expenses' => round((float) $expenses),
         ];
+    }
+
+    private function lowStockCount(): int
+    {
+        return CompanyProductStock::query()
+            ->whereIn('status', ['low-stock', 'out-of-stock'])
+            ->count();
+    }
+
+    private function recentSales(string $from, string $to, ?int $userId)
+    {
+        return $this->ownSales($userId)
+            ->with('customer')
+            ->whereBetween('date', [$from, $to])
+            ->orderBy('created_at', 'desc')
+            ->limit(5)
+            ->get();
     }
 
     /**

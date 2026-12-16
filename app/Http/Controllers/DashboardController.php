@@ -41,7 +41,7 @@ class DashboardController extends Controller
         $from = $filters->dateFrom ?? now()->startOfMonth()->toDateString();
         $to = $filters->dateTo ?? now()->toDateString();
 
-        $metrics = $this->dashboardReport->today($viewerId);
+        $metrics = $this->dashboardReport->forPeriod($from, $to, $viewerId);
         $metrics['recent_sales'] = collect($metrics['recent_sales'])
             ->map(fn ($sale) => $sensitive->stripSale($sale->toArray()))
             ->values()
@@ -143,7 +143,10 @@ class DashboardController extends Controller
     {
         $sensitive = app(SensitiveData::class);
         $viewerId = $sensitive->canViewFinancial() ? null : (int) $request->user()->id;
-        $metrics = $this->dashboardReport->today($viewerId);
+        $filters = ReportFilters::fromRequest($request);
+        $from = $filters->dateFrom ?? now()->startOfMonth()->toDateString();
+        $to = $filters->dateTo ?? now()->toDateString();
+        $metrics = $this->dashboardReport->forPeriod($from, $to, $viewerId);
         $metrics['recent_sales'] = collect($metrics['recent_sales'])
             ->map(fn ($sale) => $sensitive->stripSale($sale->toArray()))
             ->values()

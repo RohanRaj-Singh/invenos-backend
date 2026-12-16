@@ -74,20 +74,20 @@ export default function DashboardPage() {
   const kpis: Metric[] = [
     {
       label: 'Sales',
-      value: formatCurrency(metrics?.today_sales ?? 0),
+      value: formatCurrency(metrics?.sales ?? 0),
       hint: periodLabel,
     },
     {
       label: 'Returns',
-      value: formatCurrency(metrics?.today_returns ?? 0),
+      value: formatCurrency(metrics?.returns ?? 0),
       hint: 'In this period',
     },
   ]
 
   if (canViewFinancial) {
     kpis.push(
-      { label: 'Purchases', value: formatCurrency(metrics?.today_purchases ?? 0) },
-      { label: 'Expenses', value: formatCurrency(metrics?.today_expenses ?? 0) },
+      { label: 'Purchases', value: formatCurrency(metrics?.purchases ?? 0) },
+      { label: 'Expenses', value: formatCurrency(metrics?.expenses ?? 0) },
       {
         label: 'Receivables',
         value: formatCurrency(receivables ?? 0),
