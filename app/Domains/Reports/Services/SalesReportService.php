@@ -4,6 +4,7 @@ namespace App\Domains\Reports\Services;
 
 use App\Domains\Reports\DTOs\ReportFilters;
 use App\Models\Expense;
+use App\Models\FinancialTransaction;
 use App\Models\Sale;
 use App\Models\ReturnModel;
 use App\Models\User;
@@ -25,16 +26,22 @@ class SalesReportService
     {
         $query = $this->salesQuery($filters)
             ->with(['customer', 'salesman:id,name', 'cashier:id,name'])
-            ->orderBy($filters->sortBy, $filters->sortDir);
+            ->orderBy($this->sortable($filters->sortBy), $filters->sortDir);
 
         $sales = $filters->perPage ? $query->paginate($filters->perPage) : $query->get();
-        $allSales = $this->salesQuery($filters)->get();
         $returnsTotal = $this->returnsTotal($filters);
 
-        $gross = (float) $allSales->sum('grand_total');
-        $paid = (float) $allSales->sum('amount_paid');
-        $discount = (float) $allSales->sum('discount');
-        $outstanding = (float) $allSales->sum('outstanding_balance');
+        // One aggregate instead of loading every sale a second time.
+        $totals = $this->salesQuery($filters)->selectRaw('
+            COUNT(*) as sale_count,
+            COALESCE(SUM(grand_total), 0) as gross,
+            COALESCE(SUM(amount_paid), 0) as paid,
+            COALESCE(SUM(discount), 0) as discount,
+            COALESCE(SUM(outstanding_balance), 0) as outstanding
+        ')->first();
+
+        $gross = (float) $totals->gross;
+        $count = (int) $totals->sale_count;
 
         return [
             'sales' => $filters->perPage ? $sales->items() : $sales,
@@ -45,16 +52,16 @@ class SalesReportService
                 'total' => $sales->total(),
             ] : null,
             'summary' => [
-                'total_sales' => $allSales->count(),
+                'total_sales' => $count,
                 'gross_sales' => round($gross),
                 'total_revenue' => round($gross),
-                'total_discount' => round($discount),
-                'total_paid' => round($paid),
-                'total_outstanding' => round($outstanding),
+                'total_discount' => round((float) $totals->discount),
+                'total_paid' => round((float) $totals->paid),
+                'total_outstanding' => round((float) $totals->outstanding),
                 'total_returns' => round($returnsTotal),
                 'net_revenue' => round($gross - $returnsTotal),
                 'net_sales' => round($gross - $returnsTotal),
-                'average_order' => $allSales->count() > 0 ? round($gross / $allSales->count()) : 0,
+                'average_order' => $count > 0 ? round($gross / $count) : 0,
             ],
         ];
     }
@@ -110,7 +117,10 @@ class SalesReportService
     /** Base query with company visibility and every sales filter. */
     private function salesQuery(ReportFilters $filters): Builder
     {
+        // Legacy RET- rows are return credits, not sales. They are counted in
+        // returnsTotal() instead so revenue is never netted twice.
         $query = Sale::query()
+            ->realSales()
             ->whereBetween('date', [$filters->dateFrom ?? '2000-01-01', $filters->dateTo ?? now()->format('Y-m-d')]);
 
         $this->applySalesFilters($query, $filters);
@@ -146,6 +156,15 @@ class SalesReportService
         }
     }
 
+    /** Sort input reaches raw orderBy(): allow only real columns. */
+    private function sortable(string $column): string
+    {
+        return in_array($column, [
+            'date', 'invoice_number', 'grand_total', 'amount_paid',
+            'outstanding_balance', 'payment_status', 'created_at',
+        ], true) ? $column : 'date';
+    }
+
     private function returnsTotal(ReportFilters $filters): float
     {
         $query = ReturnModel::query()
@@ -156,7 +175,14 @@ class SalesReportService
 
         $this->applyReturnAttribution($query, $filters);
 
-        return (float) $query->sum('grand_total');
+        // Legacy return documents (RET-) predate the returns module. They are
+        // credits against a sale, so they belong in the returns total.
+        $legacy = Sale::query()
+            ->legacyReturnCredits()
+            ->whereBetween('date', [$filters->dateFrom ?? '2000-01-01', $filters->dateTo ?? now()->format('Y-m-d')]);
+        $this->applySalesFilters($legacy, $filters);
+
+        return (float) $query->sum('grand_total') + (float) $legacy->sum('grand_total');
     }
 
     private function applyReturnAttribution(Builder $query, ReportFilters $filters): void
@@ -287,14 +313,10 @@ class SalesReportService
         $from = $filters->dateFrom ?? '2000-01-01';
         $to = $filters->dateTo ?? now()->format('Y-m-d');
 
-        $grossRevenue = Sale::whereBetween('date', [$from, $to])->sum('grand_total');
-
-        $returns = ReturnModel::where('type', 'SALE')
-            ->where('status', 'completed')
-            ->whereBetween('return_date', [$from, $to])
-            ->sum('grand_total');
-
-        $netRevenue = (float) $grossRevenue - (float) $returns;
+        // Same filters (and own-sales restriction) as every other sales report.
+        $grossRevenue = (float) $this->salesQuery($filters)->sum('grand_total');
+        $returns = $this->returnsTotal($filters);
+        $netRevenue = $grossRevenue - $returns;
 
         $cogs = $this->cogsReport->netCogs($from, $to);
         $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
@@ -307,22 +329,37 @@ class SalesReportService
         $commissionExpense = app(\App\Domains\Commission\Services\CommissionAccountingService::class)
             ->expenseBetween((int) $companyId, $from, $to);
 
-        // Informational only: payout rows are cash settlements, not a second expense.
-        $commissionPayouts = (float) \App\Models\FinancialTransaction::query()
+        // Informational only: payout rows are cash settlements, not a second
+        // expense. Net of reversals (a reversed payout is an inflow row).
+        $commissionPayouts = (float) FinancialTransaction::query()
             ->where('type', 'payout')
             ->where('source_type', 'commission')
             ->whereBetween('date', [$from, $to])
-            ->sum('amount');
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE -amount END), 0) as net")
+            ->value('net');
 
-        $netProfit = $grossProfit - $totalExpenses - $commissionExpense;
+        // Accrued staff cost (earned salary/production/commission). Payments
+        // are settlements, so they are never added as a second expense.
+        $staffExpense = app(\App\Domains\Staff\Services\StaffLedgerService::class)
+            ->expenseBetween((int) $companyId, $from, $to);
 
-        // Bill-wise profit per invoice, net of completed returns.
-        $billWise = Sale::with('items')
-            ->whereBetween('date', [$from, $to])
-            ->orderBy('date', 'desc')
-            ->get()
-            ->map(function ($sale) {
-                $cost = $this->cogsReport->netCogsForSale($sale);
+        // Shop-paid production costs; worker-paid ones are already in the
+        // staff expense above.
+        $productionExpense = app(\App\Domains\Stitching\Services\StitchingProductionService::class)
+            ->businessPaidExpenseBetween((int) $companyId, $from, $to);
+
+        $netProfit = $grossProfit - $totalExpenses - $commissionExpense - $staffExpense - $productionExpense;
+
+        // Bill-wise profit per invoice, net of completed returns. COGS is
+        // fetched for all sales in two grouped queries, not two per sale.
+        $sales = $this->salesQuery($filters)
+            ->orderBy($this->sortable($filters->sortBy), $filters->sortDir)
+            ->get();
+        $cogsBySale = $this->cogsReport->netCogsBySale($sales->pluck('id')->all());
+
+        $billWise = $sales
+            ->map(function ($sale) use ($cogsBySale) {
+                $cost = (float) ($cogsBySale[$sale->id] ?? 0);
                 $netSaleRevenue = max(0, (float) $sale->grand_total - (float) $sale->return_total);
                 return [
                     'id' => $sale->id,
@@ -347,6 +384,8 @@ class SalesReportService
             'total_expenses' => round($totalExpenses),
             'commission_expense' => round($commissionExpense),
             'commission_payouts' => round($commissionPayouts),
+            'staff_expense' => round($staffExpense),
+            'production_expense' => round($productionExpense),
             'net_profit' => round($netProfit),
             'bill_wise' => $billWise,
         ];

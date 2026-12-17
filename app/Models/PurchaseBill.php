@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -37,5 +38,29 @@ class PurchaseBill extends Model
     public function returns(): MorphMany
     {
         return $this->morphMany(ReturnModel::class, 'reference');
+    }
+
+    /** Legacy PRET- documents are return credits unless a return references them. */
+    public function scopeLegacyReturnCredits(Builder $query): Builder
+    {
+        return $query->where('invoice_ref', 'like', 'PRET-%')
+            ->whereNotExists(function ($sub) {
+                $sub->selectRaw('1')->from('returns')
+                    ->whereColumn('returns.reference_id', 'purchase_bills.id')
+                    ->where('returns.reference_type', 'purchase_bill');
+            });
+    }
+
+    /** Purchases that are bills: everything except legacy return credits. */
+    public function scopeRealPurchases(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->where('invoice_ref', 'not like', 'PRET-%')
+                ->orWhereExists(function ($sub) {
+                    $sub->selectRaw('1')->from('returns')
+                        ->whereColumn('returns.reference_id', 'purchase_bills.id')
+                        ->where('returns.reference_type', 'purchase_bill');
+                });
+        });
     }
 }

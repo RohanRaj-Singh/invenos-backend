@@ -27,19 +27,26 @@ class FinancialReportService
         $to = $filters->dateTo ?? now()->endOfMonth()->format('Y-m-d');
 
         // ─── Income ────────────────────────────────────────────
-        $totalSales = Sale::whereBetween('date', [$from, $to])->sum('grand_total');
+        // Legacy RET-/PRET- documents are return credits, not sales/purchases.
+        $totalSales = Sale::realSales()
+            ->whereBetween('date', [$from, $to])->sum('grand_total');
         $saleReturns = ReturnModel::where('type', 'SALE')
             ->where('status', 'completed')
             ->whereBetween('return_date', [$from, $to])
-            ->sum('grand_total');
+            ->sum('grand_total')
+            + Sale::legacyReturnCredits()
+                ->whereBetween('date', [$from, $to])->sum('grand_total');
         $netSales = $totalSales - $saleReturns;
 
         // ─── Expenses ──────────────────────────────────────────
-        $totalPurchases = PurchaseBill::whereBetween('date', [$from, $to])->sum('total_amount');
+        $totalPurchases = PurchaseBill::realPurchases()
+            ->whereBetween('date', [$from, $to])->sum('total_amount');
         $purchaseReturns = ReturnModel::where('type', 'PURCHASE')
             ->where('status', 'completed')
             ->whereBetween('return_date', [$from, $to])
-            ->sum('grand_total');
+            ->sum('grand_total')
+            + PurchaseBill::legacyReturnCredits()
+                ->whereBetween('date', [$from, $to])->sum('total_amount');
         $netPurchases = $totalPurchases - $purchaseReturns;
 
         $totalExpenses = Expense::whereBetween('date', [$from, $to])->sum('amount');
@@ -49,17 +56,25 @@ class FinancialReportService
         $commissionExpense = $commission->expenseBetween((int) $companyId, $from, $to);
         $commissionPayable = $commission->payableAsOf((int) $companyId, $to);
 
-        // Informational only: payouts are cash settlements, never a second expense.
-        $commissionPayouts = FinancialTransaction::query()
+        // Informational only: payouts are cash settlements, never a second
+        // expense. Net of reversals so a reversed payout is not counted.
+        $commissionPayouts = (float) FinancialTransaction::query()
             ->where('type', 'payout')
             ->where('source_type', 'commission')
             ->whereBetween('date', [$from, $to])
-            ->sum('amount');
+            ->selectRaw("COALESCE(SUM(CASE WHEN direction = 'out' THEN amount ELSE -amount END), 0) as net")
+            ->value('net');
 
         $cogs = $this->cogsReport->netCogs($from, $to);
 
+        // Accrued staff cost; settlement payments are cash, not a second expense.
+        $staffExpense = app(\App\Domains\Staff\Services\StaffLedgerService::class)
+            ->expenseBetween((int) $companyId, $from, $to);
+        $productionExpense = app(\App\Domains\Stitching\Services\StitchingProductionService::class)
+            ->businessPaidExpenseBetween((int) $companyId, $from, $to);
+
         $grossProfit = $netSales - $cogs;
-        $netProfit = $grossProfit - $totalExpenses - $commissionExpense;
+        $netProfit = $grossProfit - $totalExpenses - $commissionExpense - $staffExpense - $productionExpense;
 
         // ─── Cash (actual movements only; invoice memos excluded) ──
         $cash = app(\App\Domains\Ledger\CashLedgerService::class)->summary($from, $to);
@@ -92,6 +107,8 @@ class FinancialReportService
                 'commission_expense' => round($commissionExpense),
                 'commission_payable' => round($commissionPayable),
                 'commission_payouts' => round($commissionPayouts),
+                'staff_expense' => round($staffExpense),
+                'production_expense' => round($productionExpense),
                 'sale_returns' => round($saleReturns),
                 'purchase_returns' => round($purchaseReturns),
                 'cash_balance' => round($cash['closing_balance']),
@@ -115,7 +132,9 @@ class FinancialReportService
                 'commission_expense' => round($commissionExpense),
                 'commission_payable' => round($commissionPayable),
                 'commission_payouts' => round($commissionPayouts),
-                'total_expenses' => round($netPurchases + $totalExpenses + $commissionExpense),
+                'staff_expense' => round($staffExpense),
+                'production_expense' => round($productionExpense),
+                'total_expenses' => round($netPurchases + $totalExpenses + $commissionExpense + $staffExpense + $productionExpense),
             ],
             'cash_flow' => [
                 'cash_in' => round($cashIn),
@@ -197,21 +216,34 @@ class FinancialReportService
             ->where('outstanding_balance', '>', 0)
             ->sum('outstanding_balance');
 
-        $salesUpTo = (float) Sale::whereNull('deleted_at')->where('date', '<=', $asOf)->sum('grand_total');
+        $salesUpTo = (float) Sale::realSales()
+            ->where('date', '<=', $asOf)->sum('grand_total');
         $returnsUpTo = (float) ReturnModel::where('type', 'SALE')->where('status', 'completed')
-            ->where('return_date', '<=', $asOf)->sum('grand_total');
-        $companyId ??= app(\App\Domains\Company\Services\CompanyScope::class)->id();
+            ->where('return_date', '<=', $asOf)->sum('grand_total')
+            + (float) Sale::legacyReturnCredits()->where('date', '<=', $asOf)->sum('grand_total');
 
         $cogsUpTo = $this->cogsReport->cogsUpTo($asOf);
         $expensesUpTo = (float) Expense::where('date', '<=', $asOf)->sum('amount');
         $commission = app(\App\Domains\Commission\Services\CommissionAccountingService::class);
         $commissionExpenseUpTo = $commission->expenseBetween((int) $inventoryCompanyId, '2000-01-01', $asOf);
         $commissionPayable = $commission->payableAsOf((int) $inventoryCompanyId, $asOf);
+        $staffExpenseUpTo = app(\App\Domains\Staff\Services\StaffLedgerService::class)
+            ->expenseBetween((int) $inventoryCompanyId, '2000-01-01', $asOf);
+        $productionExpenseUpTo = app(\App\Domains\Stitching\Services\StitchingProductionService::class)
+            ->businessPaidExpenseBetween((int) $inventoryCompanyId, '2000-01-01', $asOf);
 
-        $retainedEarnings = ($salesUpTo - $returnsUpTo) - $cogsUpTo - $expensesUpTo - $commissionExpenseUpTo;
+        $retainedEarnings = ($salesUpTo - $returnsUpTo) - $cogsUpTo - $expensesUpTo - $commissionExpenseUpTo - $staffExpenseUpTo - $productionExpenseUpTo;
 
-        $totalAssets = $cash + $inventory + $receivables;
-        $totalLiabilities = $payables + $commissionPayable;
+        $staffPosition = app(\App\Domains\Staff\Services\StaffLedgerService::class)
+            ->positionAsOf((int) $inventoryCompanyId, $asOf);
+
+        $totalAssets = $cash + $inventory + $receivables + $staffPosition['advance'];
+        $totalLiabilities = $payables + $commissionPayable + $staffPosition['payable'];
+
+        // Capital is not recorded anywhere, so it is necessarily derived. The
+        // meaningful check is whether that derived capital is non-negative:
+        // if it is negative, recorded liabilities and estimated losses exceed
+        // the assets, which is a real warning rather than a tautology.
         $ownerCapital = $totalAssets - $totalLiabilities - $retainedEarnings;
         $totalEquity = $ownerCapital + $retainedEarnings;
 
@@ -222,23 +254,29 @@ class FinancialReportService
                 'cash_and_bank' => round($cash),
                 'inventory' => round($inventory),
                 'accounts_receivable' => round($receivables),
+                'staff_advances' => round($staffPosition['advance']),
                 'total_assets' => round($totalAssets),
             ],
             'liabilities' => [
                 'accounts_payable' => round($payables),
                 'commission_payable' => round($commissionPayable),
+                'staff_payable' => round($staffPosition['payable']),
                 'short_term_debt' => 0,
                 'total_liabilities' => round($totalLiabilities),
             ],
             'equity' => [
                 'owner_capital' => round($ownerCapital),
+                'owner_capital_derived' => true,
                 'retained_earnings' => round($retainedEarnings),
                 'total_equity' => round($totalEquity),
             ],
             'totals' => [
                 'liabilities_plus_equity' => round($totalLiabilities + $totalEquity),
+                // Equals zero by construction because capital is the residual.
                 'difference' => round($totalAssets - ($totalLiabilities + $totalEquity), 2),
-                'balanced' => abs($totalAssets - ($totalLiabilities + $totalEquity)) < 1.0,
+                // The useful signal: negative derived capital means the
+                // recorded liabilities and losses are not covered by assets.
+                'balanced' => $ownerCapital >= 0,
             ],
             'generated_at' => now()->toDateTimeString(),
         ];

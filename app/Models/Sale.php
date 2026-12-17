@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToCompany;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -42,5 +43,32 @@ class Sale extends Model
     public function returns(): MorphMany
     {
         return $this->morphMany(ReturnModel::class, 'reference');
+    }
+
+    /**
+     * Legacy RET- documents are return credits, unless a return document
+     * references them (then the prefix was just part of a normal invoice).
+     */
+    public function scopeLegacyReturnCredits(Builder $query): Builder
+    {
+        return $query->where('invoice_number', 'like', 'RET-%')
+            ->whereNotExists(function ($sub) {
+                $sub->selectRaw('1')->from('returns')
+                    ->whereColumn('returns.reference_id', 'sales.id')
+                    ->where('returns.reference_type', 'sale');
+            });
+    }
+
+    /** Sales that are invoices: everything except legacy return credits. */
+    public function scopeRealSales(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->where('invoice_number', 'not like', 'RET-%')
+                ->orWhereExists(function ($sub) {
+                    $sub->selectRaw('1')->from('returns')
+                        ->whereColumn('returns.reference_id', 'sales.id')
+                        ->where('returns.reference_type', 'sale');
+                });
+        });
     }
 }

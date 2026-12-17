@@ -13,26 +13,43 @@ class PurchaseReportService
      */
     public function register(ReportFilters $filters): array
     {
-        $query = PurchaseBill::with('supplier')
-            ->whereBetween('date', [$filters->dateFrom ?? '2000-01-01', $filters->dateTo ?? now()->format('Y-m-d')])
+        $from = $filters->dateFrom ?? '2000-01-01';
+        $to = $filters->dateTo ?? now()->format('Y-m-d');
+
+        // Legacy PRET- rows are supplier return credits, not purchases.
+        $base = fn () => PurchaseBill::query()
+            ->realPurchases()
+            ->whereBetween('date', [$from, $to])
             ->when($filters->contactId, fn($q) => $q->where('supplier_id', $filters->contactId))
-            ->when($filters->status, fn($q) => $q->where('payment_status', $filters->status))
-            ->orderBy($filters->sortBy, $filters->sortDir);
+            ->when($filters->status, fn($q) => $q->where('payment_status', $filters->status));
+
+        $query = $base()->with('supplier')->orderBy($this->sortable($filters->sortBy), $filters->sortDir);
 
         // perPage 0 means "everything": paginate(0) would silently fall back to
         // the model default and truncate shared/printed reports.
         $bills = $filters->perPage ? $query->paginate($filters->perPage) : $query->get();
 
-        $returnsTotal = ReturnModel::where('type', 'PURCHASE')
+        // One aggregate instead of loading every bill a second time.
+        $totals = $base()->selectRaw('
+            COUNT(*) as bill_count,
+            COALESCE(SUM(total_amount), 0) as total_value,
+            COALESCE(SUM(amount_paid), 0) as total_paid
+        ')->first();
+
+        $returnsTotal = (float) ReturnModel::where('type', 'PURCHASE')
             ->where('status', 'completed')
-            ->whereBetween('return_date', [$filters->dateFrom ?? '2000-01-01', $filters->dateTo ?? now()->format('Y-m-d')])
+            ->whereBetween('return_date', [$from, $to])
             ->when($filters->contactId, fn($q) => $q->where('contact_id', $filters->contactId))
             ->sum('grand_total');
 
-        $allBills = PurchaseBill::whereBetween('date', [$filters->dateFrom ?? '2000-01-01', $filters->dateTo ?? now()->format('Y-m-d')])
+        $returnsTotal += (float) PurchaseBill::query()
+            ->legacyReturnCredits()
+            ->whereBetween('date', [$from, $to])
             ->when($filters->contactId, fn($q) => $q->where('supplier_id', $filters->contactId))
-            ->when($filters->status, fn($q) => $q->where('payment_status', $filters->status))
-            ->get();
+            ->sum('total_amount');
+
+        $totalValue = (float) $totals->total_value;
+        $billCount = (int) $totals->bill_count;
 
         return [
             'bills' => $filters->perPage ? $bills->items() : $bills,
@@ -44,18 +61,27 @@ class PurchaseReportService
             ] : [
                 'current_page' => 1,
                 'last_page' => 1,
-                'per_page' => $bills->count(),
-                'total' => $bills->count(),
+                'per_page' => $billCount,
+                'total' => $billCount,
             ],
             'summary' => [
-                'total_purchases' => $allBills->count(),
-                'total_value' => round($allBills->sum('total_amount')),
-                'total_paid' => round($allBills->sum('amount_paid')),
+                'total_purchases' => $billCount,
+                'total_value' => round($totalValue),
+                'total_paid' => round((float) $totals->total_paid),
                 'total_returns' => round($returnsTotal),
-                'net_purchases' => round($allBills->sum('total_amount') - $returnsTotal),
-                'average_purchase' => $allBills->count() > 0 ? round($allBills->sum('total_amount') / $allBills->count()) : 0,
+                'net_purchases' => round($totalValue - $returnsTotal),
+                'average_purchase' => $billCount > 0 ? round($totalValue / $billCount) : 0,
             ],
         ];
+    }
+
+    /** Sort input reaches raw orderBy(): allow only real columns. */
+    private function sortable(string $column): string
+    {
+        return in_array($column, [
+            'date', 'invoice_ref', 'total_amount', 'amount_paid',
+            'outstanding_balance', 'payment_status', 'created_at',
+        ], true) ? $column : 'date';
     }
 
     /**
@@ -72,6 +98,7 @@ class PurchaseReportService
                 SUM(discount) as total_discount
             ')
             ->whereBetween('date', [$filters->dateFrom ?? '2000-01-01', $filters->dateTo ?? now()->format('Y-m-d')])
+            ->realPurchases()
             ->whereNotNull('supplier_id')
             ->groupBy('supplier_id', 'supplier_name')
             ->orderByDesc('total_value')

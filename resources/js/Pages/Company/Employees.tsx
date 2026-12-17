@@ -92,7 +92,7 @@ export default function EmployeesPage() {
         <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
           <Link href="/company/settings" className="hover:text-foreground">Settings</Link>
           <span>/</span>
-          <span className="text-foreground">Employees &amp; Access</span>
+          <span className="text-foreground">Login Accounts &amp; Access</span>
         </div>
 
         <div className="flex items-center gap-3">
@@ -100,8 +100,8 @@ export default function EmployeesPage() {
             <UserPlus className="size-5 text-primary" />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Users &amp; Employees</h1>
-            <p className="text-sm text-muted-foreground">People with access to {company?.name}.</p>
+            <h1 className="text-xl font-semibold tracking-tight">Login Accounts &amp; Access</h1>
+            <p className="text-sm text-muted-foreground">Manage people who can sign in to {company?.name}. Workforce details live in Staff.</p>
           </div>
         </div>
 

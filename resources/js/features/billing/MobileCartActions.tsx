@@ -1,4 +1,4 @@
-import { Percent, Pause, Trash2 } from 'lucide-react'
+import { History, Percent, Pause, Trash2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
 
 interface MobileCartActionsProps {
@@ -7,6 +7,9 @@ interface MobileCartActionsProps {
   onDiscount: () => void
   /** Omit to hide the hold action (sales only). */
   onHold?: () => void
+  /** Omit to hide the held-sales list. */
+  onHeld?: () => void
+  heldCount?: number
   onClear: () => void
 }
 
@@ -21,7 +24,7 @@ interface MobileCartActionsProps {
  * made it claim the whole bar and pushed the total and the Pay button off the
  * right edge, so they overlapped each other at 360px.
  */
-export function MobileCartActions({ discount, onDiscount, onHold, onClear }: MobileCartActionsProps) {
+export function MobileCartActions({ discount, onDiscount, onHold, onHeld, heldCount = 0, onClear }: MobileCartActionsProps) {
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar">
       <button
@@ -40,6 +43,16 @@ export function MobileCartActions({ discount, onDiscount, onHold, onClear }: Mob
           className="flex h-11 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
         >
           <Pause className="size-3.5" /> Hold
+        </button>
+      )}
+
+      {onHeld && heldCount > 0 && (
+        <button
+          type="button"
+          onClick={onHeld}
+          className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
+        >
+          <History className="size-3.5" /> Held ({heldCount})
         </button>
       )}
 

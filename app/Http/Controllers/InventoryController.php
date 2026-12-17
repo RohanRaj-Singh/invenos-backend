@@ -102,13 +102,11 @@ class InventoryController extends Controller
         ]);
     }
 
-    public function lowStock(): Response
+    public function lowStock(): \Illuminate\Http\RedirectResponse
     {
-        $items = $this->inventoryService->getLowStock();
-
-        return Inertia::render('inventory/LowStock', [
-            'items' => $items,
-        ]);
+        // The inventory list already filters by status; a second listing would
+        // duplicate it and drift from its filters.
+        return redirect()->route('inventory.index', ['status' => 'low-stock']);
     }
 
     public function adjust(): \Illuminate\Http\RedirectResponse

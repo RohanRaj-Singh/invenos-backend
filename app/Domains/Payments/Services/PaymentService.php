@@ -28,7 +28,11 @@ class PaymentService
             // `advance` rows are money held on account, not a payment for a
             // bill — both are excluded here so the list stays "money that
             // settled something".
-            ->whereIn('type', ['collection', 'payout']); // only actual payments
+            ->whereIn('type', ['collection', 'payout']) // only actual payments
+            // Reversals and restorations are ledger history, not payments: they
+            // are shown in the cash ledger, never in this list.
+            ->whereNull('reversal_of_id')
+            ->whereNull('restoration_of_id');
 
         if ($query) {
             $q->where(function ($q) use ($query) {

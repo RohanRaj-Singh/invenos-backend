@@ -105,7 +105,9 @@ class InventoryReportService
                 'purchased' => $stats['purchased'],
                 'returns' => $stats['returns'],
                 'cost' => $cost,
-                'value' => round($p->stock_quantity * $cost),
+                // Same basis as the summary and valuation: uncosted units are
+                // not valued.
+                'value' => round(max(0, (float) $p->stock_quantity - (float) $p->uncosted_qty) * $cost),
             ];
         })->all();
 
@@ -126,7 +128,7 @@ class InventoryReportService
             'top_selling' => $topSelling,
             'most_returned' => $mostReturned,
             'valuation' => [
-                'method' => 'Based on recorded purchase cost (last purchase cost, falling back to default purchase cost)',
+                'method' => 'Weighted-average cost, falling back to declared opening cost, latest purchase cost, then default purchase cost. Uncosted units are excluded.',
                 'total_value' => $summary['total_value'],
                 'rows' => $valuation,
             ],
@@ -404,17 +406,33 @@ class InventoryReportService
         $purchaseReturns = $returns['purchase'];
         $adjustments = (float) ($ledger->adjustments ?? 0);        // net (damage/consumption negative)
 
-        $net = $purchased - $sold + $saleReturns - $purchaseReturns + $adjustments;
+        $breakdown = $purchased - $sold + $saleReturns - $purchaseReturns + $adjustments;
+
+        // The stored stock is current. Undo every ledger movement after the
+        // period end to report the stock as of the period, then derive the
+        // opening from the exact period delta (production, transfers and
+        // legacy returns included).
+        $afterPeriod = InventoryTransaction::whereIn('product_id', $productIds)
+            ->where('date', '>', $to)
+            ->sum('quantity');
+        $closingAsOf = (float) $closingStock - (float) $afterPeriod;
+
+        $rawPeriod = InventoryTransaction::whereBetween('date', [$from, $to])
+            ->whereIn('product_id', $productIds)
+            ->sum('quantity');
 
         return [
-            'opening_stock' => round($closingStock - $net),
+            'opening_stock' => round($closingAsOf - (float) $rawPeriod),
             'purchased' => round($purchased),
             'sold' => round($sold),
             'sale_returns' => round($saleReturns),
             'purchase_returns' => round($purchaseReturns),
             'adjustments' => round($adjustments),
-            'closing_stock' => round($closingStock),
-            'net' => round($net),
+            // Movements the breakdown above does not name (production,
+            // transfers, legacy return rows). Keeps opening + net = closing.
+            'other_movements' => round((float) $rawPeriod - $breakdown),
+            'closing_stock' => round($closingAsOf),
+            'net' => round((float) $rawPeriod),
         ];
     }
 
@@ -471,6 +489,8 @@ class InventoryReportService
         return DB::table('sale_items')
             ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
             ->whereNull('sales.deleted_at')
+            // Legacy RET- rows are return credits; their items are not sales.
+            ->where('sales.invoice_number', 'not like', 'RET-%')
             ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
             ->whereIn('sale_items.product_id', $productIds)
             ->whereBetween('sales.date', [$from, $to])

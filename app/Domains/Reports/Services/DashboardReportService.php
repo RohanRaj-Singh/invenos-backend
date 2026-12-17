@@ -21,7 +21,6 @@ class DashboardReportService
     public function today(?int $userId = null): array
     {
         $today = now()->format('Y-m-d');
-        $month = now()->format('Y-m');
         $summary = $this->periodSummary($today, $today, $userId);
 
         return [
@@ -30,8 +29,13 @@ class DashboardReportService
             'today_net_sales' => $summary['net_sales'],
             'today_purchases' => $summary['purchases'],
             'today_expenses' => $summary['expenses'],
-            'month_sales' => round($this->ownSales($userId)->where('date', 'like', "{$month}%")->sum('grand_total')),
-            'month_expenses' => $userId === null ? round(Expense::where('date', 'like', "{$month}%")->sum('amount')) : 0,
+            // whereBetween keeps the date index usable; a LIKE '%' pattern does not.
+            'month_sales' => round($this->ownSales($userId)->whereBetween('date', [
+                now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString(),
+            ])->sum('grand_total')),
+            'month_expenses' => $userId === null ? round(Expense::whereBetween('date', [
+                now()->startOfMonth()->toDateString(), now()->endOfMonth()->toDateString(),
+            ])->sum('amount')) : 0,
             'low_stock_items' => $this->lowStockCount(),
             'outstanding_receivables' => round($this->ownSales($userId)->where('outstanding_balance', '>', 0)->sum('outstanding_balance')),
             'recent_sales' => $this->recentSales($today, $today, $userId),
@@ -62,7 +66,9 @@ class DashboardReportService
 
     private function ownSales(?int $userId)
     {
-        return Sale::query()->when($userId !== null, function ($query) use ($userId) {
+        // Legacy RET- rows are return credits, not sales.
+        return Sale::query()->realSales()
+            ->when($userId !== null, function ($query) use ($userId) {
             $query->where(function ($scoped) use ($userId) {
                 $scoped->where('salesman_id', $userId)->orWhere('cashier_id', $userId);
             });
@@ -78,8 +84,13 @@ class DashboardReportService
                 ->where('status', 'completed')
                 ->whereBetween('return_date', [$from, $to])
                 ->sum('grand_total')
+                + Sale::legacyReturnCredits()
+                    ->whereBetween('date', [$from, $to])
+                    ->sum('grand_total')
             : 0;
-        $purchases = $userId === null ? PurchaseBill::whereBetween('date', [$from, $to])->sum('total_amount') : 0;
+        $purchases = $userId === null
+            ? PurchaseBill::realPurchases()->whereBetween('date', [$from, $to])->sum('total_amount')
+            : 0;
         $expenses = $userId === null ? Expense::whereBetween('date', [$from, $to])->sum('amount') : 0;
 
         return [
@@ -93,8 +104,13 @@ class DashboardReportService
 
     private function lowStockCount(): int
     {
+        // Same population as the low-stock report: archived products are
+        // hidden everywhere, so they must not be counted here either.
         return CompanyProductStock::query()
-            ->whereIn('status', ['low-stock', 'out-of-stock'])
+            ->join('products', 'products.id', '=', 'company_product_stock.product_id')
+            ->whereNull('products.archived_at')
+            ->whereNull('products.deleted_at')
+            ->whereIn('company_product_stock.status', ['low-stock', 'out-of-stock'])
             ->count();
     }
 
@@ -119,6 +135,7 @@ class DashboardReportService
     public function salesTrend(string $from, string $to, ?int $userId = null): array
     {
         $sales = Sale::query()
+            ->realSales()
             ->when($userId !== null, function ($query) use ($userId) {
                 $query->where(function ($scoped) use ($userId) {
                     $scoped->where('salesman_id', $userId)->orWhere('cashier_id', $userId);
@@ -131,6 +148,7 @@ class DashboardReportService
 
         $purchases = $userId === null
             ? PurchaseBill::query()
+                ->realPurchases()
                 ->whereBetween('date', [$from, $to])
                 ->selectRaw('DATE(date) as day, SUM(total_amount) as total')
                 ->groupByRaw('DATE(date)')

@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react'
 import { router, Link, usePage } from '@inertiajs/react'
-import { Wallet, Search, Plus, ArrowRight, Trash2, Pencil } from 'lucide-react'
+import { Wallet, Search, Plus, ArrowRight, Trash2, Pencil, RotateCcw } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { formatCurrency } from '@/lib/format'
@@ -24,6 +24,7 @@ export default function ExpenseListPage() {
   const { props } = usePage()
   const allExpenses = (props as any).expenses || []
   const allCategories = (props as any).categories || []
+  const showDeleted = (props as any).showDeleted || false
 
   const filtered = useMemo(() => {
     return allExpenses.filter((e: any) => {
@@ -48,6 +49,10 @@ export default function ExpenseListPage() {
     })
   }
 
+  const handleRestore = (expenseId: string) => {
+    router.post('/expenses/' + expenseId + '/restore')
+  }
+
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5">
       {/* Header */}
@@ -60,13 +65,24 @@ export default function ExpenseListPage() {
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight">All Expenses</h1>
           <p className="text-sm text-muted-foreground mt-1">{allExpenses.length} expense{allExpenses.length !== 1 ? 's' : ''} recorded</p>
         </div>
-        <button
-          onClick={() => router.visit('/expenses/new')}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium shadow-sm hover:bg-primary/90 transition-colors"
-        >
-          <Plus className="size-4" />
-          <span className="hidden sm:inline">Add Expense</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => router.get('/expenses', showDeleted ? {} : { deleted: 1 }, { preserveState: true })}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-sm font-medium hover:bg-muted transition-colors"
+          >
+            <RotateCcw className="size-4" />
+            <span className="hidden sm:inline">{showDeleted ? 'Active expenses' : 'Deleted'}</span>
+          </button>
+          {!showDeleted && (
+            <button
+              onClick={() => router.visit('/expenses/new')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium shadow-sm hover:bg-primary/90 transition-colors"
+            >
+              <Plus className="size-4" />
+              <span className="hidden sm:inline">Add Expense</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filters */}
@@ -130,9 +146,13 @@ export default function ExpenseListPage() {
                   filtered.map((exp: any) => (
                     <tr key={exp.id} className="border-b border-border hover:bg-muted/30 transition-colors">
                       <Td>
-                        <Link href={`/expenses/${exp.id}`} className="text-sm font-semibold text-foreground hover:text-primary transition-colors">
-                          {exp.expense_number}
-                        </Link>
+                        {exp.deleted_at ? (
+                          <span className="text-sm font-semibold text-muted-foreground line-through">{exp.expense_number}</span>
+                        ) : (
+                          <Link href={`/expenses/${exp.id}`} className="text-sm font-semibold text-foreground hover:text-primary transition-colors">
+                            {exp.expense_number}
+                          </Link>
+                        )}
                       </Td>
                       <Td className="text-sm text-muted-foreground">{exp.date}</Td>
                       <Td>
@@ -147,15 +167,23 @@ export default function ExpenseListPage() {
                       <Td className="text-sm font-semibold text-right text-red-600 dark:text-red-400">{formatCurrency(exp.amount)}</Td>
                       <Td className="text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <button onClick={() => router.visit(`/expenses/${exp.id}`)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="View">
-                            <ArrowRight className="size-3.5" />
-                          </button>
-                          <button onClick={() => router.visit(`/expenses/${exp.id}/edit`)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Edit">
-                            <Pencil className="size-3.5" />
-                          </button>
-                          <button onClick={() => setConfirmDelete(exp.id)} className="flex items-center justify-center size-7 rounded-md hover:bg-red-50 text-muted-foreground hover:text-red-600 transition-colors" title="Delete">
-                            <Trash2 className="size-3.5" />
-                          </button>
+                          {exp.deleted_at ? (
+                            <button onClick={() => handleRestore(exp.id)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Restore">
+                              <RotateCcw className="size-3.5" />
+                            </button>
+                          ) : (
+                            <>
+                              <button onClick={() => router.visit(`/expenses/${exp.id}`)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="View">
+                                <ArrowRight className="size-3.5" />
+                              </button>
+                              <button onClick={() => router.visit(`/expenses/${exp.id}/edit`)} className="flex items-center justify-center size-7 rounded-md hover:bg-muted text-muted-foreground hover:text-foreground transition-colors" title="Edit">
+                                <Pencil className="size-3.5" />
+                              </button>
+                              <button onClick={() => setConfirmDelete(exp.id)} className="flex items-center justify-center size-7 rounded-md hover:bg-red-50 text-muted-foreground hover:text-red-600 transition-colors" title="Delete">
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </Td>
                     </tr>
@@ -182,28 +210,42 @@ export default function ExpenseListPage() {
           />
         ) : (
           filtered.map((exp: any) => (
-            <button key={exp.id} onClick={() => router.visit(`/expenses/${exp.id}`)} className="w-full text-left group">
+            <div key={exp.id} className="group">
               <Card size="sm" className="transition-all hover:shadow-sm active:scale-[0.99]">
-                <CardContent className="p-0">
+                <CardContent
+                  className={cn('p-0', !exp.deleted_at && 'cursor-pointer')}
+                  onClick={() => !exp.deleted_at && router.visit(`/expenses/${exp.id}`)}
+                >
                   <div className="flex items-center gap-4 px-4 py-3.5">
                     <div className="flex items-center justify-center size-9 rounded-lg bg-red-50 dark:bg-red-500/10 shrink-0">
                       <Wallet className="size-4 text-red-600 dark:text-red-400" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-foreground">{exp.expense_number}</span>
+                        <span className={cn('text-sm font-semibold text-foreground', exp.deleted_at && 'line-through text-muted-foreground')}>{exp.expense_number}</span>
                         <Badge variant="outline" className="text-[10px]">{exp.category?.name || exp.category_name}</Badge>
                       </div>
                       <div className="text-xs text-muted-foreground mt-0.5">{exp.paid_to} &middot; {exp.date}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-sm font-bold text-red-600 dark:text-red-400">{formatCurrency(exp.amount)}</div>
-                      <div className="text-[10px] text-muted-foreground capitalize">{exp.payment_method}</div>
+                      {exp.deleted_at ? (
+                        <button
+                          onClick={(e) => { e.stopPropagation(); handleRestore(exp.id) }}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
+                        >
+                          <RotateCcw className="size-3.5" /> Restore
+                        </button>
+                      ) : (
+                        <>
+                          <div className="text-sm font-bold text-red-600 dark:text-red-400">{formatCurrency(exp.amount)}</div>
+                          <div className="text-[10px] text-muted-foreground capitalize">{exp.payment_method}</div>
+                        </>
+                      )}
                     </div>
                   </div>
                 </CardContent>
               </Card>
-            </button>
+            </div>
           ))
         )}
       </div>
@@ -213,7 +255,7 @@ export default function ExpenseListPage() {
         open={confirmDelete !== null}
         onOpenChange={(open) => { if (!open) setConfirmDelete(null) }}
         title="Delete Expense?"
-        description="This action cannot be undone. Are you sure you want to delete this expense?"
+        description="The expense will be moved to deleted and its cash posting reversed. It can be restored later."
         confirmLabel="Delete expense"
         variant="destructive"
         onConfirm={() => { if (confirmDelete) handleDelete(confirmDelete) }}

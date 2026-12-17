@@ -5,6 +5,7 @@ namespace App\Domains\Ledger;
 use App\Domains\Contracts\LedgerOperations;
 use App\Models\FinancialTransaction;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 
 /**
  * The single source of truth for actual cash movements.
@@ -52,16 +53,32 @@ class CashLedgerService implements LedgerOperations
         $key = $attributes['event_key'] ?? null;
 
         if ($key !== null) {
-            $existing = FinancialTransaction::where('event_key', $key)->first();
+            // The row lock matters inside a transaction, which is where every
+            // money path runs. The unique index below is the final arbiter.
+            $existing = FinancialTransaction::where('event_key', $key)->lockForUpdate()->first();
             if ($existing) {
                 return ['transaction' => $existing, 'created' => false];
             }
         }
 
-        return [
-            'transaction' => FinancialTransaction::create($attributes),
-            'created' => true,
-        ];
+        try {
+            return [
+                'transaction' => FinancialTransaction::create($attributes),
+                'created' => true,
+            ];
+        } catch (QueryException $e) {
+            // A concurrent retry lost the race on the unique index: return the
+            // winner instead of failing the checkout.
+            if ($key !== null && $e->getCode() === '23000'
+                && str_contains($e->getMessage(), 'financial_transactions_company_event_unique')) {
+                $existing = FinancialTransaction::where('event_key', $key)->first();
+                if ($existing !== null) {
+                    return ['transaction' => $existing, 'created' => false];
+                }
+            }
+
+            throw $e;
+        }
     }
 
     /**
@@ -70,13 +87,17 @@ class CashLedgerService implements LedgerOperations
      */
     public function reverse(FinancialTransaction $transaction, string $reason, ?string $user = null): FinancialTransaction
     {
+        // Re-read under a lock: reversing the same row twice would double the
+        // compensating entry.
+        $transaction = $transaction->newQuery()->lockForUpdate()->find($transaction->getKey()) ?? $transaction;
+
         if ($transaction->reversed_at !== null) {
             return $transaction;
         }
 
         $reversalKey = 'reversal:' . ($transaction->event_key ?: $transaction->id);
 
-        $existing = FinancialTransaction::where('event_key', $reversalKey)->first();
+        $existing = FinancialTransaction::where('event_key', $reversalKey)->lockForUpdate()->first();
         if ($existing) {
             return $existing;
         }
@@ -191,16 +212,24 @@ class CashLedgerService implements LedgerOperations
                 'reference' => $t->reference,
                 'inflow' => $t->direction === 'in' ? (float) $t->amount : 0.0,
                 'outflow' => $t->direction === 'out' ? (float) $t->amount : 0.0,
+                // Compensation rows are real cash movements but not new
+                // business receipts: the views label them instead of netting
+                // them silently.
+                'is_reversal' => $t->reversal_of_id !== null,
+                'is_restoration' => $t->restoration_of_id !== null,
             ])
             ->all();
 
         $in = array_sum(array_column($rows, 'inflow'));
         $out = array_sum(array_column($rows, 'outflow'));
+        $compensation = array_filter($rows, fn (array $row) => $row['is_reversal'] || $row['is_restoration']);
 
         return [
             'opening_balance' => $opening,
             'total_in' => round($in, 2),
             'total_out' => round($out, 2),
+            'reversal_in' => round(array_sum(array_column($compensation, 'inflow')), 2),
+            'reversal_out' => round(array_sum(array_column($compensation, 'outflow')), 2),
             'closing_balance' => round($opening + $in - $out, 2),
             'rows' => $rows,
         ];

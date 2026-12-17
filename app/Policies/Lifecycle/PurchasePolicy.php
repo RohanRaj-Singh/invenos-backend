@@ -6,6 +6,7 @@ use App\Contracts\Lifecycle\Deletable;
 use App\Contracts\Lifecycle\PermanentDeletable;
 use App\Contracts\Lifecycle\Restorable;
 use App\Domains\Inventory\Services\InventoryService;
+use App\Domains\Ledger\PartyBalance;
 use App\Models\FinancialTransaction;
 use App\Models\InventoryTransaction;
 use App\Models\ReturnModel;
@@ -56,6 +57,10 @@ class PurchasePolicy implements Deletable, Restorable, PermanentDeletable
 
         if ($hasReturns) {
             return 'Cannot delete this purchase while an associated supplier return exists. Reverse or resolve the return first.';
+        }
+
+        if ((float) $record->return_total > 0) {
+            return 'Cannot delete this purchase while return amounts are applied. Reverse the return first.';
         }
 
         $movements = InventoryTransaction::where('reference_type', 'purchase')
@@ -127,9 +132,9 @@ class PurchasePolicy implements Deletable, Restorable, PermanentDeletable
             );
         }
 
-        // Reverse supplier balance (decrement without clamping — consistent with SalePolicy)
+        // Reverse supplier balance through the single balance owner.
         if ($record->supplier && $record->total_amount > 0) {
-            $record->supplier->decrement('current_balance', $record->total_amount);
+            PartyBalance::apply($record->supplier, -(float) $record->total_amount);
         }
 
         // Reverse every cash row attached to this bill (initial payment and payouts)
@@ -141,10 +146,8 @@ class PurchasePolicy implements Deletable, Restorable, PermanentDeletable
             $user->name ?? 'System',
         );
 
-        // Remove the financial transaction that was created with the purchase
-        FinancialTransaction::where('reference', $record->invoice_ref)
-            ->where('type', 'invoice')
-            ->delete();
+        // The invoice memo is history, not cash: it is kept so a restore never
+        // has to recreate it.
     }
 
     // ─── Restore ───────────────────────────────────────────────
@@ -170,9 +173,9 @@ class PurchasePolicy implements Deletable, Restorable, PermanentDeletable
             );
         }
 
-        // Re-apply supplier balance (increment — consistent with SalePolicy)
+        // Re-apply supplier balance through the single balance owner.
         if ($record->supplier && $record->total_amount > 0) {
-            $record->supplier->increment('current_balance', $record->total_amount);
+            PartyBalance::apply($record->supplier, (float) $record->total_amount);
         }
 
         // Re-post the cash rows that the deletion reversed
@@ -183,17 +186,23 @@ class PurchasePolicy implements Deletable, Restorable, PermanentDeletable
             $user->name ?? 'System',
         );
 
-        // Re-create the financial transaction
-        if ($record->supplier && $record->total_amount > 0) {
+        // Only for bills whose memo was deleted by older code. The event key
+        // makes this idempotent across repeated restores.
+        if ($record->supplier && $record->total_amount > 0
+            && ! FinancialTransaction::where('event_key', 'purchase-invoice:' . $record->id)->exists()) {
             FinancialTransaction::create([
                 'contact_id' => $record->supplier->id,
                 'direction' => 'out',
                 'type' => 'invoice',
                 'date' => $record->date,
                 'amount' => $record->total_amount,
-                'method' => 'invoice',
+                'method' => 'cash',
                 'reference' => $record->invoice_ref,
                 'description' => "Purchase: {$record->invoice_ref} (restored)",
+                'linked_purchase_id' => $record->id,
+                'source_type' => 'purchase_bill',
+                'source_id' => $record->id,
+                'event_key' => 'purchase-invoice:' . $record->id,
                 'created_by' => $user->name ?? 'System',
             ]);
         }

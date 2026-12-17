@@ -102,5 +102,26 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('lifecycle.view-recycle-bin', fn (User $user) => $platformAllows($user, 'lifecycle.view-recycle-bin'));
         Gate::define('lifecycle.restore-recycle-bin', fn (User $user) => $platformAllows($user, 'lifecycle.restore-recycle-bin'));
         Gate::define('lifecycle.permanent-delete', fn (User $user) => $platformAllows($user, 'lifecycle.permanent-delete'));
+
+        // Field-level audit for sensitive business changes. One writer
+        // (AuditService) and one observer, not a logging system per module.
+        foreach ([
+            \App\Models\Sale::class,
+            \App\Models\SaleItem::class,
+            \App\Models\PurchaseBill::class,
+            \App\Models\Expense::class,
+            \App\Models\StitchingOrder::class,
+            \App\Models\FinancialTransaction::class,
+            \App\Models\StaffLedgerEntry::class,
+            \App\Models\PayrollRun::class,
+            \App\Models\PayrollItem::class,
+            \App\Models\StitchingProductionJob::class,
+            \App\Models\StitchingCommissionCalculation::class,
+            \App\Models\StaffSalaryStructure::class,
+            \App\Models\ReturnModel::class,
+            \App\Models\StitchingProductionExpense::class,
+        ] as $auditedModel) {
+            $auditedModel::observe(\App\Services\Lifecycle\AuditObserver::class);
+        }
     }
 }

@@ -64,13 +64,13 @@ final class PermissionCatalog
             // Recording a sale that is 100% unpaid. Partial payments only need a
             // customer; unlimited credit additionally needs this permission.
             'sales.credit',
-            'expenses.view', 'expenses.create',
+            'expenses.view', 'expenses.create', 'expenses.edit', 'expenses.delete',
             'reports.view', 'reports.print', 'reports.export', 'reports.view_financial',
             'returns.view', 'returns.manage',
             'payments.view', 'payments.create', 'payments.delete',
             'contacts.view', 'contacts.create', 'contacts.edit', 'contacts.delete', 'contacts.view_balance',
             'settings.view', 'settings.manage',
-            'employees.manage', 'commissions.manage', 'commissions.payout', 'commissions.view',
+            'employees.manage', 'staff.view', 'staff.manage', 'audit.view', 'commissions.manage', 'commissions.payout', 'commissions.view',
             'warehouse.view',
             'warehouse.production.view', 'warehouse.production.create', 'warehouse.production.reverse',
             'warehouse.transfers.view', 'warehouse.transfers.create', 'warehouse.transfers.dispatch',

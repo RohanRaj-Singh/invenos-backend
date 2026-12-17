@@ -42,19 +42,25 @@ class DayBookReportService
 
         // Sales
         Sale::whereBetween('date', [$from, $to])
-            ->with('customer')
+            ->with('customer', 'returns')
             ->get()
             ->each(function ($sale) use (&$events, &$financialEvents) {
+                // Legacy RET- documents are return credits, not sales, unless
+                // a return document references them.
+                $isLegacyReturn = str_starts_with((string) $sale->invoice_number, 'RET-')
+                    && $sale->returns->isEmpty();
                 $e = [
                     'date' => $sale->date->format('Y-m-d'),
                     'time' => $sale->created_at?->format('H:i') ?? '—',
-                    'type' => 'Sale',
+                    'type' => $isLegacyReturn ? 'Sale Return' : 'Sale',
                     'ref' => $sale->invoice_number,
-                    'description' => "Sale to {$sale->customer_name}",
+                    'description' => $isLegacyReturn
+                        ? "Legacy return {$sale->invoice_number}"
+                        : "Sale to {$sale->customer_name}",
                     'party' => $sale->customer_name ?? 'Walk-in',
                     'amount' => (float) $sale->grand_total,
                     'user' => $sale->created_by ?? '—',
-                    'category' => 'Sale',
+                    'category' => $isLegacyReturn ? 'SaleReturn' : 'Sale',
                     'is_financial' => true,
                     'route' => "/sales/{$sale->id}",
                 ];
@@ -88,19 +94,25 @@ class DayBookReportService
 
         // Purchases
         PurchaseBill::whereBetween('date', [$from, $to])
-            ->with('supplier')
+            ->with('supplier', 'returns')
             ->get()
             ->each(function ($bill) use (&$events, &$financialEvents) {
+                // Legacy PRET- documents are supplier return credits, unless a
+                // return document references them.
+                $isLegacyReturn = str_starts_with((string) $bill->invoice_ref, 'PRET-')
+                    && $bill->returns->isEmpty();
                 $e = [
                     'date' => $bill->date->format('Y-m-d'),
                     'time' => $bill->created_at?->format('H:i') ?? '—',
-                    'type' => 'Purchase',
+                    'type' => $isLegacyReturn ? 'Purchase Return' : 'Purchase',
                     'ref' => $bill->invoice_ref,
-                    'description' => "Purchase from {$bill->supplier_name}",
+                    'description' => $isLegacyReturn
+                        ? "Legacy return {$bill->invoice_ref}"
+                        : "Purchase from {$bill->supplier_name}",
                     'party' => $bill->supplier_name ?? '—',
                     'amount' => (float) $bill->total_amount,
                     'user' => $bill->created_by ?? '—',
-                    'category' => 'Purchase',
+                    'category' => $isLegacyReturn ? 'PurchaseReturn' : 'Purchase',
                     'is_financial' => true,
                     'route' => "/purchases/{$bill->id}",
                 ];
@@ -154,12 +166,24 @@ class DayBookReportService
                 $financialEvents[] = $e;
             });
 
-        // Financial Transactions (payments)
+        // Financial Transactions (actual cash only: no invoice memos, no
+        // opening positions, and reversal/restoration rows are labelled).
         FinancialTransaction::whereBetween('date', [$from, $to])
+            ->whereIn('type', \App\Domains\Ledger\CashLedgerService::CASH_TYPES)
+            ->where(function ($q) {
+                $q->whereNull('reference')->orWhere('reference', '!=', 'OPENING');
+            })
             ->with('contact')
             ->get()
             ->each(function ($ft) use (&$events, &$financialEvents) {
-                $type = $ft->direction === 'in' ? 'Payment Received' : 'Payment Made';
+                $isRestoration = $ft->restoration_of_id !== null;
+                $isReversal = $ft->reversal_of_id !== null;
+                $type = match (true) {
+                    $isRestoration => 'Restoration',
+                    $isReversal => 'Reversal',
+                    $ft->direction === 'in' => 'Payment Received',
+                    default => 'Payment Made',
+                };
                 $e = [
                     'date' => $ft->date->format('Y-m-d'),
                     'time' => $ft->created_at?->format('H:i') ?? '—',
@@ -209,8 +233,6 @@ class DayBookReportService
         $totalPurchases = collect($financialEvents)->where('category', 'Purchase')->sum('amount');
         $totalPurchaseReturns = collect($financialEvents)->where('category', 'PurchaseReturn')->sum('amount');
         $totalExpenses = collect($financialEvents)->where('category', 'Expense')->sum('amount');
-        $totalPaymentsReceived = collect($financialEvents)->where('category', 'Payment')->where('type', 'Payment Received')->sum('amount');
-        $totalPaymentsMade = collect($financialEvents)->where('category', 'Payment')->where('type', 'Payment Made')->sum('amount');
 
         // Net COGS from historical sale-item costs, reduced by completed returns.
         $companyId = app(\App\Domains\Company\Services\CompanyScope::class)->id();
@@ -364,8 +386,11 @@ class DayBookReportService
         ];
 
         // ─── Closing Summary ────────────────────────────────────
-        $moneyIn = $totalSales + $totalPaymentsReceived;
-        $moneyOut = $totalPurchases + $totalExpenses + $totalPaymentsMade;
+        // Cash totals come from the ledger only. Adding document totals to
+        // cash rows counted each sale twice (once as a sale, once as its
+        // receipt or invoice memo).
+        $moneyIn = $cashReceived;
+        $moneyOut = $cashPaid;
 
         $closingSummary = [
             'total_transactions' => count($events),

@@ -13,6 +13,7 @@ use App\Http\Controllers\EmployeeCapabilityController;
 use App\Http\Controllers\CommissionController;
 use App\Http\Controllers\CommissionRuleController;
 use App\Http\Controllers\CommissionSettingsController;
+use App\Http\Controllers\CompanyAuditController;
 use App\Http\Controllers\GlobalCompanyController;
 use App\Http\Controllers\GlobalUserController;
 use App\Http\Controllers\PlatformAdminController;
@@ -44,6 +45,9 @@ use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SaleReturnController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\SetupController;
+use App\Http\Controllers\Staff\AttendanceController;
+use App\Http\Controllers\Staff\PayrollController;
+use App\Http\Controllers\StaffController;
 use App\Http\Controllers\SystemHealthController;
 use App\Http\Controllers\TransferController;
 use App\Http\Controllers\NotificationController;
@@ -165,6 +169,12 @@ Route::middleware(['auth', 'company.required'])->group(function () {
 
     Route::get('/company/utilities', fn () => Inertia::render('Company/Utilities'))
         ->name('company.utilities');
+
+    // Company-scoped operational audit history (platform audit stays under
+    // /utilities and remains platform-admin only).
+    Route::get('/company/audit', [CompanyAuditController::class, 'index'])
+        ->middleware('company.permission:audit,view')
+        ->name('company.audit');
 
     Route::get('/company/settings', [CompanySettingsController::class, 'index'])
         ->name('company.settings');
@@ -313,9 +323,11 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::post('/categories', [ExpenseController::class, 'storeCategory'])->middleware('company.permission:expenses,create')->name('expenses.categories.store');
         Route::put('/categories/{category}', [ExpenseController::class, 'updateCategory'])->middleware('company.permission:expenses,create')->name('expenses.categories.update');
         Route::delete('/categories/{category}', [ExpenseController::class, 'archiveCategory'])->middleware('company.permission:expenses,create')->name('expenses.categories.archive');
-        Route::get('/{id}/edit', [ExpenseController::class, 'edit'])->middleware('company.permission:expenses,create')->name('expenses.edit');
-        Route::put('/{id}', [ExpenseController::class, 'update'])->middleware('company.permission:expenses,create')->name('expenses.update');
-        Route::delete('/{id}', [ExpenseController::class, 'destroy'])->middleware('company.permission:expenses,create')->name('expenses.destroy');
+        Route::get('/report', [ExpenseController::class, 'report'])->name('expenses.report');
+        Route::get('/{id}/edit', [ExpenseController::class, 'edit'])->middleware('company.permission:expenses,edit')->name('expenses.edit');
+        Route::put('/{id}', [ExpenseController::class, 'update'])->middleware('company.permission:expenses,edit')->name('expenses.update');
+        Route::delete('/{id}', [ExpenseController::class, 'destroy'])->middleware('company.permission:expenses,delete')->name('expenses.destroy');
+        Route::post('/{id}/restore', [ExpenseController::class, 'restore'])->middleware('company.permission:expenses,delete')->name('expenses.restore');
         Route::get('/{id}', [ExpenseController::class, 'show'])->name('expenses.show');
     });
 
@@ -519,6 +531,28 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::get('/party', [ReportController::class, 'party'])
             ->middleware('company.permission:reports,view_financial')
             ->name('reports.party');
+    });
+
+    // Staff workforce identities (internal employees and external workers).
+    Route::prefix('staff')->middleware('company.permission:staff,view')->group(function () {
+        Route::get('/', [StaffController::class, 'index'])->name('staff.index');
+        Route::post('/', [StaffController::class, 'store'])->middleware('company.permission:staff,manage')->name('staff.store');
+        // Static paths must stay above /{staff}.
+        Route::get('/attendance', [AttendanceController::class, 'index'])->name('staff.attendance');
+        Route::post('/attendance', [AttendanceController::class, 'store'])->middleware('company.permission:staff,manage')->name('staff.attendance.store');
+        Route::get('/payroll', [PayrollController::class, 'index'])->name('staff.payroll');
+        Route::post('/payroll/salaries', [PayrollController::class, 'storeSalary'])->middleware('company.permission:staff,manage')->name('staff.payroll.salaries');
+        Route::post('/payroll/runs', [PayrollController::class, 'storeRun'])->middleware('company.permission:staff,manage')->name('staff.payroll.runs.store');
+        Route::get('/payroll/runs/{run}', [PayrollController::class, 'showRun'])->whereNumber('run')->name('staff.payroll.runs.show');
+        Route::post('/payroll/runs/{run}/items/{item}/pay', [PayrollController::class, 'payItem'])->whereNumber(['run', 'item'])->middleware('company.permission:staff,manage')->name('staff.payroll.items.pay');
+        Route::post('/payroll/runs/{run}/approve', [PayrollController::class, 'approveRun'])->whereNumber('run')->middleware('company.permission:staff,manage')->name('staff.payroll.runs.approve');
+        Route::post('/payroll/runs/{run}/pay', [PayrollController::class, 'payRun'])->whereNumber('run')->middleware('company.permission:staff,manage')->name('staff.payroll.runs.pay');
+
+        Route::get('/{staff}', [StaffController::class, 'show'])->whereNumber('staff')->name('staff.show');
+        Route::put('/{staff}', [StaffController::class, 'update'])->whereNumber('staff')->middleware('company.permission:staff,manage')->name('staff.update');
+        Route::delete('/{staff}', [StaffController::class, 'destroy'])->whereNumber('staff')->middleware('company.permission:staff,manage')->name('staff.destroy');
+        Route::post('/{staff}/entries', [StaffController::class, 'storeEntry'])->whereNumber('staff')->middleware('company.permission:staff,manage')->name('staff.entries.store');
+        Route::post('/{staff}/entries/{entry}/reverse', [StaffController::class, 'reverseEntry'])->whereNumber(['staff', 'entry'])->middleware('company.permission:staff,manage')->name('staff.entries.reverse');
     });
 
     // Company employee management (company-scoped, no organization admin needed).

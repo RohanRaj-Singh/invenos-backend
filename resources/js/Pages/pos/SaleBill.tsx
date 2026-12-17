@@ -324,6 +324,8 @@ export default function SaleBillPage() {
   // or by a flat amount, never both.
   const [lineDiscounts, setLineDiscounts] = useState<Record<string, LineDiscount>>({})
   const [discountLineId, setDiscountLineId] = useState<string | null>(null)
+  const [heldSales, setHeldSales] = useState<any[]>(() => getHeldSales())
+  const [showHeldSales, setShowHeldSales] = useState(false)
 
   // Inline editing
   const [editingPrice, setEditingPrice] = useState<string | null>(null)
@@ -800,8 +802,29 @@ export default function SaleBillPage() {
       heldAt: new Date().toLocaleString(),
     })
     resetSale()
+    setHeldSales(getHeldSales())
     toast.success('Sale held — you can resume it from POS')
   }, [cart, customer, discount, subtotal, grandTotal, resetSale])
+
+  const persistHeldSales = useCallback((list: any[]) => {
+    setHeldSales(list)
+    try { sessionStorage.setItem(HELD_KEY, JSON.stringify(list)) } catch { /* quota exceeded */ }
+  }, [])
+
+  const handleResumeHeld = useCallback((id: string) => {
+    const held = heldSales.find((h) => h.id === id)
+    if (!held) return
+    setCart(held.items || [])
+    setCustomer(held.customer ?? null)
+    setDiscount(Number(held.discount) || 0)
+    persistHeldSales(heldSales.filter((h) => h.id !== id))
+    setShowHeldSales(false)
+    toast.success('Held sale resumed')
+  }, [heldSales, persistHeldSales])
+
+  const handleDiscardHeld = useCallback((id: string) => {
+    persistHeldSales(heldSales.filter((h) => h.id !== id))
+  }, [heldSales, persistHeldSales])
 
   // ── Record Sale ──
   const handleRecordSale = useCallback(() => {
@@ -1259,6 +1282,8 @@ export default function SaleBillPage() {
             discount={discount}
             onDiscount={() => setDiscountSummaryOpen(true)}
             onHold={enableHoldSales ? handleHoldSale : undefined}
+            onHeld={() => setShowHeldSales(true)}
+            heldCount={heldSales.length}
             onClear={() => setShowClearConfirm(true)}
           />
           <div className="text-right shrink-0">
@@ -1323,6 +1348,8 @@ export default function SaleBillPage() {
         grandTotal={grandTotal}
         cartEmpty={cart.length === 0}
         onHold={handleHoldSale}
+        onHeld={() => setShowHeldSales(true)}
+        heldCount={heldSales.length}
         onClear={() => cart.length > 0 ? setShowClearConfirm(true) : resetSale()}
         onRecord={() => setShowConfirm(true)}
         onQuickPay={handleQuickPay}
@@ -1399,6 +1426,35 @@ export default function SaleBillPage() {
                 Proceed with Sale
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Held Sales Dialog ── */}
+      <Dialog open={showHeldSales} onOpenChange={setShowHeldSales}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base">Held sales</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            {heldSales.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No held sales.</p>
+            ) : (
+              heldSales.map((held: any) => (
+                <div key={held.id} className="flex items-center justify-between gap-3 rounded-lg border border-border p-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{held.customer?.name ?? 'Walk-in Customer'}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {held.items?.length ?? 0} items · {formatCurrency(held.grandTotal)} · {held.heldAt}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-1.5">
+                    <Button size="sm" onClick={() => handleResumeHeld(held.id)}>Resume</Button>
+                    <Button size="sm" variant="outline" onClick={() => handleDiscardHeld(held.id)}>Discard</Button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </DialogContent>
       </Dialog>

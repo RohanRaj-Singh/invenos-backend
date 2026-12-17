@@ -6,7 +6,6 @@ use App\Domains\Company\Services\CompanyGuard;
 use App\Domains\Company\Services\CompanyScope;
 use App\Domains\Returns\DTOs\ReturnCreateData;
 use App\Models\Contact;
-use App\Models\FinancialTransaction;
 use App\Models\InventoryTransaction;
 use App\Models\PurchaseBill;
 use App\Models\ReturnModel;
@@ -176,6 +175,15 @@ class ReturnService
         $this->validate($data);
 
         return DB::transaction(function () use ($data) {
+            // Serialize with document deletion/restoration: the lifecycle locks
+            // the same row, so a return can never be created against a sale or
+            // purchase that is being deleted mid-request.
+            if ($data->type === 'SALE') {
+                Sale::lockForUpdate()->findOrFail($data->referenceId);
+            } else {
+                PurchaseBill::lockForUpdate()->findOrFail($data->referenceId);
+            }
+
             $return = ReturnModel::create([
                 'return_number' => $data->returnNumber ?: $this->generateReturnNumber($data->type),
                 'type' => $data->type,
@@ -333,18 +341,15 @@ class ReturnService
                 );
             }
 
-            // 2. Reverse refunds.
-            $refunds = FinancialTransaction::where('linked_return_id', $return->id)
-                ->where('type', 'refund')
-                ->whereNull('reversed_at')
-                ->get();
-
-            foreach ($refunds as $refund) {
-                if ($contact) {
-                    \App\Domains\Ledger\PartyBalance::reverseCash($contact, 'refund', (float) $refund->amount);
-                }
-                $this->ledger->reverse($refund, 'Return reversed', $user);
-            }
+            // 2. Reverse refunds. Only the tip of each ledger chain is active,
+            // so this is safe even after a delete/restore cycle.
+            $this->ledger->reverseForDocument(
+                'linked_return_id',
+                $return->id,
+                $contact,
+                'Return reversed',
+                $user,
+            );
 
             // 3. Undo the credit note.
             if ($contact) {
@@ -556,6 +561,15 @@ class ReturnService
 
         $document->return_total = $newTotal;
         $document->return_status = $newTotal <= 0 ? 'none' : ($newTotal >= $originalTotal ? 'full' : 'partial');
+
+        // The credit note settles part of the receivable. Without this the
+        // outstanding cache (payments page, receivables) ignores returns and
+        // disagrees with the party ledger.
+        $paid = (float) $document->amount_paid;
+        $outstanding = max(0, round($originalTotal - $paid - $newTotal, 2));
+        $document->outstanding_balance = $outstanding;
+        $document->payment_status = $outstanding <= 0 ? 'paid' : ($paid > 0 ? 'partial' : 'unpaid');
+
         $document->save();
     }
 

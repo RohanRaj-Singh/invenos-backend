@@ -6,7 +6,9 @@ use App\Contracts\Lifecycle\Deletable;
 use App\Contracts\Lifecycle\PermanentDeletable;
 use App\Contracts\Lifecycle\Restorable;
 use App\Domains\Inventory\Services\InventoryService;
+use App\Domains\Ledger\PartyBalance;
 use App\Models\FinancialTransaction;
+use App\Models\ReturnModel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
 
@@ -24,11 +26,26 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
     {
         throw_if($record->trashed(), 'Sale is already deleted.');
 
-        $hasReturns = \App\Models\InventoryTransaction::where('reference', $record->invoice_number)
-            ->where('type', 'sale-return')
+        // Canonical returns reference the sale by id; the inventory reference
+        // is the return number, not the invoice number, so the sale document
+        // itself must be checked.
+        $hasReturns = ReturnModel::where('reference_type', 'sale')
+            ->where('reference_id', $record->id)
+            ->whereNotIn('status', ['reversed', 'cancelled'])
             ->exists();
 
         throw_if($hasReturns,
+            'Cannot delete: a return references this sale. Reverse the return first.');
+
+        throw_if((float) $record->return_total > 0,
+            'Cannot delete: return amounts are still applied to this sale.');
+
+        // Legacy returns created a RET- sale instead of a return document.
+        $hasLegacyReturns = \App\Models\InventoryTransaction::where('reference', $record->invoice_number)
+            ->where('type', 'sale-return')
+            ->exists();
+
+        throw_if($hasLegacyReturns,
             'Cannot delete: a return references this sale. Delete the return first.');
     }
 
@@ -49,9 +66,9 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
             'records' => [
                 "Invoice {$record->invoice_number} moved to Recycle Bin.",
                 'Inventory will be added back.',
-                'Payment will be reversed.',
+                'Cash movements will be reversed.',
                 'Customer balance will be updated.',
-                'Financial transaction will be reversed.',
+                'The invoice ledger memo is kept for traceability.',
                 'Audit log will be recorded.',
             ],
         ];
@@ -70,9 +87,9 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
             );
         }
 
-        // Reverse customer balance
+        // Reverse customer balance through the single balance owner.
         if ($record->customer) {
-            $record->customer->decrement('current_balance', $record->grand_total);
+            PartyBalance::apply($record->customer, -(float) $record->grand_total);
         }
 
         // Reverse every cash row attached to this sale (initial receipt and collections)
@@ -84,10 +101,8 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
             $user->name ?? 'System',
         );
 
-        // Remove the financial transaction that was created with the sale
-        FinancialTransaction::where('linked_sale_id', $record->id)
-            ->where('type', 'invoice')
-            ->delete();
+        // The invoice memo is history, not cash: it is kept (and excluded from
+        // cash/party reports) so a restore never has to recreate it.
 
         $this->commissions->syncSaleCommission(
             $record,
@@ -118,7 +133,7 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
 
         // Re-apply customer balance
         if ($record->customer) {
-            $record->customer->increment('current_balance', $record->grand_total);
+            PartyBalance::apply($record->customer, (float) $record->grand_total);
         }
 
         // Re-post the cash rows that the deletion reversed
@@ -129,18 +144,22 @@ class SalePolicy implements Deletable, Restorable, PermanentDeletable
             $user->name ?? 'System',
         );
 
-        // Re-create the financial transaction
-        if ($record->customer) {
+        // Only for sales whose memo was deleted by older code. The event key
+        // makes this idempotent across repeated restores.
+        if ($record->customer && ! FinancialTransaction::where('event_key', 'sale-invoice:' . $record->id)->exists()) {
             FinancialTransaction::create([
                 'contact_id' => $record->customer->id,
                 'direction' => 'in',
                 'type' => 'invoice',
                 'date' => $record->date,
                 'amount' => $record->grand_total,
-                'method' => 'invoice',
+                'method' => 'cash',
                 'reference' => $record->invoice_number,
                 'description' => "Sale: {$record->invoice_number} (restored)",
                 'linked_sale_id' => $record->id,
+                'source_type' => 'sale',
+                'source_id' => $record->id,
+                'event_key' => 'sale-invoice:' . $record->id,
                 'created_by' => $user->name ?? 'System',
             ]);
         }

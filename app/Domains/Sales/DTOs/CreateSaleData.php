@@ -21,6 +21,27 @@ class CreateSaleData
         public readonly bool $excessAsAdvance = false,
     ) {}
 
+    /** Same sale with a different document number (collision retry). */
+    public function withInvoiceNumber(string $invoiceNumber): self
+    {
+        return new self(
+            invoiceNumber: $invoiceNumber,
+            customerId: $this->customerId,
+            customerName: $this->customerName,
+            date: $this->date,
+            items: $this->items,
+            discount: $this->discount,
+            amountPaid: $this->amountPaid,
+            paymentMethod: $this->paymentMethod,
+            paymentStatus: $this->paymentStatus,
+            source: $this->source,
+            notes: $this->notes,
+            createdBy: $this->createdBy,
+            amountTendered: $this->amountTendered,
+            excessAsAdvance: $this->excessAsAdvance,
+        );
+    }
+
     public static function fromRequest(array $data): self
     {
         $customerId = !empty($data['customer_id']) ? (int) $data['customer_id'] : 0;

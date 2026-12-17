@@ -33,6 +33,18 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\SecurityHeaders::class,
         ]);
 
+        // Company context must resolve before route-model binding. Otherwise a
+        // binding for a company-scoped model runs with no company in context
+        // and falls back to fail-closed (404) in production.
+        $middleware->prependToPriorityList(
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            ResolveOrganizationContext::class,
+        );
+        $middleware->prependToPriorityList(
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+            ResolveCompanyContext::class,
+        );
+
         $middleware->alias([
             'company.required' => EnsureCompanyContext::class,
             'company.capability' => EnsureCompanyCapability::class,

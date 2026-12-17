@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { CheckCircle2, Pause, RotateCcw } from 'lucide-react'
+import { CheckCircle2, History, Pause, RotateCcw } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { computeTenderSummary, resolveTendered, type TenderOutcome } from '@/domain/transactions/payment-domain'
 import PaymentSummary from '@/features/transactions/payment/PaymentSummary'
@@ -30,6 +30,9 @@ interface PaymentPanelProps {
   methods?: PaymentMethodOption[]
   cartEmpty: boolean
   onHold?: () => void
+  /** Omit to hide the held-sales list. */
+  onHeld?: () => void
+  heldCount?: number
   onClear: () => void
   onRecord: () => void
   holdLabel?: string
@@ -57,6 +60,8 @@ export function PaymentPanel({
   methods = DEFAULT_METHODS,
   cartEmpty,
   onHold,
+  onHeld,
+  heldCount = 0,
   onClear,
   onRecord,
   holdLabel = 'Hold',
@@ -130,6 +135,11 @@ export function PaymentPanel({
             {showHold && (
               <Button variant="outline" size="sm" className="gap-1.5 h-9" disabled={cartEmpty} onClick={onHold}>
                 <Pause className="size-3.5" /> {holdLabel}
+              </Button>
+            )}
+            {onHeld && heldCount > 0 && (
+              <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={onHeld}>
+                <History className="size-3.5" /> Held ({heldCount})
               </Button>
             )}
             <Button variant="outline" size="sm" className="gap-1.5 h-9" onClick={onClear}>

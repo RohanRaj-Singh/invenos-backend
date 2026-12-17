@@ -5,12 +5,13 @@ namespace App\Policies\Lifecycle;
 use App\Contracts\Lifecycle\Archivable;
 use App\Contracts\Lifecycle\Deletable;
 use App\Contracts\Lifecycle\PermanentDeletable;
+use App\Contracts\Lifecycle\Restorable;
 use App\Models\ReturnModel;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\DB;
 
-class ContactPolicy implements Archivable, Deletable, PermanentDeletable
+class ContactPolicy implements Archivable, Deletable, PermanentDeletable, Restorable
 {
     public function canArchive(Model $record): void
     {
@@ -56,6 +57,16 @@ class ContactPolicy implements Archivable, Deletable, PermanentDeletable
     }
 
     public function executeDelete(Model $record, User $user): void {}
+
+    public function canRestore(Model $record): void
+    {
+        throw_if(! $record->trashed(), 'Contact is not deleted.');
+    }
+
+    public function executeRestore(Model $record, User $user): void
+    {
+        // Deleting a contact has no financial side effects to reverse.
+    }
 
     public function canPermanentDelete(Model $record): void {}
 }

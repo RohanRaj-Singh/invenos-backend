@@ -16,9 +16,16 @@ const GROUPS: Record<string, string> = {
   reports: 'Finance',
   employees: 'Administration',
   settings: 'Administration',
+  audit: 'Administration',
+  staff: 'Staff',
   commissions: 'Commissions',
+  stitching: 'Stitching',
+  warehouse: 'Warehouse',
   dashboard: 'General',
 }
+
+/** Never show a raw technical key: "staff.manage" → "staff · manage". */
+const pretty = (cap: string) => cap.replace(/\./g, ' · ').replace(/_/g, ' ')
 
 const LABELS: Record<string, string> = {
   'sales.view': 'View sales',
@@ -60,6 +67,9 @@ const LABELS: Record<string, string> = {
   'commissions.view': 'View own commission',
   'commissions.manage': 'Manage commission rules',
   'commissions.payout': 'Mark commission paid',
+  'staff.view': 'View staff',
+  'staff.manage': 'Manage staff, attendance and payroll',
+  'audit.view': 'View audit history',
 }
 
 export default function EmployeeCapabilitiesPage() {
@@ -151,7 +161,7 @@ export default function EmployeeCapabilitiesPage() {
                   return (
                     <label key={cap} className="flex cursor-pointer items-center justify-between gap-3 py-2">
                       <span className="text-sm">
-                        {LABELS[cap] ?? cap}
+                        {LABELS[cap] ?? pretty(cap)}
                         <span className="ml-2 text-xs text-muted-foreground">
                           {overridden ? 'Custom' : inherited ? 'Enabled by role' : 'Disabled by role'}
                         </span>

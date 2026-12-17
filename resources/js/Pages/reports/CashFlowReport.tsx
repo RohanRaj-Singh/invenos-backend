@@ -16,6 +16,8 @@ interface CashRow {
   reference: string
   inflow: number
   outflow: number
+  is_reversal?: boolean
+  is_restoration?: boolean
 }
 
 export default function CashFlowReport() {
@@ -28,6 +30,14 @@ export default function CashFlowReport() {
   const columns: ColumnDef<CashRow>[] = [
     { key: 'date', header: 'Date', render: (r) => formatDate(r.date), sortable: true, sortValue: (r) => r.date },
     { key: 'type', header: 'Type', render: (r) => <span className="font-medium">{r.type}</span>, sortable: true, sortValue: (r) => r.type },
+    {
+      key: 'kind', header: 'Kind',
+      render: (r) => r.is_restoration
+        ? <span className="text-xs text-amber-600">Restoration</span>
+        : r.is_reversal
+          ? <span className="text-xs text-amber-600">Reversal</span>
+          : <span className="text-xs text-muted-foreground">Payment</span>,
+    },
     { key: 'description', header: 'Description', render: (r) => <span className="text-xs">{r.description}</span> },
     { key: 'reference', header: 'Reference', render: (r) => <code className="text-[10px] font-mono bg-muted px-1 py-0.5 rounded">{r.reference}</code> },
     {
@@ -65,6 +75,7 @@ export default function CashFlowReport() {
         { label: 'Opening Balance', value: formatCurrency(summary.opening_balance ?? 0), positive: (summary.opening_balance ?? 0) >= 0, negative: (summary.opening_balance ?? 0) < 0 },
         { label: 'Cash In', value: formatCurrency(summary.total_in ?? 0), positive: true },
         { label: 'Cash Out', value: formatCurrency(summary.total_out ?? 0), negative: (summary.total_out ?? 0) > 0 },
+        { label: 'Reversal Net', value: formatCurrency((summary.reversal_in ?? 0) - (summary.reversal_out ?? 0)) },
         { label: 'Closing Balance', value: formatCurrency(summary.closing_balance ?? 0), positive: (summary.closing_balance ?? 0) >= 0, negative: (summary.closing_balance ?? 0) < 0 },
       ]} />
 

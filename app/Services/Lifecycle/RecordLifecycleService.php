@@ -90,7 +90,12 @@ class RecordLifecycleService
         $impact = $policy->previewImpact($record);
 
         DB::transaction(function () use ($record, $reason, $user, $policy) {
-            $record->lockForUpdate();
+            // lockForUpdate() on the model only builds a query; it must be
+            // executed against the row to take the lock.
+            $record = $record->newQuery()->lockForUpdate()->findOrFail($record->getKey());
+            // Re-check against the locked row: a return or payment may have
+            // been written between the preflight check and this transaction.
+            $policy->canDelete($record);
             $policy->executeDelete($record, $user);
             $record->delete_reason = $reason;
             $record->deleted_by = $user->id;
@@ -107,10 +112,16 @@ class RecordLifecycleService
     public function restore(Model $record, User $user): void
     {
         $policy = $this->resolve($record, Restorable::class);
-        $policy->canRestore($record);
 
+        // No preflight check on the passed instance: it may be stale (delete()
+        // now operates on a locked copy). canRestore() runs under the lock.
         DB::transaction(function () use ($record, $user, $policy) {
-            $record->lockForUpdate();
+            $query = $record->newQuery();
+            if (method_exists($record, 'trashed')) {
+                $query->withTrashed();
+            }
+            $record = $query->lockForUpdate()->findOrFail($record->getKey());
+            $policy->canRestore($record);
             $record->restore();
             $policy->executeRestore($record, $user);
             $record->delete_reason = null;

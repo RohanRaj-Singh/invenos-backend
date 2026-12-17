@@ -17,8 +17,8 @@ export default function CompanyUtilitiesPage() {
 
   if (can('commissions', 'manage')) {
     commissionTools.push({
-      label: 'Commissions',
-      description: 'Calculate, approve, pay and review history',
+      label: 'Sales Commissions',
+      description: 'Calculate, approve, pay and review sales commission history',
       href: '/company/commissions',
       icon: Calculator,
     })

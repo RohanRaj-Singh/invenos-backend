@@ -22,6 +22,7 @@ class CogsReportService
         return (float) DB::table('sale_items')
             ->join('sales', 'sale_items.sale_id', '=', 'sales.id')
             ->whereNull('sales.deleted_at')
+            // Legacy RET- items carry no cost snapshot, so they add no COGS.
             ->when($companyId, fn ($q) => $q->where('sales.company_id', $companyId))
             ->whereBetween('sales.date', [$from, $to])
             ->selectRaw('COALESCE(SUM(sale_items.base_quantity * COALESCE(sale_items.cost_price, 0)), 0) as cogs')
@@ -94,5 +95,53 @@ class CogsReportService
     public function netCogsForSale(Sale $sale): float
     {
         return $this->saleCogsForSale($sale) - $this->returnedCogsForSale($sale);
+    }
+
+    /**
+     * Net COGS for many sales at once (two grouped queries).
+     *
+     * @param  int[]  $saleIds
+     * @return array<int, float> sale id => net COGS
+     */
+    public function netCogsBySale(array $saleIds): array
+    {
+        if ($saleIds === []) {
+            return [];
+        }
+
+        $saleCogs = DB::table('sale_items')
+            ->whereIn('sale_id', $saleIds)
+            ->selectRaw('sale_id, COALESCE(SUM(base_quantity * COALESCE(cost_price, 0)), 0) as cogs')
+            ->groupBy('sale_id')
+            ->pluck('cogs', 'sale_id')
+            ->map(fn ($value) => (float) $value)
+            ->all();
+
+        $returnedCogs = DB::table('return_items')
+            ->join('returns', 'return_items.return_id', '=', 'returns.id')
+            ->join('sale_items', function ($join) {
+                $join->on('sale_items.id', '=', 'return_items.reference_item_id')
+                    ->where('return_items.reference_item_type', '=', 'sale_item');
+            })
+            ->whereNull('returns.deleted_at')
+            ->where('returns.type', 'SALE')
+            ->where('returns.status', 'completed')
+            ->whereIn('returns.reference_id', $saleIds)
+            ->where(function ($q) {
+                $q->where('return_items.restock', true)
+                    ->orWhere('returns.non_restock_cogs_treatment', 'reverse');
+            })
+            ->selectRaw('returns.reference_id as sale_id, COALESCE(SUM(return_items.base_quantity * COALESCE(sale_items.cost_price, 0)), 0) as cogs')
+            ->groupBy('returns.reference_id')
+            ->pluck('cogs', 'sale_id')
+            ->map(fn ($value) => (float) $value)
+            ->all();
+
+        $result = [];
+        foreach ($saleIds as $saleId) {
+            $result[(int) $saleId] = round(($saleCogs[$saleId] ?? 0.0) - ($returnedCogs[$saleId] ?? 0.0), 6);
+        }
+
+        return $result;
     }
 }

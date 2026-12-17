@@ -80,6 +80,68 @@ class ExpenseServiceTest extends CompanyTestCase
             ->value('amount'));
     }
 
+    public function test_delete_soft_deletes_and_restore_reposts_exactly_one_cash_row(): void
+    {
+        $organization = $this->organization();
+        $company = $this->company($organization);
+        app(CompanyContext::class)->set($company, collect([$company]), CompanyRole::Admin);
+        $admin = $this->user();
+
+        $category = ExpenseCategory::create([
+            'name' => 'Salaries', 'description' => '', 'color' => '#123456',
+            'icon' => 'Wallet', 'active' => true,
+        ]);
+
+        $service = app(ExpenseService::class);
+        $expense = $service->create([
+            'category_id' => $category->id,
+            'amount' => 800,
+            'payment_method' => 'cash',
+            'date' => now()->toDateString(),
+        ], 'Tester');
+
+        $service->delete($expense->id, $admin);
+
+        $this->assertSoftDeleted('expenses', ['id' => $expense->id]);
+
+        $active = fn () => FinancialTransaction::where('source_type', 'expense')
+            ->where('source_id', $expense->id)
+            ->whereNull('reversed_at')
+            ->whereNull('reversal_of_id')
+            ->count();
+
+        $this->assertSame(0, $active());
+
+        $service->restore($expense->id, $admin);
+        $this->assertSame(1, $active());
+        $this->assertNull($expense->fresh()->deleted_at);
+
+        // A second restore must not post a second cash row.
+        $service->restore($expense->id, $admin);
+        $this->assertSame(1, $active());
+    }
+
+    public function test_report_groups_expenses_by_category(): void
+    {
+        $organization = $this->organization();
+        $company = $this->company($organization);
+        app(CompanyContext::class)->set($company, collect([$company]), CompanyRole::Admin);
+
+        $rent = ExpenseCategory::create(['name' => 'Rent', 'description' => '', 'color' => '#111111', 'icon' => 'Wallet', 'active' => true]);
+        $power = ExpenseCategory::create(['name' => 'Power', 'description' => '', 'color' => '#222222', 'icon' => 'Wallet', 'active' => true]);
+
+        $service = app(ExpenseService::class);
+        $service->create(['category_id' => $rent->id, 'amount' => 300, 'payment_method' => 'cash', 'date' => now()->toDateString()], 'Tester');
+        $service->create(['category_id' => $power->id, 'amount' => 200, 'payment_method' => 'card', 'date' => now()->toDateString()], 'Tester');
+
+        $report = $service->report(now()->toDateString(), now()->toDateString());
+
+        $this->assertSame(500.0, $report['total']);
+        $this->assertSame(2, $report['count']);
+        $this->assertSame(500.0, round(collect($report['by_category'])->sum('total'), 2));
+        $this->assertSame(2, count($report['by_method']));
+    }
+
     public function test_category_listing_includes_spend_totals(): void
     {
         $organization = $this->organization();

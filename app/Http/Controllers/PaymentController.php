@@ -172,6 +172,20 @@ class PaymentController extends Controller
                 abort(422, 'This payment has already been reversed.');
             }
 
+            // A compensating row (reversal or restoration) is not a payment.
+            // Reversing it would adjust the document and party balance again.
+            if ($transaction->reversal_of_id !== null || $transaction->restoration_of_id !== null) {
+                abort(422, 'Compensating ledger rows cannot be reversed. Reverse the original payment instead.');
+            }
+
+            $hasSuccessor = FinancialTransaction::where('reversal_of_id', $transaction->id)
+                ->orWhere('restoration_of_id', $transaction->id)
+                ->exists();
+
+            if ($hasSuccessor) {
+                abort(422, 'This payment already has a reversal or restoration.');
+            }
+
             // Restore the linked document's paid amount.
             //
             // An advance is money held on account, not a payment against this

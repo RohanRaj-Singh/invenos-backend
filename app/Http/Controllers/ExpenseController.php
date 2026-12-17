@@ -16,9 +16,9 @@ class ExpenseController extends Controller
         private readonly ExpenseService $expenses,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
-        $data = $this->expenses->indexData();
+        $data = $this->expenses->indexData($request->boolean('deleted'));
 
         return Inertia::render('expenses/ExpenseList', $data);
     }
@@ -135,11 +135,30 @@ class ExpenseController extends Controller
         ]);
     }
 
+    public function report(Request $request): Response
+    {
+        $from = $request->input('date_from') ?: now()->startOfMonth()->toDateString();
+        $to = $request->input('date_to') ?: now()->toDateString();
+
+        return Inertia::render('expenses/ExpenseReport', [
+            'report' => $this->expenses->report($from, $to),
+            'filters' => ['date_from' => $from, 'date_to' => $to],
+        ]);
+    }
+
     public function destroy(int $id): RedirectResponse
     {
-        $this->expenses->delete($id, auth()->user()?->name);
+        $this->expenses->delete($id, auth()->user());
 
         return redirect()->route('expenses.index')
-            ->with('success', 'Expense deleted.');
+            ->with('success', 'Expense moved to deleted and its cash posting reversed.');
+    }
+
+    public function restore(int $id): RedirectResponse
+    {
+        $this->expenses->restore($id, auth()->user());
+
+        return redirect()->route('expenses.index')
+            ->with('success', 'Expense restored and its cash posting re-applied.');
     }
 }

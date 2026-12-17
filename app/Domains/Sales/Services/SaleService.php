@@ -134,6 +134,7 @@ class SaleService
         ?string $checkoutKey = null,
         ?int $salesmanId = null,
         ?User $actor = null,
+        int $attempt = 0,
     ): Sale {
         if (empty($data->items)) {
             throw new \InvalidArgumentException('Sale must have at least one item.');
@@ -553,6 +554,20 @@ class SaleService
             return $sale->load('items', 'customer');
         });
         } catch (QueryException $e) {
+            // The invoice number is generated before the insert, so a
+            // concurrent sale can win the unique index. The transaction has
+            // rolled back, so retrying once with a new number is safe.
+            if ($attempt === 0 && $this->isInvoiceNumberCollision($e)) {
+                return $this->create(
+                    $data->withInvoiceNumber($this->nextInvoiceNumber($data->invoiceNumber)),
+                    $bypassStockCheck,
+                    $checkoutKey,
+                    $salesmanId,
+                    $actor,
+                    1,
+                );
+            }
+
             if ($checkoutKey === null || ! $this->isCheckoutKeyViolation($e)) {
                 throw $e;
             }
@@ -581,6 +596,23 @@ class SaleService
         }
 
         return $sale->load('items', 'customer');
+    }
+
+    public function isInvoiceNumberCollision(QueryException $e): bool
+    {
+        $message = strtolower($e->getMessage());
+
+        return $e->getCode() === '23000'
+            && str_contains($message, 'invoice_number')
+            && str_contains($message, 'duplicate');
+    }
+
+    private function nextInvoiceNumber(string $number): string
+    {
+        $position = strrpos($number, '-');
+        $prefix = $position === false ? $number : substr($number, 0, $position + 1);
+
+        return $prefix.str_pad((string) random_int(1, 9999), 4, '0', STR_PAD_LEFT);
     }
 
     private function isCheckoutKeyViolation(QueryException $e): bool
@@ -627,7 +659,10 @@ class SaleService
     public function restore(int $id): Sale
     {
         $sale = Sale::withTrashed()->findOrFail($id);
-        $sale->restore();
-        return $sale;
+        app(\App\Services\Lifecycle\RecordLifecycleService::class)->restore(
+            $sale,
+            \Illuminate\Support\Facades\Auth::user() ?? \App\Models\User::first(),
+        );
+        return $sale->fresh();
     }
 }
