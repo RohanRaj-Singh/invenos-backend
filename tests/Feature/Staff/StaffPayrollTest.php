@@ -102,7 +102,7 @@ class StaffPayrollTest extends CompanyTestCase
                 'amount' => 10000,
                 'event_key' => 'bypass-attempt',
             ])
-            ->assertSessionHasErrors('action');
+            ->assertSessionHasErrors('amount');
     }
 
     public function test_deductions_are_stored_but_not_applied_by_default(): void

@@ -8,6 +8,7 @@ use App\Domains\Company\Enums\CompanyRole;
 use App\Domains\Organization\Services\UserProvisioningService;
 use App\Domains\Staff\Services\AttendanceService;
 use App\Domains\Staff\Services\PayrollService;
+use App\Domains\Staff\Services\SalaryPaymentService;
 use App\Domains\Staff\Services\StaffLedgerService;
 use App\Domains\Staff\Services\StaffService;
 use App\Http\Requests\Staff\StaffProfileRequest;
@@ -47,6 +48,16 @@ class StaffController extends Controller
             ],
             'filters' => $filters,
             'statuses' => StaffProfile::STATUSES,
+            // Suggestions only: distinct values already used in this company.
+            // Nothing is canonicalised or merged.
+            'designations' => StaffProfile::forCompany($company->id)
+                ->whereNotNull('designation')
+                ->where('designation', '!=', '')
+                ->distinct()
+                ->orderBy('designation')
+                ->pluck('designation')
+                ->values()
+                ->all(),
             'company' => $company->only(['id', 'name', 'code']),
             // Only accounts that can actually be linked (active members not
             // already attached to another staff profile in this company).
@@ -68,18 +79,12 @@ class StaffController extends Controller
         int $staff,
         StaffLedgerService $ledger,
         AttendanceService $attendance,
+        SalaryPaymentService $salary,
     ): Response {
         $profile = $this->resolveStaff($staff)
             ->load(['user:id,name,username,email', 'contact:id,name,phone', 'salaryStructures']);
         $dateFrom = $request->filled('date_from') ? (string) $request->input('date_from') : null;
         $dateTo = $request->filled('date_to') ? (string) $request->input('date_to') : null;
-
-        $lastPayment = StaffLedgerEntry::forCompany((int) $profile->company_id)
-            ->where('staff_profile_id', $profile->id)
-            ->where('kind', 'paid')
-            ->whereNull('reversal_of_id')
-            ->orderByDesc('date')->orderByDesc('id')
-            ->first();
 
         $membership = $profile->user
             ? DB::table('company_user')
@@ -95,16 +100,17 @@ class StaffController extends Controller
             'summary' => $ledger->summary($profile),
             'statement' => $ledger->statement($profile, $dateFrom, $dateTo),
             'filters' => ['date_from' => $dateFrom, 'date_to' => $dateTo],
+            // Payment-based salary: the accrual action is not offered here.
+            // Payroll still uses the stored pair internally.
             'actions' => collect(StaffLedgerEntry::ACTIONS)
+                ->except(['salary_earned'])
                 ->map(fn (array $pair, string $key) => ['value' => $key, 'entry_type' => $pair[0], 'kind' => $pair[1]])
                 ->values()
                 ->all(),
             'monthlySalary' => $profile->latestSalary()?->monthly_salary,
-            'lastPayment' => $lastPayment ? [
-                'date' => $lastPayment->date?->format('Y-m-d'),
-                'amount' => (float) $lastPayment->amount,
-                'description' => $lastPayment->description,
-            ] : null,
+            // Actual payments only (newest first, max 3), never obligations.
+            'salaryPayments' => $salary->recentPayments($profile),
+            'totalSalaryPaid' => $salary->totalPaid($profile),
             'attendanceSummary' => $attendance->monthSummary($profile, $today->format('Y-m')),
             'attendanceMonth' => $today->format('Y-m'),
             'access' => $profile->user ? [
@@ -156,17 +162,7 @@ class StaffController extends Controller
         // Never pay salary around an approved payroll item: the item would
         // keep showing unpaid while the ledger recorded the cash.
         if ($data['entry_type'] === 'salary' && $data['kind'] === 'paid') {
-            $hasOpenPayrollItem = \App\Models\PayrollItem::query()
-                ->where('staff_profile_id', $profile->id)
-                ->where('status', '!=', 'paid')
-                ->whereHas('run', fn ($q) => $q->where('company_id', $profile->company_id)->where('status', 'approved'))
-                ->exists();
-
-            if ($hasOpenPayrollItem) {
-                throw ValidationException::withMessages([
-                    'action' => 'This salary belongs to an approved payroll run. Pay it from the payroll run detail so the item and the ledger stay consistent.',
-                ]);
-            }
+            $this->assertNoOpenPayrollItem($profile);
         }
 
         $ledger->record($profile, $data, $request->user());
@@ -174,11 +170,29 @@ class StaffController extends Controller
         return back()->with('success', 'Staff ledger entry recorded.');
     }
 
+    public function paySalary(Request $request, int $staff, SalaryPaymentService $salary): RedirectResponse
+    {
+        $profile = $this->resolveStaff($staff);
+        $this->assertNoOpenPayrollItem($profile);
+
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'date' => ['nullable', 'date'],
+            'method' => ['nullable', 'string', 'max:30'],
+            'description' => ['nullable', 'string', 'max:255'],
+            'event_key' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $salary->pay($profile, $data, $request->user());
+
+        return back()->with('success', 'Salary paid. Expense, staff ledger and cash updated once.');
+    }
+
     public function reverseEntry(
         Request $request,
         int $staff,
         int $entry,
-        StaffLedgerService $ledger,
+        SalaryPaymentService $salary,
     ): RedirectResponse {
         $profile = $this->resolveStaff($staff);
 
@@ -188,7 +202,7 @@ class StaffController extends Controller
         abort_unless((int) $ledgerEntry->staff_profile_id === (int) $profile->id, 404);
 
         $reason = $request->validate(['reason' => ['nullable', 'string', 'max:255']])['reason'] ?? null;
-        $ledger->reverse($ledgerEntry, $request->user(), $reason);
+        $salary->reverse($ledgerEntry, $request->user(), $reason);
 
         return back()->with('success', 'Staff ledger entry reversed.');
     }
@@ -304,5 +318,21 @@ class StaffController extends Controller
         $company = app(CompanyContext::class)->requireCompany();
 
         return StaffProfile::forCompany((int) $company->id)->findOrFail($id);
+    }
+
+    /** One salary must not be paid both through payroll and directly. */
+    private function assertNoOpenPayrollItem(StaffProfile $profile): void
+    {
+        $hasOpenPayrollItem = \App\Models\PayrollItem::query()
+            ->where('staff_profile_id', $profile->id)
+            ->where('status', '!=', 'paid')
+            ->whereHas('run', fn ($q) => $q->where('company_id', $profile->company_id)->where('status', 'approved'))
+            ->exists();
+
+        if ($hasOpenPayrollItem) {
+            throw ValidationException::withMessages([
+                'amount' => 'This salary belongs to an approved payroll run. Pay it from the payroll run detail so the item and the ledger stay consistent.',
+            ]);
+        }
     }
 }

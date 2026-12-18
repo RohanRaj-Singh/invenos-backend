@@ -12,10 +12,6 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\StaffLedgerEntry;
 use App\Models\StaffSalaryStructure;
-use App\Models\StitchingCommissionCalculation;
-use App\Models\StitchingOrder;
-use App\Models\StitchingProductionExpense;
-use App\Models\StitchingProductionJob;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -34,16 +30,12 @@ class AuditObserver
         SaleItem::class => ['unit_price', 'discount_pct', 'discount_amount', 'total', 'cost_price'],
         PurchaseBill::class => ['total_amount', 'discount', 'amount_paid', 'outstanding_balance', 'payment_status', 'return_total', 'return_status'],
         Expense::class => ['amount', 'category_id', 'payment_method', 'date', 'deleted_at'],
-        StitchingOrder::class => ['total_amount', 'stitching_charges', 'discount', 'paid_amount', 'outstanding_balance', 'expected_delivery_date', 'production_status'],
         FinancialTransaction::class => ['amount', 'type', 'direction', 'reversed_at', 'reversal_of_id', 'restoration_of_id'],
         StaffLedgerEntry::class => ['amount', 'kind', 'direction', 'reversed_at'],
         PayrollRun::class => ['status', 'total_earned', 'total_paid'],
         PayrollItem::class => ['salary_earned', 'adjustments', 'deductions', 'net_payable', 'paid_amount', 'status'],
-        StitchingProductionJob::class => ['master_compensation', 'assignee_staff_id', 'master_staff_id'],
-        StitchingCommissionCalculation::class => ['status', 'amount', 'basis', 'rate'],
         StaffSalaryStructure::class => ['monthly_salary', 'effective_from'],
         ReturnModel::class => ['status', 'grand_total', 'refund_amount', 'effects_applied_at'],
-        StitchingProductionExpense::class => ['status', 'amount', 'settlement', 'approved_at'],
     ];
 
     public function updated(Model $model): void

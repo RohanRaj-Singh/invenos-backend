@@ -160,6 +160,12 @@ class PaymentController extends Controller
         DB::transaction(function () use ($id) {
             $transaction = FinancialTransaction::with('contact')->lockForUpdate()->findOrFail($id);
 
+            // A staff payout may back a payroll item or a salary expense.
+            // Reversing it here would leave those records marked as paid.
+            if ($transaction->source_type === 'staff' || $transaction->source_type === 'expense') {
+                abort(422, 'This payment must be reversed from its own module (staff ledger, payroll or expenses).');
+            }
+
             abort_unless(
                 app(\App\Domains\Ledger\CashLedgerService::class)->isCashType($transaction->type),
                 422,

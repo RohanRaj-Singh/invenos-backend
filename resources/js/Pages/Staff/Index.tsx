@@ -37,6 +37,7 @@ interface Props {
   meta: { current_page: number; last_page: number; per_page: number; total: number }
   filters: { search: string; status: string | null }
   statuses: string[]
+  designations: string[]
   linkableUsers: { id: number; name: string; username: string }[]
   canManage: boolean
 }
@@ -46,9 +47,57 @@ const selectClass =
 
 const label = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 
+/**
+ * Free-text designation with suggestions from existing staff.
+ *
+ * Native <datalist> is inconsistent across browsers (some show nothing on
+ * focus, Safari/WebViews barely render it), so the suggestions are a small
+ * dropdown while the input stays a plain text field.
+ */
+function DesignationInput({ value, suggestions, onChange }: {
+  value: string
+  suggestions: string[]
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const needle = value.trim().toLowerCase()
+  const filtered = suggestions
+    .filter((suggestion) => suggestion !== value && (needle === '' || suggestion.toLowerCase().includes(needle)))
+    .slice(0, 8)
+
+  return (
+    <div className="relative">
+      <Input
+        value={value}
+        onChange={(event) => { onChange(event.target.value); setOpen(true) }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 120)}
+        placeholder="Tailor, Cashier, Master..."
+        autoComplete="off"
+      />
+      {open && filtered.length > 0 && (
+        <div className="absolute z-50 mt-1 max-h-40 w-full overflow-y-auto rounded-md border border-border bg-background shadow-md">
+          {filtered.map((suggestion) => (
+            <button
+              key={suggestion}
+              type="button"
+              // Keep the input focused so the click is not lost to onBlur.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => { onChange(suggestion); setOpen(false) }}
+              className="block w-full px-2.5 py-1.5 text-left text-sm hover:bg-muted"
+            >
+              {suggestion}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function StaffIndex() {
   const props = usePage().props as unknown as Props & { flash?: { initial_credentials?: any } }
-  const { staff, balances, meta, filters, statuses, linkableUsers, canManage } = props
+  const { staff, balances, meta, filters, statuses, designations, linkableUsers, canManage } = props
   const credentials = props.flash?.initial_credentials
 
   const [search, setSearch] = useState(filters.search || '')
@@ -263,6 +312,15 @@ export default function StaffIndex() {
           </DialogHeader>
 
           <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+            {/* Every error is visible, even for a field inside a collapsed section. */}
+            {Object.keys(form.errors).length > 0 && (
+              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/20 dark:text-red-300">
+                {Object.entries(form.errors).map(([key, message]) => (
+                  <p key={key}><span className="font-medium">{key.replace(/_/g, ' ')}:</span> {message}</p>
+                ))}
+              </div>
+            )}
+
             <div className="grid grid-cols-2 gap-3">
               <div className="col-span-2">
                 <label className="text-xs text-muted-foreground">Name *</label>
@@ -279,7 +337,11 @@ export default function StaffIndex() {
               </div>
               <div>
                 <label className="text-xs text-muted-foreground">Designation</label>
-                <Input value={form.data.designation} onChange={(e) => form.setData('designation', e.target.value)} placeholder="Tailor, Cashier, Master..." />
+                <DesignationInput
+                  value={form.data.designation}
+                  suggestions={designations}
+                  onChange={(value) => form.setData('designation', value)}
+                />
               </div>
               <div>
                 <label className="text-xs text-muted-foreground">Monthly salary</label>

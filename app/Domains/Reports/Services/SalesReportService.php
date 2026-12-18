@@ -343,12 +343,7 @@ class SalesReportService
         $staffExpense = app(\App\Domains\Staff\Services\StaffLedgerService::class)
             ->expenseBetween((int) $companyId, $from, $to);
 
-        // Shop-paid production costs; worker-paid ones are already in the
-        // staff expense above.
-        $productionExpense = app(\App\Domains\Stitching\Services\StitchingProductionService::class)
-            ->businessPaidExpenseBetween((int) $companyId, $from, $to);
-
-        $netProfit = $grossProfit - $totalExpenses - $commissionExpense - $staffExpense - $productionExpense;
+        $netProfit = $grossProfit - $totalExpenses - $commissionExpense - $staffExpense;
 
         // Bill-wise profit per invoice, net of completed returns. COGS is
         // fetched for all sales in two grouped queries, not two per sale.
@@ -385,7 +380,7 @@ class SalesReportService
             'commission_expense' => round($commissionExpense),
             'commission_payouts' => round($commissionPayouts),
             'staff_expense' => round($staffExpense),
-            'production_expense' => round($productionExpense),
+            'production_expense' => 0.0,
             'net_profit' => round($netProfit),
             'bill_wise' => $billWise,
         ];

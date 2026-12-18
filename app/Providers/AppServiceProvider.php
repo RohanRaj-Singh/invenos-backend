@@ -110,16 +110,12 @@ class AppServiceProvider extends ServiceProvider
             \App\Models\SaleItem::class,
             \App\Models\PurchaseBill::class,
             \App\Models\Expense::class,
-            \App\Models\StitchingOrder::class,
             \App\Models\FinancialTransaction::class,
             \App\Models\StaffLedgerEntry::class,
             \App\Models\PayrollRun::class,
             \App\Models\PayrollItem::class,
-            \App\Models\StitchingProductionJob::class,
-            \App\Models\StitchingCommissionCalculation::class,
             \App\Models\StaffSalaryStructure::class,
             \App\Models\ReturnModel::class,
-            \App\Models\StitchingProductionExpense::class,
         ] as $auditedModel) {
             $auditedModel::observe(\App\Services\Lifecycle\AuditObserver::class);
         }

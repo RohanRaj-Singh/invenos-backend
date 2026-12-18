@@ -18,7 +18,7 @@ class MiddlewarePriorityTest extends TestCase
     public function test_company_context_resolves_before_route_model_binding(): void
     {
         $route = collect(Route::getRoutes())
-            ->first(fn ($route) => $route->getName() === 'stitching.orders.show');
+            ->first(fn ($route) => $route->getName() === 'transfers.show');
 
         $this->assertNotNull($route, 'Expected a company-scoped bound route.');
 

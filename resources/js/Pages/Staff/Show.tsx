@@ -60,7 +60,8 @@ interface Props {
   filters: { date_from: string | null; date_to: string | null }
   actions: { value: string; entry_type: string; kind: string }[]
   monthlySalary: number | null
-  lastPayment: { date: string; amount: number; description: string | null } | null
+  salaryPayments: { id: number; date: string; amount: number; method: string | null; description: string | null }[]
+  totalSalaryPaid: number
   attendanceSummary: Record<string, number>
   attendanceMonth: string
   access: { id: number; name: string; username: string; email: string; role: string | null; status: string | null; capabilities_url: string } | null
@@ -104,7 +105,7 @@ type Tab = 'summary' | 'ledger' | 'attendance' | 'access' | 'details'
 
 export default function StaffShow() {
   const props = usePage().props as unknown as Props
-  const { staff, summary, statement, actions, monthlySalary, lastPayment, attendanceSummary, attendanceMonth, access, canManage } = props
+  const { staff, summary, statement, actions, monthlySalary, salaryPayments, totalSalaryPaid, attendanceSummary, attendanceMonth, access, canManage } = props
 
   const [tab, setTab] = useState<Tab>('summary')
   const [from, setFrom] = useState(statement.period.from)
@@ -128,6 +129,24 @@ export default function StaffShow() {
   })
 
   const saveSalary = () => salaryForm.post('/staff/payroll/salaries', { preserveScroll: true })
+
+  // One action: expense + staff ledger + cash, handled server-side.
+  const payForm = useForm({
+    amount: '',
+    date: new Date().toISOString().slice(0, 10),
+    method: 'cash',
+    description: '',
+    event_key: crypto.randomUUID(),
+  })
+
+  const paySalary = () => payForm.post(`/staff/${staff.id}/salary`, {
+    preserveScroll: true,
+    onSuccess: () => {
+      payForm.setData('amount', '')
+      payForm.setData('description', '')
+      payForm.setData('event_key', crypto.randomUUID())
+    },
+  })
 
   const selected = actions.find((action) => action.value === form.data.action)
   const needsMethod = selected ? ['paid', 'advance', 'returned'].includes(selected.kind) : false
@@ -221,9 +240,9 @@ export default function StaffShow() {
       {tab === 'summary' && (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">Monthly salary</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold tabular-nums">{monthlySalary === null ? 'Not set' : formatCurrency(monthlySalary)}</p></CardContent></Card>
-            <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">Last payment</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold tabular-nums">{lastPayment ? formatCurrency(lastPayment.amount) : '—'}</p><p className="text-[11px] text-muted-foreground">{lastPayment ? formatDate(lastPayment.date) : 'No payments yet'}</p></CardContent></Card>
-            <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">Salary outstanding</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold tabular-nums">{formatCurrency(summary.by_type?.salary?.outstanding ?? 0)}</p></CardContent></Card>
+            <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">Default monthly salary</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold tabular-nums">{monthlySalary === null ? 'Not set' : formatCurrency(monthlySalary)}</p><p className="text-[11px] text-muted-foreground">Reference only</p></CardContent></Card>
+            <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">Total salary paid</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold tabular-nums">{formatCurrency(totalSalaryPaid)}</p></CardContent></Card>
+            <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">Last salary payment</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold tabular-nums">{salaryPayments[0] ? formatCurrency(salaryPayments[0].amount) : '—'}</p><p className="text-[11px] text-muted-foreground">{salaryPayments[0] ? formatDate(salaryPayments[0].date) : 'No payments yet'}</p></CardContent></Card>
             <Card><CardHeader className="pb-1"><CardTitle className="text-xs text-muted-foreground">Advance outstanding</CardTitle></CardHeader><CardContent><p className="text-2xl font-semibold tabular-nums text-amber-600">{formatCurrency(summary.advance_receivable)}</p></CardContent></Card>
           </div>
 
@@ -259,6 +278,58 @@ export default function StaffShow() {
 
             {canManage && (
               <Card className="sm:col-span-2">
+                <CardHeader><CardTitle className="text-sm">Pay salary</CardTitle></CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    <div>
+                      <label className="text-xs text-muted-foreground">Amount</label>
+                      <Input type="number" min="0" step="0.01" value={payForm.data.amount} onChange={(e) => payForm.setData('amount', e.target.value)} />
+                      {(payForm.errors as Record<string, string>).amount && <p className="text-xs text-red-500">{(payForm.errors as Record<string, string>).amount}</p>}
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground">Payment date</label>
+                      <Input type="date" value={payForm.data.date} onChange={(e) => payForm.setData('date', e.target.value)} />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground">Payment method</label>
+                      <select className={selectClass} value={payForm.data.method} onChange={(e) => payForm.setData('method', e.target.value)}>
+                        {['cash', 'card', 'transfer', 'easypaisa', 'jazzcash'].map((m) => <option key={m} value={m}>{label(m)}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground">Description</label>
+                      <Input value={payForm.data.description} onChange={(e) => payForm.setData('description', e.target.value)} placeholder="Optional" />
+                    </div>
+                  </div>
+                  <Button size="sm" onClick={paySalary} disabled={payForm.processing}>Pay salary</Button>
+                  <p className="text-[11px] text-muted-foreground">
+                    One payment updates the staff history, the Salaries expense and the cash balance exactly once.
+                  </p>
+
+                  <div>
+                    <p className="text-xs font-medium">Recent salary payments</p>
+                    {salaryPayments.length === 0 ? (
+                      <p className="mt-1 text-xs text-muted-foreground">No salary payments yet.</p>
+                    ) : (
+                      <div className="mt-1 divide-y divide-border rounded-md border border-border text-xs">
+                        {salaryPayments.map((payment) => (
+                          <div key={payment.id} className="flex items-center justify-between gap-2 px-2 py-1.5">
+                            <span className="whitespace-nowrap">{formatDate(payment.date)}</span>
+                            <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                              {payment.method ?? 'cash'}{payment.description ? ` · ${payment.description}` : ''}
+                            </span>
+                            <span className="font-medium tabular-nums">{formatCurrency(payment.amount)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {canManage && (
+              <Card className="sm:col-span-2">
                 <CardHeader><CardTitle className="text-sm">Salary arrangement</CardTitle></CardHeader>
                 <CardContent className="flex flex-wrap items-end gap-2">
                   <div>
@@ -272,7 +343,7 @@ export default function StaffShow() {
                   <Button size="sm" onClick={saveSalary} disabled={salaryForm.processing}>Update salary</Button>
                   <Button size="sm" variant="outline" onClick={() => router.visit('/staff/payroll')}>Open payroll</Button>
                   <p className="w-full text-[11px] text-muted-foreground">
-                    Salary is an obligation when earned and a settlement when paid. Use the Ledger tab to record a partial payment.
+                    The monthly salary is a reference for entering payments. Changing it creates no obligation, expense or payment.
                   </p>
                 </CardContent>
               </Card>
@@ -286,7 +357,7 @@ export default function StaffShow() {
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {[
-              { label: 'Salary due', value: summary.by_type?.salary?.outstanding ?? 0 },
+              { label: 'Salary paid', value: summary.by_type?.salary?.paid ?? 0 },
               { label: 'Labour due', value: summary.by_type?.production?.outstanding ?? 0 },
               { label: 'Work commission due', value: summary.by_type?.commission?.outstanding ?? 0 },
               { label: 'Advances outstanding', value: summary.advance_receivable },
@@ -316,7 +387,7 @@ export default function StaffShow() {
                         <td className="px-4 py-2">{TYPE_LABELS[type] ?? label(type)}</td>
                         <td className="px-4 py-2 text-right tabular-nums">{formatCurrency(row.earned)}</td>
                         <td className="px-4 py-2 text-right tabular-nums">{formatCurrency(row.paid)}</td>
-                        <td className="px-4 py-2 text-right tabular-nums">{formatCurrency(row.outstanding)}</td>
+                        <td className="px-4 py-2 text-right tabular-nums">{formatCurrency(Math.max(0, row.outstanding))}</td>
                       </tr>
                     ))}
                   </tbody>

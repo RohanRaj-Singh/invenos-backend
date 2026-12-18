@@ -83,6 +83,73 @@ class StaffManagementTest extends CompanyTestCase
         ]);
     }
 
+    public function test_the_hidden_login_fields_do_not_block_adding_a_person_without_login(): void
+    {
+        $company = $this->company($this->organization('STF'), 'STF-A');
+        $admin = $this->user();
+        $this->member($admin, $company, CompanyRole::Admin);
+
+        // Exactly what the form sends when the checkbox is off: login_mode is
+        // still 'link' and the account fields are empty.
+        $this->actingInCompany($admin, $company)
+            ->post('/staff', [
+                'display_name' => 'Master Ali',
+                'create_login' => false,
+                'login_mode' => 'link',
+                'user_id' => '',
+                'new_account' => ['email' => '', 'username' => '', 'role' => 'salesman'],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+
+        $this->assertNull(StaffProfile::firstOrFail()->user_id);
+    }
+
+    public function test_switching_to_create_mode_without_the_checkbox_is_not_required(): void
+    {
+        $company = $this->company($this->organization('STF'), 'STF-A');
+        $admin = $this->user();
+        $this->member($admin, $company, CompanyRole::Admin);
+
+        $this->actingInCompany($admin, $company)
+            ->post('/staff', [
+                'display_name' => 'Cutter',
+                'create_login' => false,
+                'login_mode' => 'create',
+                'new_account' => ['email' => '', 'username' => '', 'role' => 'salesman'],
+            ])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+    }
+
+    public function test_designation_suggestions_are_distinct_and_company_scoped(): void
+    {
+        $organization = $this->organization('STF');
+        $companyA = $this->company($organization, 'STF-A');
+        $companyB = $this->company($organization, 'STF-B');
+        $admin = $this->user();
+        $this->member($admin, $companyA, CompanyRole::Admin);
+
+        foreach ([
+            [$companyA, 'A1', 'Master'],
+            [$companyA, 'A2', 'Master'],
+            [$companyA, 'A3', 'Cutter'],
+            [$companyA, 'A4', null],
+            [$companyB, 'B1', 'Embroidery Worker'],
+        ] as [$company, $name, $designation]) {
+            StaffProfile::create([
+                'company_id' => $company->id,
+                'display_name' => $name,
+                'designation' => $designation,
+            ]);
+        }
+
+        $this->actingInCompany($admin, $companyA)
+            ->get('/staff')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('designations', ['Cutter', 'Master']));
+    }
+
     public function test_an_external_worker_needs_no_user_or_contact(): void
     {
         $company = $this->company($this->organization('STF'), 'STF-A');

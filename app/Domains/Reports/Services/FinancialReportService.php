@@ -70,11 +70,9 @@ class FinancialReportService
         // Accrued staff cost; settlement payments are cash, not a second expense.
         $staffExpense = app(\App\Domains\Staff\Services\StaffLedgerService::class)
             ->expenseBetween((int) $companyId, $from, $to);
-        $productionExpense = app(\App\Domains\Stitching\Services\StitchingProductionService::class)
-            ->businessPaidExpenseBetween((int) $companyId, $from, $to);
 
         $grossProfit = $netSales - $cogs;
-        $netProfit = $grossProfit - $totalExpenses - $commissionExpense - $staffExpense - $productionExpense;
+        $netProfit = $grossProfit - $totalExpenses - $commissionExpense - $staffExpense;
 
         // ─── Cash (actual movements only; invoice memos excluded) ──
         $cash = app(\App\Domains\Ledger\CashLedgerService::class)->summary($from, $to);
@@ -108,7 +106,7 @@ class FinancialReportService
                 'commission_payable' => round($commissionPayable),
                 'commission_payouts' => round($commissionPayouts),
                 'staff_expense' => round($staffExpense),
-                'production_expense' => round($productionExpense),
+                'production_expense' => 0.0,
                 'sale_returns' => round($saleReturns),
                 'purchase_returns' => round($purchaseReturns),
                 'cash_balance' => round($cash['closing_balance']),
@@ -133,8 +131,8 @@ class FinancialReportService
                 'commission_payable' => round($commissionPayable),
                 'commission_payouts' => round($commissionPayouts),
                 'staff_expense' => round($staffExpense),
-                'production_expense' => round($productionExpense),
-                'total_expenses' => round($netPurchases + $totalExpenses + $commissionExpense + $staffExpense + $productionExpense),
+                'production_expense' => 0.0,
+                'total_expenses' => round($netPurchases + $totalExpenses + $commissionExpense + $staffExpense),
             ],
             'cash_flow' => [
                 'cash_in' => round($cashIn),
@@ -229,10 +227,8 @@ class FinancialReportService
         $commissionPayable = $commission->payableAsOf((int) $inventoryCompanyId, $asOf);
         $staffExpenseUpTo = app(\App\Domains\Staff\Services\StaffLedgerService::class)
             ->expenseBetween((int) $inventoryCompanyId, '2000-01-01', $asOf);
-        $productionExpenseUpTo = app(\App\Domains\Stitching\Services\StitchingProductionService::class)
-            ->businessPaidExpenseBetween((int) $inventoryCompanyId, '2000-01-01', $asOf);
 
-        $retainedEarnings = ($salesUpTo - $returnsUpTo) - $cogsUpTo - $expensesUpTo - $commissionExpenseUpTo - $staffExpenseUpTo - $productionExpenseUpTo;
+        $retainedEarnings = ($salesUpTo - $returnsUpTo) - $cogsUpTo - $expensesUpTo - $commissionExpenseUpTo - $staffExpenseUpTo;
 
         $staffPosition = app(\App\Domains\Staff\Services\StaffLedgerService::class)
             ->positionAsOf((int) $inventoryCompanyId, $asOf);

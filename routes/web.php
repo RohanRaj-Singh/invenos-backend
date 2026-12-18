@@ -552,6 +552,7 @@ Route::middleware(['auth', 'company.required'])->group(function () {
         Route::put('/{staff}', [StaffController::class, 'update'])->whereNumber('staff')->middleware('company.permission:staff,manage')->name('staff.update');
         Route::delete('/{staff}', [StaffController::class, 'destroy'])->whereNumber('staff')->middleware('company.permission:staff,manage')->name('staff.destroy');
         Route::post('/{staff}/entries', [StaffController::class, 'storeEntry'])->whereNumber('staff')->middleware('company.permission:staff,manage')->name('staff.entries.store');
+        Route::post('/{staff}/salary', [StaffController::class, 'paySalary'])->whereNumber('staff')->middleware('company.permission:staff,manage')->name('staff.salary.store');
         Route::post('/{staff}/entries/{entry}/reverse', [StaffController::class, 'reverseEntry'])->whereNumber(['staff', 'entry'])->middleware('company.permission:staff,manage')->name('staff.entries.reverse');
     });
 

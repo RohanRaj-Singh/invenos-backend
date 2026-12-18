@@ -17,7 +17,13 @@ class StaffProfileRequest extends FormRequest
     {
         return [
             // Identity links are resolved by the controller; contact is hidden.
-            'user_id' => ['nullable', 'integer', 'exists:users,id', 'required_if:login_mode,link'],
+            // login_mode is always present in the form payload, so the
+            // checkbox itself must gate these rules (otherwise the field is
+            // required while hidden).
+            'user_id' => [
+                'nullable', 'integer', 'exists:users,id',
+                Rule::requiredIf(fn () => $this->boolean('create_login') && $this->input('login_mode', 'link') === 'link'),
+            ],
             'contact_id' => ['nullable', 'integer', 'exists:contacts,id'],
             'staff_code' => ['nullable', 'string', 'max:50'],
             'display_name' => ['nullable', 'string', 'max:255'],
@@ -39,7 +45,8 @@ class StaffProfileRequest extends FormRequest
             'create_login' => ['nullable', 'boolean'],
             'login_mode' => ['nullable', Rule::in(['link', 'create'])],
             'new_account.email' => [
-                'nullable', 'email', 'max:255', 'required_if:login_mode,create',
+                'nullable', 'email', 'max:255',
+                Rule::requiredIf(fn () => $this->boolean('create_login') && $this->input('login_mode') === 'create'),
                 Rule::unique('users', 'email'),
             ],
             'new_account.username' => [
@@ -54,7 +61,8 @@ class StaffProfileRequest extends FormRequest
     {
         return [
             'user_id.exists' => 'The selected login account does not exist.',
-            'new_account.email.required_if' => 'Enter an email for the new login account.',
+            'user_id.required' => 'Choose an existing login account, or turn off the login option.',
+            'new_account.email.required' => 'Enter an email for the new login account.',
         ];
     }
 }

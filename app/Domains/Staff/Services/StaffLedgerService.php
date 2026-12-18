@@ -89,7 +89,16 @@ class StaffLedgerService
                 'notes' => $data['notes'] ?? null,
             ]);
 
-            if (in_array($kind, ['paid', 'advance', 'returned'], true)) {
+            // A caller that already owns the cash posting (for example a salary
+            // expense) passes its id: link it, never post a second one.
+            $existingCashId = ! empty($data['financial_transaction_id'])
+                ? (int) $data['financial_transaction_id']
+                : null;
+
+            if ($existingCashId !== null) {
+                $cash = FinancialTransaction::forCompany((int) $locked->company_id)->findOrFail($existingCashId);
+                $entry->forceFill(['financial_transaction_id' => $cash->id])->save();
+            } elseif (in_array($kind, ['paid', 'advance', 'returned'], true)) {
                 $isCashIn = $kind === 'returned';
 
                 $result = $this->cash->record([
