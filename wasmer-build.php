@@ -46,7 +46,8 @@ $files = [
     'composer.json',
     'composer.lock',
     'php.ini',
-    'Anybuild',
+    'wasmer.toml',
+    'app.yaml',
     'README.md',
 ];
 

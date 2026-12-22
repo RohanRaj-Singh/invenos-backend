@@ -68,11 +68,24 @@ wasmer app secrets create APP_KEY "<the generated value>"
 
 Or paste it into the dashboard's environment variables.
 
-### 4. Deploy
+### 4. Deploy (CLI)
 
-Push to `master`. The dashboard builds the package and deploys it. The first
-deployment provisions the MySQL database, creates the volume and runs the
-migrations.
+The dashboard's GitHub builder currently runs Anybuild 0.34.0, whose PHP
+install step calls a `mise` backend that no longer exists. Deploy the registry
+package instead — it is assembled locally and skips that builder entirely:
+
+```bash
+wasmer login
+php wasmer-build.php        # stages .wasmer/app
+wasmer deploy --dir .wasmer/app --publish-package --non-interactive
+```
+
+The manifest is `wasmer.toml`; PHP comes from the registry (`php/php`), and
+`php.ini` is loaded through `PHPRC`. The first deployment provisions the
+MySQL database, creates the volume and runs `after_deploy` (the migrations).
+
+Once Wasmer's dashboard builder is updated to Anybuild 0.35.0+, the GitHub
+import flow (which reads `Anybuild`) works again as the push-to-deploy path.
 
 ### 5. Confirm
 
@@ -86,19 +99,18 @@ to connect from your own machine.
 
 ## Everyday deployments
 
-Push to `master`. The dashboard rebuilds and redeploys automatically, and the
-migrations run again as part of the deployment.
-
-To build and check the package locally before pushing:
+Rebuild the assets, re-stage, and redeploy:
 
 ```bash
-npm run build          # the compiled assets must be current
-php wasmer-build.php   # stages .wasmer/app and verifies it
+npm run build
+php wasmer-build.php
+wasmer deploy --dir .wasmer/app --publish-package --non-interactive
 ```
 
-The build script refuses to continue if `public/build/manifest.json` is
-missing, and it checks that `.env`, `public/hot` and the `public/storage`
-symlink are not in the staged tree.
+The migrations run through the package's `after_deploy` command. The staging
+script refuses to continue if `public/build/manifest.json` is missing, and it
+checks that `.env`, `public/hot` and the `public/storage` symlink are not in
+the staged tree.
 
 ## First run
 
@@ -111,7 +123,7 @@ The installation starts empty. Open the app and complete the setup at
 |---|---|---|
 | `APP_ENV` | `production` | |
 | `APP_DEBUG` | `false` | |
-| `APP_URL` | `https://invenos-backend.wasmer.app` | Must match the real URL |
+| `APP_URL` | `https://invenos.wasmer.app` | Must match the real URL |
 | `APP_KEY` | *(secret)* | Stable across deployments |
 | `LARAVEL_STORAGE_PATH` | `/data/storage` | Points Laravel's `storage_path()` at the volume |
 | `DB_CONNECTION` | `mysql` | |

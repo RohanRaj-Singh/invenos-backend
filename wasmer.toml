@@ -1,0 +1,47 @@
+# Wasmer Edge package manifest for Invenos.
+#
+# This is the package the app runs from. `php/php` is pulled from the
+# registry, so no build container is involved; the application files are
+# packaged as-is.
+#
+# Deploy from the staged tree:
+#   php wasmer-build.php
+#   wasmer deploy --dir .wasmer/app --publish-package --non-interactive
+
+[package]
+name = "rohanraj-singh/invenos-backend"
+version = "0.1.0"
+description = "Invenos ERP - inventory, purchasing, sales, payroll and reporting"
+
+[dependencies]
+"php/php" = "=8.3.403"
+
+[fs]
+"/app" = "."
+
+[[command]]
+name = "run"
+module = "php/php:php"
+runner = "wasi"
+
+[command.annotations.wasi]
+main-args = ["-t", "/app/public", "-S", "localhost:8080"]
+env = ["PHPRC=/app/"]
+
+[[command]]
+name = "after_deploy"
+module = "php/php:php"
+runner = "wasi"
+
+[command.annotations.wasi]
+main-args = ["/app/artisan", "migrate", "--force", "--no-interaction"]
+env = ["PHPRC=/app/"]
+
+[[command]]
+name = "backup"
+module = "php/php:php"
+runner = "wasi"
+
+[command.annotations.wasi]
+main-args = ["/app/artisan", "backup:run", "--scheduled"]
+env = ["PHPRC=/app/"]
