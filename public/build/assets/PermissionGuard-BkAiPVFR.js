@@ -1,0 +1,1 @@
+import"./index.esm-DeAvzMR0.js";import{t as e}from"./jsx-runtime-DM7fwwJL.js";import{E as t}from"./app-D0H1kiLP.js";e();function n(e,n){let r=t();return n?r.can(e,n):r.canModule(e)}export{n as t};

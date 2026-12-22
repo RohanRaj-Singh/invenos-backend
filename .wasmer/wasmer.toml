@@ -1,0 +1,22 @@
+[package]
+name = "invenos/invenos"
+version = "1.0.0"
+description = "Invenos ERP - inventory, purchasing, sales, payroll and reporting"
+license = "MIT"
+readme = "./README.md"
+entrypoint = "run"
+
+[dependencies]
+"php/php" = "8.3.403"
+
+[fs]
+"/app" = "."
+
+[[command]]
+name = "run"
+module = "php/php:php"
+runner = "wasi"
+
+[command.annotations.wasi]
+main-args = ["-t", "/app/public", "-S", "0.0.0.0:8080"]
+env = ["PHPRC=/app/"]

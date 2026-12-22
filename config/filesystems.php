@@ -33,7 +33,10 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Not served: this disk holds private material (report shares,
+            // import uploads). Those are reached through authorised routes,
+            // never by a public URL.
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
@@ -42,6 +45,10 @@ return [
             'driver' => 'local',
             'root' => storage_path('app/public'),
             'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
+            // Laravel serves /storage/{path} from this disk. It cannot be a
+            // static symlink (public/storage) because a packaged deployment
+            // has no symlink support; the route works the same everywhere.
+            'serve' => true,
             'visibility' => 'public',
             'throw' => false,
             'report' => false,

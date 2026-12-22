@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -42,23 +42,27 @@ export default function QuickProductSheet({
 }: QuickProductSheetProps) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [form, setForm] = useState({ name: '', price: '' })
+  const [form, setForm] = useState({ name: '', barcode: '', price: '' })
+  const submittingRef = useRef(false)
 
   useEffect(() => {
-    if (open) setForm({ name: initialName, price: '' })
+    if (open) setForm({ name: initialName, barcode: '', price: '' })
   }, [open, initialName])
 
   const reset = () => {
-    setForm({ name: '', price: '' })
+    setForm({ name: '', barcode: '', price: '' })
     setError(null)
   }
 
   const submit = async () => {
+    if (submittingRef.current) return
+
     if (!form.name.trim()) {
       setError('Name is required')
       return
     }
 
+    submittingRef.current = true
     setSaving(true)
     setError(null)
 
@@ -77,6 +81,10 @@ export default function QuickProductSheet({
         selling_units: [
           { name: unitLabel, quantity: 1, sale_price: priceKind === 'sale' ? price : 0, is_default: true },
         ],
+      }
+
+      if (form.barcode.trim()) {
+        payload.barcode = form.barcode.trim()
       }
 
       if (priceKind === 'purchase') {
@@ -108,7 +116,16 @@ export default function QuickProductSheet({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create the product')
     } finally {
+      submittingRef.current = false
       setSaving(false)
+    }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      e.stopPropagation()
+      void submit()
     }
   }
 
@@ -134,29 +151,48 @@ export default function QuickProductSheet({
         </Button>
       }
     >
-      <MobileFormField htmlFor="quick-product-name" label="Product name" required error={error ?? undefined}>
-        <input
-          id="quick-product-name"
-          value={form.name}
-          onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-          autoFocus
-          className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus:border-ring"
-        />
-      </MobileFormField>
+      <div className="space-y-3" onKeyDown={handleKeyDown}>
+        <MobileFormField htmlFor="quick-product-name" label="Product name" required error={error ?? undefined}>
+          <input
+            id="quick-product-name"
+            value={form.name}
+            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+            autoFocus
+            className="h-11 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none focus:border-ring"
+          />
+        </MobileFormField>
 
-      <MobileFormField
-        htmlFor="quick-product-price"
-        label={priceLabel}
-        description={`Per ${unitLabel.toLowerCase()}. Can be changed on the bill.`}
-      >
-        <MobileNumberInput
-          id="quick-product-price"
-          value={form.price}
-          onChange={(v) => setForm((f) => ({ ...f, price: v }))}
-          inputMode="decimal"
-          prefix="Rs."
-        />
-      </MobileFormField>
+        <MobileFormField htmlFor="quick-product-barcode" label="Barcode" description="Optional">
+          <input
+            id="quick-product-barcode"
+            value={form.barcode}
+            onChange={(e) => setForm((f) => ({ ...f, barcode: e.target.value }))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                e.stopPropagation()
+                document.getElementById('quick-product-price')?.focus()
+              }
+            }}
+            autoComplete="off"
+            className="h-11 w-full rounded-lg border border-input bg-transparent px-3 font-mono text-sm outline-none focus:border-ring"
+          />
+        </MobileFormField>
+
+        <MobileFormField
+          htmlFor="quick-product-price"
+          label={priceLabel}
+          description={`Per ${unitLabel.toLowerCase()}. Can be changed on the bill.`}
+        >
+          <MobileNumberInput
+            id="quick-product-price"
+            value={form.price}
+            onChange={(v) => setForm((f) => ({ ...f, price: v }))}
+            inputMode="decimal"
+            prefix="Rs."
+          />
+        </MobileFormField>
+      </div>
     </ResponsiveFormSurface>
   )
 }

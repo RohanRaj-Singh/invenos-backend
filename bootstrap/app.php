@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureOrganizationPermission;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveCompanyContext;
 use App\Http\Middleware\ResolveOrganizationContext;
+use App\Support\StorageDirectory;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,6 +23,17 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // The edge terminates TLS and forwards the request over plain HTTP.
+        // Without trusting its forwarding headers the application believes it
+        // is on http://, which breaks secure cookies, HSTS and any absolute
+        // URL it generates.
+        $middleware->trustProxies('*', Request::HEADER_X_FORWARDED_FOR
+            | Request::HEADER_X_FORWARDED_HOST
+            | Request::HEADER_X_FORWARDED_PORT
+            | Request::HEADER_X_FORWARDED_PROTO
+            | Request::HEADER_X_FORWARDED_PREFIX
+            | Request::HEADER_X_FORWARDED_AWS_ELB);
+
         $middleware->web(append: [
             ResolveOrganizationContext::class,
             ResolveCompanyContext::class,
@@ -53,6 +65,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'organization.admin' => EnsureOrganizationAdmin::class,
             'organization.permission' => EnsureOrganizationPermission::class,
         ]);
+    })
+    ->booting(function (): void {
+        // A packaged deployment boots on a bare filesystem: the storage tree
+        // may be a freshly mounted volume with none of Laravel's expected
+        // directories. Blade, dompdf and the loggers all need somewhere to
+        // write, and each of them fails in a different way when it is
+        // missing. Creating the tree once here keeps that failure in one
+        // place instead of scattered through the request.
+        app(StorageDirectory::class)->ensureExists();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // A JSON client must get a JSON error. Inline creation from POS and

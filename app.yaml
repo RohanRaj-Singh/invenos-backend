@@ -1,0 +1,116 @@
+# Wasmer Edge configuration for Invenos.
+#
+# This file describes the running application. The package it deploys is
+# built by `php wasmer-build.php` and published separately.
+#
+# Deploy with:  wasmer deploy
+
+kind: wasmer.io/App.v0
+name: invenos
+owner: your-wasmer-username
+
+# The package is built from the staged tree in .wasmer/app.
+package: invenos/invenos
+
+description: Invenos ERP - inventory, purchasing, sales, payroll and reporting
+
+# Secrets (APP_KEY and the database password) are set separately with
+# `wasmer app secrets create`, so they never appear in this file.
+env:
+  APP_NAME: "Invenos"
+  APP_ENV: "production"
+  APP_DEBUG: "false"
+  APP_URL: "https://invenos.wasmer.app"
+  APP_LOCALE: "en"
+  APP_FALLBACK_LOCALE: "en"
+  APP_MAINTENANCE_DRIVER: "file"
+
+  # The storage tree lives on a volume, so uploads, logos, backups and
+  # shared reports survive a redeploy and a new instance.
+  LARAVEL_STORAGE_PATH: "/data/storage"
+
+  DB_CONNECTION: "mysql"
+
+  # Sessions, cache and the queue are database-backed. Instances are
+  # ephemeral and scaled independently, so file-backed state would be
+  # shared inconsistently between them.
+  SESSION_DRIVER: "database"
+  CACHE_STORE: "database"
+  QUEUE_CONNECTION: "database"
+  BROADCAST_CONNECTION: "log"
+
+  # The edge serves over HTTPS only.
+  SESSION_SECURE_COOKIE: "true"
+
+  FILESYSTEM_DISK: "local"
+  MAIL_MAILER: "log"
+
+  # There is no mysqldump binary in the packaged PHP runtime. The
+  # application falls back to its own exporter when this is empty.
+  BACKUP_DUMP_BINARY: ""
+
+  # Turn on once HTTPS is confirmed on the domain.
+  SECURITY_HSTS_MAX_AGE: "31536000"
+
+capabilities:
+  # A managed MySQL database, provisioned on the first deployment.
+  database:
+    engine: mysql
+
+  # Warm the application up before it serves traffic. PHP loads and
+  # compiles the framework on every cold start, and the snapshot removes
+  # that cost from the first request.
+  instaboot:
+    max_age: 12h
+    requests:
+      - path: /up
+      - path: /login
+
+volumes:
+  # Persistent storage for the files that cannot live in the database.
+  - name: data
+    mount: /data
+
+locality:
+  # An app with a managed database must name exactly one region, and the
+  # database is created in that same region.
+  regions:
+    - fr-roub1
+
+scaling:
+  # PHP's built-in server handles one request at a time. The edge scales
+  # instances rather than sending concurrent requests to one.
+  mode: single_concurrency
+
+health_checks:
+  - http:
+      method: get
+      path: /up
+      interval: 30s
+      timeout: 10s
+      unhealthy_threshold: 3
+      healthy_threshold: 1
+      expected_status_codes:
+        - 200
+
+jobs:
+  # Migrations run before a new version is published, so the database is
+  # ready before any traffic reaches it.
+  - name: migrate
+    trigger: pre-deployment
+    timeout: 10m
+    action:
+      execute:
+        command: php
+        cli_args: ["/app/artisan", "migrate", "--force", "--no-interaction"]
+
+  # The application schedules its own backups every minute; this runs the
+  # same command on the edge, where no cron daemon exists.
+  - name: backup
+    trigger: "*/5 * * * *"
+    timeout: 10m
+    retries: 1
+    action:
+      execute:
+        command: php
+        cli_args: ["/app/artisan", "backup:run", "--scheduled"]

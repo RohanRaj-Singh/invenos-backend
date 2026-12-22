@@ -60,10 +60,14 @@ export default function ProductForm({ mode, categories = [], product = null, gen
 
   // ── Extended state (collapsed by default in Quick Entry mode) ──
   const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [unitOpen, setUnitOpen] = useState(
+    () => isEditing && ((product?.packaging?.length ?? 0) > 0 || (product?.base_unit_id ?? 'piece') !== 'piece'),
+  )
   const [category, setCategory] = useState('')
   const [barcode, setBarcode] = useState(product?.barcode || '')
   const [sku, setSku] = useState(product?.sku || generatedSku || '')
   const [openingStock, setOpeningStock] = useState(isEditing ? String(product?.stock_quantity ?? '') : '')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [lowStockThreshold, setLowStockThreshold] = useState<string>(
     product?.low_stock_threshold != null ? String(product.low_stock_threshold) : ''
   )
@@ -112,7 +116,30 @@ export default function ProductForm({ mode, categories = [], product = null, gen
   const [sessionCount, setSessionCount] = useState(0)
   const [saving, setSaving] = useState(false)
   const nameInputRef = useRef<HTMLInputElement>(null)
+  const barcodeInputRef = useRef<HTMLInputElement>(null)
+  const purchaseCostInputRef = useRef<HTMLInputElement>(null)
+  const sellingPriceInputRef = useRef<HTMLInputElement>(null)
+  const skuInputRef = useRef<HTMLInputElement>(null)
   const [skuSequence, setSkuSequence] = useState<number>(() => (product?.sku ? 0 : (window as any).__inertia_props?.products?.length ?? 0) + 1)
+
+  const clearFieldError = useCallback((...fields: string[]) => {
+    setFieldErrors((previous) => {
+      const matching = Object.keys(previous).filter((key) =>
+        fields.some((field) => key === field || key.startsWith(`${field}.`)),
+      )
+      if (matching.length === 0) return previous
+      const next = { ...previous }
+      for (const key of matching) delete next[key]
+      return next
+    })
+  }, [])
+
+  const unitError = useMemo(
+    () => Object.entries(fieldErrors).find(([key]) =>
+      key === 'base_unit_id' || key.startsWith('selling_units') || key.startsWith('packaging'),
+    )?.[1],
+    [fieldErrors],
+  )
 
   // Auto-focus on mount
   useEffect(() => {
@@ -332,6 +359,7 @@ export default function ProductForm({ mode, categories = [], product = null, gen
   const handleSave = useCallback((stay = false) => {
     if (!validate()) return
 
+    setFieldErrors({})
     setSaving(true)
     const payload = buildPayload()
     const fullPayload: Record<string, any> = { ...payload, _stay: stay }
@@ -348,15 +376,24 @@ export default function ProductForm({ mode, categories = [], product = null, gen
       onSuccess: () => {
         toast.success(`${name.trim()} ${isEditing ? 'updated' : 'saved'} ✓`)
         if (stay && !isEditing) {
-          setSkuSequence((s) => s + 1)
+          const nextSequence = skuSequence + 1
+          setSkuSequence(nextSequence)
           setSessionCount((c) => c + 1)
           setName('')
+          setBarcode('')
+          setSku(category ? generateSku(category, nextSequence) : '')
+          setPurchaseCost('')
+          setSellingPrice(0)
           setOpeningStock('')
+          setLowStockThreshold('')
+          setDescription('')
+          setAllowNegativeStock(true)
           setRelationships([])
           setSellingUnits([{
             id: 'default', name: getUnit(baseUnitId)?.name || 'Piece', unitId: baseUnitId,
             quantity: 1, salePrice: 0, isDefault: true, productUnitId: null, packagingId: null,
           }])
+          setFieldErrors({})
           setTimeout(() => nameInputRef.current?.focus(), 0)
         }
         // The save succeeded: the current payload becomes the clean baseline.
@@ -364,24 +401,66 @@ export default function ProductForm({ mode, categories = [], product = null, gen
         setSaving(false)
       },
       onError: (errs) => {
-        const msg = Object.values(errs).join(', ') || 'Failed to save product'
+        const nextErrors = errs as Record<string, string>
+        setFieldErrors(nextErrors)
+        const firstKey = Object.keys(nextErrors)[0]
+
+        if (firstKey === 'base_unit_id' || firstKey?.startsWith('selling_units') || firstKey?.startsWith('packaging')) {
+          setUnitOpen(true)
+        }
+        if (firstKey && ['low_stock_threshold', 'stock_quantity', 'description', 'allow_negative_stock', 'track_inventory', 'add_to_catalog'].includes(firstKey)) {
+          setAdvancedOpen(true)
+        }
+
+        const focusTarget =
+          firstKey === 'name' ? nameInputRef
+            : firstKey === 'barcode' ? barcodeInputRef
+              : firstKey === 'sku' ? skuInputRef
+                : firstKey === 'default_purchase_cost' ? purchaseCostInputRef
+                  : firstKey === 'base_unit_id' || firstKey?.startsWith('selling_units') || firstKey?.startsWith('packaging') ? sellingPriceInputRef
+                    : null
+        if (focusTarget) {
+          requestAnimationFrame(() => focusTarget.current?.focus())
+        }
+
+        const msg = Object.values(nextErrors).join(', ') || 'Failed to save product'
         toast.error(msg)
         setSaving(false)
       },
     })
-  }, [name, isEditing, baseUnitId, validate, buildPayload, product?.id, catalogMode, basePath])
+  }, [name, isEditing, baseUnitId, validate, buildPayload, product?.id, catalogMode, basePath, category, skuSequence])
 
   // ── Keyboard ──
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-      e.preventDefault()
-      handleSave(true)
+    if (e.defaultPrevented) return
+
+    const target = e.target instanceof HTMLElement ? e.target : null
+
+    if (target?.closest('[data-no-quick-save]')) return
+
+    if (target) {
+      const tag = target.tagName.toLowerCase()
+
+      if (tag === 'textarea' || tag === 'select' || tag === 'button' || target.isContentEditable) return
+
+      if (tag === 'input') {
+        const type = (target as HTMLInputElement).type
+        if (['checkbox', 'radio', 'button', 'submit', 'reset', 'file'].includes(type)) return
+      }
     }
+
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault()
       handleSave(false)
+      return
     }
-  }, [handleSave])
+
+    if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+      e.preventDefault()
+      if (isEditing) handleSave(false)
+      else handleSave(true)
+    }
+  }, [handleSave, isEditing])
 
   // ── Render ──
 
@@ -400,11 +479,13 @@ export default function ProductForm({ mode, categories = [], product = null, gen
           </h1>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={() => handleSave(true)} disabled={saving} className="gap-1.5 hidden sm:inline-flex">
-            <Save className="size-3.5" /> Save &amp; Add Next
-          </Button>
+          {!isEditing && (
+            <Button size="sm" variant="outline" onClick={() => handleSave(true)} disabled={saving} className="gap-1.5 hidden sm:inline-flex">
+              <Save className="size-3.5" /> Save &amp; Add Next
+            </Button>
+          )}
           <Button size="sm" onClick={() => handleSave(false)} disabled={saving} className="gap-1.5 shadow-sm">
-            <Save className="size-3.5" /> {saving ? 'Saving...' : 'Save'}
+            <Save className="size-3.5" /> {saving ? 'Saving...' : isEditing ? 'Save Changes' : 'Save & View'}
           </Button>
         </div>
       </div>
@@ -426,9 +507,26 @@ export default function ProductForm({ mode, categories = [], product = null, gen
               type="text"
               placeholder="e.g. Enter product name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => { setName(e.target.value); clearFieldError('name') }}
               className="w-full h-12 px-4 rounded-lg border border-input bg-background text-base outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 transition-shadow"
             />
+            {fieldErrors.name && <p className="text-[11px] text-destructive">{fieldErrors.name}</p>}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-foreground">Barcode</label>
+            <input ref={barcodeInputRef} type="text" placeholder="Scan or type barcode (optional)" value={barcode}
+              onChange={(e) => { setBarcode(e.target.value); clearFieldError('barcode') }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  ;(purchaseCostInputRef.current ?? sellingPriceInputRef.current)?.focus()
+                }
+              }}
+              autoComplete="off"
+              className="w-full h-11 sm:h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 font-mono" />
+            {fieldErrors.barcode && <p className="text-[11px] text-destructive">{fieldErrors.barcode}</p>}
           </div>
 
           {/* Cost Price + Selling Price */}
@@ -438,10 +536,11 @@ export default function ProductForm({ mode, categories = [], product = null, gen
               <label className="block text-xs font-medium text-foreground">Purchase Price per Stock Unit (Rs.)</label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">Rs.</span>
-                <input type="number" placeholder="0" value={purchaseCost}
-                  onChange={(e) => setPurchaseCost(e.target.value)}
-                  className="w-full h-10 pl-10 pr-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" step="0.01" />
+                <input ref={purchaseCostInputRef} type="number" placeholder="0" value={purchaseCost}
+                  onChange={(e) => { setPurchaseCost(e.target.value); clearFieldError('default_purchase_cost') }}
+                  className="w-full h-11 sm:h-10 pl-10 pr-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" step="0.01" />
               </div>
+              {fieldErrors.default_purchase_cost && <p className="text-[11px] text-destructive">{fieldErrors.default_purchase_cost}</p>}
               <p className="text-[11px] text-muted-foreground">Stored per stock unit. Production may update this when the company enables production pricing.</p>
             </div>
             )}
@@ -451,14 +550,15 @@ export default function ProductForm({ mode, categories = [], product = null, gen
               </label>
               <div className="relative">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground font-medium">Rs.</span>
-                <input type="number" placeholder="0" value={sellingPrice}
+                <input ref={sellingPriceInputRef} type="number" placeholder="0" value={sellingPrice}
                   onChange={(e) => {
                     setSellingPrice(parseFloat(e.target.value) || 0)
+                    clearFieldError('selling_units')
                     setSellingUnits((prev) => prev.map((su, i) =>
                       i === 0 ? { ...su, salePrice: parseFloat(e.target.value) || 0 } : su
                     ))
                   }}
-                  className="w-full h-10 pl-10 pr-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" step="0.01" />
+                  className="w-full h-11 sm:h-10 pl-10 pr-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" step="0.01" />
               </div>
               {sellingPrice <= 0 && (
                 <p className="text-[11px] text-amber-600 dark:text-amber-400">Set your selling price</p>
@@ -466,28 +566,59 @@ export default function ProductForm({ mode, categories = [], product = null, gen
             </div>
           </div>
 
-          {/* Category */}
-          <div className="grid grid-cols-1 gap-4">
+          {!catalogMode && !isEditing && (
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-foreground">Category</label>
-              <CategorySelector
-                categories={localCategories}
-                value={category}
-                onChange={setCategory}
-                onCreate={canCreateCategory ? createCategory : undefined}
-              />
+              <label className="block text-xs font-medium text-foreground">
+                Starting Quantity ({getUnit(baseUnitId)?.name || baseUnitId})
+              </label>
+              <input type="number" placeholder="0" value={openingStock}
+                onChange={(e) => { setOpeningStock(e.target.value); clearFieldError('stock_quantity') }}
+                className="w-full h-11 sm:h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" />
+              {fieldErrors.stock_quantity && <p className="text-[11px] text-destructive">{fieldErrors.stock_quantity}</p>}
             </div>
+          )}
+
+          <div className="space-y-1.5" data-no-quick-save>
+            <label className="block text-xs font-medium text-foreground">Category</label>
+            <CategorySelector
+              categories={localCategories}
+              value={category}
+              onChange={(value) => { setCategory(value); clearFieldError('category_id') }}
+              onCreate={canCreateCategory ? createCategory : undefined}
+            />
+            {fieldErrors.category_id && <p className="text-[11px] text-destructive">{fieldErrors.category_id}</p>}
           </div>
 
-          {/* ── Unit Relationships ── */}
-          <div className="pt-2">
-            <UnitRelationEditor
-              defaultUnitId={baseUnitId}
-              onDefaultUnitChange={setBaseUnitId}
-              relationships={relationships}
-              onRelationshipsChange={setRelationships}
-            />
-          </div>
+          <section data-no-quick-save>
+            <button type="button" onClick={() => setUnitOpen(!unitOpen)} aria-expanded={unitOpen}
+              className="w-full flex items-center justify-between py-1 group">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium text-foreground">Unit &amp; packaging</span>
+                <span className="text-xs text-muted-foreground">
+                  Currently: {getUnit(baseUnitId)?.name || baseUnitId}
+                  {relationships.length > 0 ? ` · ${relationships.length} extra unit${relationships.length === 1 ? '' : 's'}` : ''}
+                </span>
+              </div>
+              {unitOpen ? <ChevronUp className="size-4 text-muted-foreground" /> : <ChevronDown className="size-4 text-muted-foreground" />}
+            </button>
+            {unitOpen && (
+              <div className="mt-4 pt-4 border-t border-border">
+                <UnitRelationEditor
+                  defaultUnitId={baseUnitId}
+                  onDefaultUnitChange={(unitId) => {
+                    setBaseUnitId(unitId)
+                    clearFieldError('base_unit_id', 'selling_units', 'packaging')
+                  }}
+                  relationships={relationships}
+                  onRelationshipsChange={(next) => {
+                    setRelationships(next)
+                    clearFieldError('base_unit_id', 'selling_units', 'packaging')
+                  }}
+                />
+              </div>
+            )}
+            {unitError && <p className="mt-2 text-[11px] text-destructive">{unitError}</p>}
+          </section>
 
           <SectionDivider />
 
@@ -507,45 +638,31 @@ export default function ProductForm({ mode, categories = [], product = null, gen
             {advancedOpen && (
               <div className="mt-4 space-y-5 pt-4 border-t border-border">
 
-                {/* ── Barcode + SKU ── */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-foreground">Barcode</label>
-                    <input type="text" placeholder="Optional" value={barcode}
-                      onChange={(e) => setBarcode(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 font-mono" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-foreground">SKU</label>
-                    <input type="text" placeholder="Auto-generated" value={sku}
-                      onChange={(e) => setSku(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 font-mono text-xs" />
-                  </div>
+                {/* ── SKU ── */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-medium text-foreground">SKU</label>
+                  <input ref={skuInputRef} type="text" placeholder="Auto-generated" value={sku}
+                    onChange={(e) => { setSku(e.target.value); clearFieldError('sku') }}
+                    className="w-full h-11 sm:h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 font-mono text-xs" />
+                  {fieldErrors.sku && <p className="text-[11px] text-destructive">{fieldErrors.sku}</p>}
                 </div>
 
                 {/* ── Stock ── */}
-                <div className={cn('grid grid-cols-1 gap-4', catalogMode ? 'sm:grid-cols-1' : 'sm:grid-cols-2')}>
-                  {!catalogMode && (
+                <div className={cn('grid grid-cols-1 gap-4', !catalogMode && isEditing ? 'sm:grid-cols-2' : 'sm:grid-cols-1')}>
+                  {!catalogMode && isEditing && (
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-medium text-foreground">
-                      {isEditing ? 'Current Stock' : 'Starting Quantity'}
-                    </label>
-                    {isEditing ? (
-                      <div className="w-full h-10 px-3 rounded-lg border border-input bg-muted text-sm leading-10">
-                        {formatStock(product?.stock_quantity ?? 0, resolveUnitDisplay(baseUnitId))}
-                      </div>
-                    ) : (
-                      <input type="number" placeholder="0" value={openingStock}
-                        onChange={(e) => setOpeningStock(e.target.value)}
-                        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" />
-                    )}
+                    <label className="block text-xs font-medium text-foreground">Current Stock</label>
+                    <div className="w-full h-10 px-3 rounded-lg border border-input bg-muted text-sm leading-10">
+                      {formatStock(product?.stock_quantity ?? 0, resolveUnitDisplay(baseUnitId))}
+                    </div>
                   </div>
                   )}
                   <div className="space-y-1.5">
                     <label className="block text-xs font-medium text-foreground">Minimum Stock</label>
                     <input type="number" placeholder="10" value={lowStockThreshold}
-                      onChange={(e) => setLowStockThreshold(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" />
+                      onChange={(e) => { setLowStockThreshold(e.target.value); clearFieldError('low_stock_threshold') }}
+                      className="w-full h-11 sm:h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30" min="0" />
+                    {fieldErrors.low_stock_threshold && <p className="text-[11px] text-destructive">{fieldErrors.low_stock_threshold}</p>}
                   </div>
                 </div>
 
@@ -599,18 +716,30 @@ export default function ProductForm({ mode, categories = [], product = null, gen
           <div className="sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-card border-t border-border mt-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:justify-between z-10">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <kbd className="inline-flex items-center justify-center size-5 rounded bg-muted text-[10px] font-mono">↵</kbd>
-              <span>Save &amp; Add Next</span>
-              <span className="mx-1.5">·</span>
-              <kbd className="inline-flex items-center justify-center size-5 rounded bg-muted text-[10px] font-mono">⌘↵</kbd>
-              <span>Save &amp; View</span>
+              <span>{isEditing ? 'Save Changes' : 'Save & Add Next'}</span>
+              {!isEditing && (
+                <>
+                  <span className="mx-1.5">·</span>
+                  <kbd className="inline-flex items-center justify-center size-5 rounded bg-muted text-[10px] font-mono">⌘↵</kbd>
+                  <span>Save & View</span>
+                </>
+              )}
             </div>
             <div className="flex items-stretch sm:items-center gap-2">
-              <Button variant="outline" size="lg" onClick={() => handleSave(false)} disabled={saving} className="gap-1.5 flex-1 sm:flex-initial">
-                <Save className="size-4" /> Save &amp; View
-              </Button>
-              <Button size="lg" onClick={() => handleSave(true)} disabled={saving} className="gap-1.5 shadow-sm flex-1 sm:flex-initial">
-                <Save className="size-4" /> Save &amp; Add Next
-              </Button>
+              {isEditing ? (
+                <Button size="lg" onClick={() => handleSave(false)} disabled={saving} className="gap-1.5 shadow-sm flex-1 sm:flex-initial">
+                  <Save className="size-4" /> Save Changes
+                </Button>
+              ) : (
+                <>
+                  <Button variant="outline" size="lg" onClick={() => handleSave(false)} disabled={saving} className="gap-1.5 flex-1 sm:flex-initial">
+                    <Save className="size-4" /> Save &amp; View
+                  </Button>
+                  <Button size="lg" onClick={() => handleSave(true)} disabled={saving} className="gap-1.5 shadow-sm flex-1 sm:flex-initial">
+                    <Save className="size-4" /> Save &amp; Add Next
+                  </Button>
+                </>
+              )}
             </div>
           </div>
         </CardContent>
@@ -640,17 +769,50 @@ function CategorySelector({ categories, value, onChange, onCreate }: { categorie
     return () => document.removeEventListener('mousedown', handleClick)
   }, [])
 
+  const createFromSearch = async () => {
+    if (!onCreate || creating || !search.trim()) return
+    setCreating(true)
+    const created = await onCreate(search.trim())
+    setCreating(false)
+    if (created) { setOpen(false); setSearch('') }
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setOpen(false)
+      setSearch('')
+      return
+    }
+
+    if (e.key !== 'Enter') return
+
+    e.preventDefault()
+    e.stopPropagation()
+
+    if (showCreate) {
+      void createFromSearch()
+      return
+    }
+
+    if (filtered.length > 0) {
+      onChange(filtered[0].name)
+      setOpen(false)
+      setSearch('')
+    }
+  }
+
   return (
     <div className="relative">
       <input ref={inputRef} type="text" placeholder="Search category..." value={open ? search : value}
         onChange={e => { setSearch(e.target.value); if (!open) setOpen(true) }}
         onFocus={() => { setOpen(true); setSearch('') }}
-        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring" />
+        onKeyDown={handleKeyDown}
+        className="w-full h-11 sm:h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring" />
       {open && (
         <div ref={panelRef} className="absolute z-50 mt-1 w-full bg-popover border border-border rounded-lg shadow-lg max-h-60 overflow-y-auto">
           {filtered.map((c: any) => (
             <button key={c.id} type="button" onClick={() => { onChange(c.name); setOpen(false); setSearch('') }}
-              className={cn('w-full flex items-center justify-between px-3 py-2 text-sm hover:bg-muted transition-colors', value === c.name && 'bg-primary/5 text-primary')}>
+              className={cn('w-full min-h-11 sm:min-h-0 flex items-center justify-between px-3 py-2 text-sm hover:bg-muted transition-colors', value === c.name && 'bg-primary/5 text-primary')}>
               <span>{c.name}</span>
               <span className="text-[10px] text-muted-foreground">{c.productCount || 0}</span>
             </button>
@@ -658,13 +820,8 @@ function CategorySelector({ categories, value, onChange, onCreate }: { categorie
           {showCreate && (
             <button type="button"
               disabled={creating}
-              onClick={async () => {
-                setCreating(true)
-                const created = await onCreate!(search.trim())
-                setCreating(false)
-                if (created) { setOpen(false); setSearch('') }
-              }}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-primary hover:bg-primary/5 border-t border-border disabled:opacity-50">
+              onClick={createFromSearch}
+              className="w-full min-h-11 sm:min-h-0 flex items-center gap-2 px-3 py-2 text-sm text-primary hover:bg-primary/5 border-t border-border disabled:opacity-50">
               <Plus className="size-3.5" /> {creating ? 'Creating...' : `Create "${search.trim()}"`}
             </button>
           )}

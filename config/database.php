@@ -1,7 +1,35 @@
 <?php
 
 use Illuminate\Support\Str;
-use Pdo\Mysql;
+
+/*
+|--------------------------------------------------------------------------
+| TLS options for the MySQL-family connections
+|--------------------------------------------------------------------------
+|
+| A managed database presents a certificate issued by a private CA, so the
+| public chain cannot verify it. TLS itself stays on; only the chain check
+| is skipped. The certificate is still encrypted on the wire.
+|
+| MYSQL_ATTR_SSL_CA lets a deployment supply a CA bundle to verify the
+| server properly instead. It is null by default, which is what makes
+| mysqlnd negotiate TLS without a trusted chain.
+|
+| Note: array_filter() must not be used here. It would drop the `false`
+| verify flag and silently downgrade the connection to plaintext.
+|
+*/
+
+$mysqlSslOptions = function (): array {
+    if (! extension_loaded('pdo_mysql')) {
+        return [];
+    }
+
+    return [
+        PDO::MYSQL_ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
+        PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => (bool) env('MYSQL_ATTR_SSL_VERIFY_SERVER_CERT', false),
+    ];
+};
 
 return [
 
@@ -49,7 +77,9 @@ return [
             'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'),
             'port' => env('DB_PORT', '3306'),
-            'database' => env('DB_DATABASE', 'laravel'),
+            // Wasmer Edge injects the database name as DB_NAME; every other
+            // host calls it DB_DATABASE. Accept either so one config serves both.
+            'database' => env('DB_DATABASE') ?: env('DB_NAME', 'laravel'),
             'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''),
             'unix_socket' => env('DB_SOCKET', ''),
@@ -59,9 +89,7 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
+            'options' => $mysqlSslOptions(),
         ],
 
         'mariadb' => [
@@ -79,9 +107,7 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
+            'options' => $mysqlSslOptions(),
         ],
 
         'pgsql' => [

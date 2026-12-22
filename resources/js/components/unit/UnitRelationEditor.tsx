@@ -214,7 +214,7 @@ function DefaultUnitSelect({
         onChange={(e) => { setSearch(e.target.value); if (!open) setOpen(true) }}
         onFocus={() => { setOpen(true); setSearch('') }}
         disabled={disabled}
-        className="w-full h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 disabled:opacity-50"
+        className="w-full h-11 sm:h-10 px-3 rounded-lg border border-input bg-background text-sm outline-none focus:border-ring focus:ring-1 focus:ring-ring/30 disabled:opacity-50"
       />
       {open && (
         <div
@@ -287,7 +287,7 @@ function UnitRelationRow({
             min="0.001"
             step="any"
             disabled={disabled}
-            className="w-16 h-9 px-2 rounded-lg border border-input bg-background text-xs text-center outline-none focus:border-ring focus:ring-1 focus:ring-ring/30"
+            className="w-16 h-11 sm:h-9 px-2 rounded-lg border border-input bg-background text-xs text-center outline-none focus:border-ring focus:ring-1 focus:ring-ring/30"
           />
           <div className="flex-1 min-w-0">
             <UnitAutocomplete
@@ -315,7 +315,7 @@ function UnitRelationRow({
               min="0"
               step="0.01"
               disabled={disabled}
-              className="w-full h-9 pl-7 pr-2 rounded-lg border border-input bg-background text-xs text-right outline-none focus:border-ring focus:ring-1 focus:ring-ring/30"
+              className="w-full h-11 sm:h-9 pl-7 pr-2 rounded-lg border border-input bg-background text-xs text-right outline-none focus:border-ring focus:ring-1 focus:ring-ring/30"
             />
           </div>
           <div className="relative w-24 hidden sm:block">
@@ -332,7 +332,7 @@ function UnitRelationRow({
               min="0"
               step="0.01"
               disabled={disabled}
-              className="w-full h-9 pl-7 pr-2 rounded-lg border border-input bg-background text-xs text-right outline-none focus:border-ring focus:ring-1 focus:ring-ring/30"
+              className="w-full h-11 sm:h-9 pl-7 pr-2 rounded-lg border border-input bg-background text-xs text-right outline-none focus:border-ring focus:ring-1 focus:ring-ring/30"
             />
           </div>
           <button

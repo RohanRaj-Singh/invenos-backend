@@ -1,0 +1,1 @@
+import e from"./CreateProduct-BCC7jaG1.js";export{e as default};
