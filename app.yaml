@@ -7,7 +7,7 @@
 # (or push to master and let the dashboard rebuild)
 
 kind: wasmer.io/App.v0
-name: invenos-backend
+name: invenos
 owner: rohanraj-singh
 
 # The package built from this repository.
@@ -21,7 +21,7 @@ env:
   APP_NAME: "Invenos"
   APP_ENV: "production"
   APP_DEBUG: "false"
-  APP_URL: "https://invenos-backend.wasmer.app"
+  APP_URL: "https://invenos.wasmer.app"
   APP_LOCALE: "en"
   APP_FALLBACK_LOCALE: "en"
   APP_MAINTENANCE_DRIVER: "file"
