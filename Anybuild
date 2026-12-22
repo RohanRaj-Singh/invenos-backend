@@ -3,17 +3,12 @@
 # This file is read by the Wasmer dashboard when the app is created from the
 # GitHub repository, and by `anybuild` when the package is built locally.
 #
-# It mirrors the official Laravel recipe, with the differences this
-# application needs:
-#
-#  - Composer runs with --no-dev, so the development tooling is not shipped.
-#  - The build script is `post-update-cmd`, which publishes the vendor
-#    assets Laravel serves.
-#  - The storage tree is created at build time and points at a volume at
-#    runtime.
-#  - The migrations run after each deployment.
+# It mirrors the official Laravel recipe. `laravel_serve` already supplies the
+# default commands and prepare steps, so the command overrides go through
+# `php_serve` directly.
 
-load("//anybuild/tools:laravel.bzl", "laravel_build", "laravel_config", "laravel_serve")
+load("//anybuild/tools:laravel.bzl", "laravel_build", "laravel_config")
+load("//anybuild/tools:php.bzl", "php_serve")
 
 config = laravel_config(
     schema = 1,
@@ -29,7 +24,7 @@ config = laravel_config(
 
 build = laravel_build(config)
 
-laravel_serve(
+php_serve(
     config,
     build,
     name = "invenos",
@@ -39,6 +34,8 @@ laravel_serve(
         "start": "php -S 0.0.0.0:{} -t public".format(config.port),
         # The schema is applied before the new version serves traffic.
         "after_deploy": "php artisan migrate --force",
+        # Used by the scheduled backup job in app.yaml.
+        "backup": "php artisan backup:run --scheduled",
     },
     prepare = [
         workdir(build.app.serve_path),

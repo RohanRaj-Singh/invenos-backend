@@ -95,23 +95,13 @@ health_checks:
         - 200
 
 jobs:
-  # Migrations run before a new version is published, so the database is
-  # ready before any traffic reaches it.
-  - name: migrate
-    trigger: pre-deployment
-    timeout: 10m
-    action:
-      execute:
-        command: php
-        cli_args: ["/app/artisan", "migrate", "--force", "--no-interaction"]
-
   # The application schedules its own backups every minute; this runs the
-  # same command on the edge, where no cron daemon exists.
+  # same command on the edge, where no cron daemon exists. Migrations run
+  # through the package's `after_deploy` command.
   - name: backup
     trigger: "*/5 * * * *"
     timeout: 10m
     retries: 1
     action:
       execute:
-        command: php
-        cli_args: ["/app/artisan", "backup:run", "--scheduled"]
+        command: backup
