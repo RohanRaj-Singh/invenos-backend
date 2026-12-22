@@ -1,38 +1,62 @@
 # Deploy to Wasmer Edge
 
-Invenos runs on Wasmer Edge as a PHP 8.3 application served by the platform's
-managed PHP package, with a managed MySQL database and a volume for files.
+Invenos runs on Wasmer Edge as a PHP 8.3 application, with a managed MySQL
+database and a volume for the files that cannot live in the database.
 
 ## How it fits together
 
 | Piece | Where it comes from |
 |---|---|
-| PHP runtime | Wasmer's `php/php` package, version 8.3.403 (the only one published) |
-| Application code | The package built by `php wasmer-build.php` and published to the registry |
+| Build recipe | `Anybuild` in the repository root, read by the Wasmer dashboard |
+| PHP runtime | PHP 8.3.29, installed by the recipe |
+| Application code | Built from the repository on every push |
 | Database | A managed MySQL instance, provisioned on the first deployment |
 | Files | A volume mounted at `/data`; Laravel's `storage/` tree lives at `/data/storage` |
-| Configuration | Environment variables on the app; secrets via `wasmer app secrets` |
+| Configuration | Environment variables on the app; secrets via the dashboard or `wasmer app secrets` |
 
 Edge terminates TLS and forwards the request over plain HTTP, so the
 application is configured to trust the forwarding headers.
 
-## Prerequisites
-
-- [Wasmer CLI](https://docs.wasmer.io/install) 7.x, logged in (`wasmer login`)
-- PHP 8.3+ and Composer on the machine building the package
-- Node.js 20+ to rebuild the front-end assets
-
 ## One-time setup
 
-### 1. Fill in the app configuration
+### 1. Fill in `app.yaml`
 
-Edit `app.yaml`:
+Edit `app.yaml` in the repository root:
 
-- `owner:` — your Wasmer username or organization
+- `owner:` — your Wasmer username (`rohanraj-singh`)
 - `name:` — the app name; this becomes `https://<name>.wasmer.app`
 - `APP_URL` in the `env:` block — set it to that same URL
 
-### 2. Set the secrets
+### 2. Create the app from GitHub
+
+In the Wasmer dashboard, choose **Importing from Github**, select
+`rohanraj-singh/invenos-backend`, branch `master`, and use these settings:
+
+**Build Settings**
+
+| Setting | Value |
+|---|---|
+| Framework | Laravel |
+| Language | PHP |
+| PHP version | 8.3.29 |
+| Node version | 24 |
+| npm version | 11 |
+| Package manager | npm |
+| Document root / public dir | `public` |
+| Composer | enabled |
+
+These are the defaults in `Anybuild`, so the dashboard should pre-fill them.
+If it asks for a start command, use:
+
+```
+php -S 0.0.0.0:8080 -t public
+```
+
+**Enable Database**: on. Engine **MySQL**.
+
+**Environment variables**: add the ones from the table below.
+
+### 3. Set the secrets
 
 The application key encrypts cookies and sessions. It must be the same on every
 deployment, or every user is logged out on each release.
@@ -42,33 +66,13 @@ php artisan key:generate --show
 wasmer app secrets create APP_KEY "<the generated value>"
 ```
 
-### 3. Build and publish the package
-
-```bash
-npm run build          # the compiled assets are committed and must be current
-php wasmer-build.php   # stages .wasmer/app and verifies it
-```
-
-The build script refuses to continue if `public/build/manifest.json` is
-missing, and it checks that `.env`, `public/hot` and the `public/storage`
-symlink are not in the staged tree.
-
-Publish it:
-
-```bash
-wasmer publish .wasmer/app
-```
-
-Use `--dry-run` first if you want to validate the manifest without uploading.
+Or paste it into the dashboard's environment variables.
 
 ### 4. Deploy
 
-```bash
-wasmer deploy
-```
-
-The first deployment provisions the MySQL database, creates the volume and
-runs the migrations (the `pre-deployment` job in `app.yaml`).
+Push to `master`. The dashboard builds the package and deploys it. The first
+deployment provisions the MySQL database, creates the volume and runs the
+migrations.
 
 ### 5. Confirm
 
@@ -82,12 +86,19 @@ to connect from your own machine.
 
 ## Everyday deployments
 
+Push to `master`. The dashboard rebuilds and redeploys automatically, and the
+migrations run again as part of the deployment.
+
+To build and check the package locally before pushing:
+
 ```bash
-npm run build
-php wasmer-build.php
-wasmer publish .wasmer/app
-wasmer deploy
+npm run build          # the compiled assets must be current
+php wasmer-build.php   # stages .wasmer/app and verifies it
 ```
+
+The build script refuses to continue if `public/build/manifest.json` is
+missing, and it checks that `.env`, `public/hot` and the `public/storage`
+symlink are not in the staged tree.
 
 ## First run
 
@@ -100,7 +111,7 @@ The installation starts empty. Open the app and complete the setup at
 |---|---|---|
 | `APP_ENV` | `production` | |
 | `APP_DEBUG` | `false` | |
-| `APP_URL` | `https://<app>.wasmer.app` | Must match the real URL |
+| `APP_URL` | `https://invenos-backend.wasmer.app` | Must match the real URL |
 | `APP_KEY` | *(secret)* | Stable across deployments |
 | `LARAVEL_STORAGE_PATH` | `/data/storage` | Points Laravel's `storage_path()` at the volume |
 | `DB_CONNECTION` | `mysql` | |
@@ -116,10 +127,26 @@ The installation starts empty. Open the app and complete the setup at
 | `SECURITY_HSTS_MAX_AGE` | `31536000` | Turn on once HTTPS is confirmed on the domain |
 | `LOG_STACK` | `stderr` | Optional. Sends logs to the platform's log collector instead of a file |
 
+## Backups
+
+The application schedules `backup:run` every minute. On the edge there is no
+cron daemon, so add a scheduled job to `app.yaml`:
+
+```yaml
+jobs:
+  - name: backup
+    trigger: "*/5 * * * *"
+    timeout: 10m
+    action:
+      execute:
+        command: php
+        cli_args: ["/app/artisan", "backup:run", "--scheduled"]
+```
+
 ## How the deployment was adapted
 
 **`config/database.php`** — `Pdo\Mysql` is a PHP 8.4 class and the platform
-runs 8.3, so the config used the global `PDO::MYSQL_ATTR_SSL_CA` instead. The
+runs 8.3, so the config uses the global `PDO::MYSQL_ATTR_SSL_CA` instead. The
 managed database presents a certificate from a private CA, so TLS stays on but
 the chain check is skipped (`MYSQL_ATTR_SSL_VERIFY_SERVER_CERT=false`). The
 database name is read from `DB_DATABASE` or, failing that, the platform's
@@ -135,6 +162,12 @@ writable directories the application needs on a freshly mounted volume.
 
 **`app/Support/StorageDirectory.php`** — creates that directory tree once per
 boot.
+
+**`Anybuild`** — the build recipe. It runs `composer install` and `npm run
+build`, creates the storage tree, and runs the migrations after each
+deployment. It deliberately does **not** run `config:cache`: the cache is built
+at build time, so it would bake in build-time values and ignore the runtime
+secrets (`APP_KEY`, `DB_*`).
 
 ## Known limits
 

@@ -3,10 +3,10 @@
 /**
  * Stages the deployable tree for Wasmer Edge.
  *
- * The package that gets published is a self-contained copy of the
- * application: source, configuration, views, compiled assets and the
- * Composer vendor directory. This script produces that copy under
- * `.wasmer/app`, along with the package manifest.
+ * The dashboard builds the application from the repository using the
+ * `Anybuild` recipe, so this script is not part of the deployment. It exists
+ * to answer one question locally before a push: "would the package that the
+ * dashboard builds contain what it needs, and nothing it must not?"
  *
  * Why a staging step at all: the repository carries material that must not
  * ship — the local `.env`, the Vite dev-server marker, the test suite, the
@@ -16,7 +16,7 @@
  *
  * Usage:
  *   php wasmer-build.php            stage the package
- *   php wasmer-build.php --check    stage and verify, without publishing
+ *   php wasmer-build.php --check    stage and verify only
  */
 $root = __DIR__;
 $stage = $root.'/.wasmer/app';
@@ -45,6 +45,9 @@ $files = [
     'artisan',
     'composer.json',
     'composer.lock',
+    'php.ini',
+    'Anybuild',
+    'README.md',
 ];
 
 /**
@@ -217,13 +220,6 @@ foreach ($files as $file) {
     copyInto($source, $stage.'/'.$file);
 }
 
-// The package manifest and the PHP settings travel with the package.
-copyInto($root.'/.wasmer/wasmer.toml', $stage.'/wasmer.toml');
-copyInto($root.'/.wasmer/php.ini', $stage.'/php.ini');
-
-// The manifest reads the README that ships with the package.
-copyInto($root.'/README.md', $stage.'/README.md');
-
 foreach ($excluded as $path) {
     removePath($stage.'/'.$path);
 }
@@ -256,11 +252,6 @@ if (! is_file($stage.'/public/build/manifest.json')) {
 
     exit(1);
 }
-
-// The package manifest is written with the version of the PHP runtime the
-// platform provides.
-$manifest = file_get_contents($root.'/.wasmer/wasmer.toml');
-file_put_contents($stage.'/wasmer.toml', $manifest);
 
 // Laravel discovers its packages at boot and writes the result to
 // bootstrap/cache. Pre-computing that here keeps the boot from writing to

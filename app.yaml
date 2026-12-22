@@ -1,16 +1,17 @@
 # Wasmer Edge configuration for Invenos.
 #
-# This file describes the running application. The package it deploys is
-# built by `php wasmer-build.php` and published separately.
+# The build recipe is `Anybuild` in the repository root. This file holds the
+# runtime configuration: environment, database, volume and scheduled jobs.
 #
 # Deploy with:  wasmer deploy
+# (or push to master and let the dashboard rebuild)
 
 kind: wasmer.io/App.v0
-name: invenos
-owner: your-wasmer-username
+name: invenos-backend
+owner: rohanraj-singh
 
-# The package is built from the staged tree in .wasmer/app.
-package: invenos/invenos
+# The package built from this repository.
+package: rohanraj-singh/invenos-backend
 
 description: Invenos ERP - inventory, purchasing, sales, payroll and reporting
 
@@ -20,7 +21,7 @@ env:
   APP_NAME: "Invenos"
   APP_ENV: "production"
   APP_DEBUG: "false"
-  APP_URL: "https://invenos.wasmer.app"
+  APP_URL: "https://invenos-backend.wasmer.app"
   APP_LOCALE: "en"
   APP_FALLBACK_LOCALE: "en"
   APP_MAINTENANCE_DRIVER: "file"

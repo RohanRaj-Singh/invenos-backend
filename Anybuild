@@ -1,0 +1,54 @@
+# Wasmer Edge build recipe for Invenos.
+#
+# This file is read by the Wasmer dashboard when the app is created from the
+# GitHub repository, and by `anybuild` when the package is built locally.
+#
+# It mirrors the official Laravel recipe, with the differences this
+# application needs:
+#
+#  - Composer runs with --no-dev, so the development tooling is not shipped.
+#  - The build script is `post-update-cmd`, which publishes the vendor
+#    assets Laravel serves.
+#  - The storage tree is created at build time and points at a volume at
+#    runtime.
+#  - The migrations run after each deployment.
+
+load("//anybuild/tools:laravel.bzl", "laravel_build", "laravel_config", "laravel_serve")
+
+config = laravel_config(
+    schema = 1,
+    node_package_manager = "npm",
+    node_version = "24",
+    npm_version = "11",
+    php_framework = "laravel",
+    composer_enable = True,
+    composer_build_script = "post-update-cmd",
+    php_version = "8.3.29",
+    php_public_dir = "public",
+)
+
+build = laravel_build(config)
+
+laravel_serve(
+    config,
+    build,
+    name = "invenos",
+    commands = {
+        # PHP's built-in server serves the compiled assets and the
+        # application from the same document root.
+        "start": "php -S 0.0.0.0:{} -t public".format(config.port),
+        # The schema is applied before the new version serves traffic.
+        "after_deploy": "php artisan migrate --force",
+    },
+    prepare = [
+        workdir(build.app.serve_path),
+        run("mkdir -p storage/framework/{sessions,views,cache,testing} storage/logs bootstrap/cache"),
+        run("mkdir -p storage/app/{private,public/logos,prescriptions,backups,tmp/backups} storage/fonts"),
+        # config:cache is deliberately NOT run. The cache is built at build
+        # time, so it would bake in build-time values and ignore the runtime
+        # secrets (APP_KEY, DB_*). Those are read from the environment.
+        run("php artisan event:cache"),
+        run("php artisan route:cache"),
+        run("php artisan view:cache"),
+    ],
+)

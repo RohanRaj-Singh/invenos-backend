@@ -1,0 +1,1 @@
+import e from"./ProductDetails-DDkuMPvx.js";export{e as default};

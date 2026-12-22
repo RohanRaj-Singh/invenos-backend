@@ -23,8 +23,6 @@
 /storage/logs/*.log
 /storage/framework/cache/data/*
 !/storage/framework/cache/data/.gitignore
-# dompdf writes its font metrics here on first render
-/storage/fonts/
 /vendor
 _ide_helper.php
 Homestead.json
@@ -81,9 +79,10 @@ C:/temp/features-cleanup/
 /storage/playwright-report/
 
 # Wasmer Edge staging area (rebuilt by wasmer-build.php)
-/.wasmer/app/
-/.wasmer/build.log
-/.wasmer/server.log
+/.wasmer/
+
+# dompdf writes its font metrics here on first render
+/storage/fonts/
 
 
 /scripts

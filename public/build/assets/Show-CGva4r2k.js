@@ -1,1 +1,0 @@
-import e from"./ProductDetails-BPPSietQ.js";export{e as default};
